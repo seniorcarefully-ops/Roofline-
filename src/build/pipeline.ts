@@ -46,20 +46,7 @@ export async function buildAndReview(pool: pg.Pool, prospectIdIn: number | strin
   await pool.query(`INSERT INTO reviews(preview_id, verdict, checks, reviewer) VALUES ($1,$2,$3,'auto-reviewer')`,
     [pv.rows[0].id, r.verdict, JSON.stringify(r.checks)]);
   if (r.verdict === "approved") {
-    // Thumbnail of the approved preview for the opt-in page (blurred there).
-    try {
-      const { launchBrowser } = await import("../research/inspect.js");
-      const { devices } = await import("playwright");
-      const { pathToFileURL } = await import("node:url");
-      const b = await launchBrowser();
-      try {
-        const pg2 = await (await b.newContext({ ...devices["iPhone 13"], deviceScaleFactor: 1 })).newPage();
-        await pg2.goto(pathToFileURL(out.path).href, { waitUntil: "networkidle", timeout: 20000 }).catch(() => {});
-        await pg2.addStyleTag({ content: "#rl-bar,#rl-fade{display:none!important}header{top:0!important}.trust{margin-top:0!important}" });
-        const png = await pg2.screenshot({ type: "jpeg", quality: 60 }); // shown blurred; keep it light
-        await pool.query(`UPDATE previews SET thumb = $2 WHERE id = $1`, [pv.rows[0].id, png]);
-      } finally { await b.close(); }
-    } catch (e) { console.error("thumbnail failed:", e instanceof Error ? e.message : e); }
+    await makeThumb(pool, pv.rows[0].id, out.path);
     await transition(pool, prospectId, "website_state", "approved", "auto-reviewer");
     await transition(pool, prospectId, "website_state", "ready_to_send", "auto-reviewer");
   } else {
@@ -68,4 +55,29 @@ export async function buildAndReview(pool: pg.Pool, prospectIdIn: number | strin
       { failed: r.checks.filter((c) => !c.pass) });
   }
   return { verdict: r.verdict, version, url: previewUrlFor(token), file: out.path, checks: r.checks };
+}
+
+/** Phone-size screenshot of an approved preview for the audit page (no preview strip, no sticky button). */
+export async function makeThumb(pool: pg.Pool, previewId: number, fileOrUrl: string) {
+  try {
+    const { launchBrowser } = await import("../research/inspect.js");
+    const { devices } = await import("playwright");
+    const { pathToFileURL } = await import("node:url");
+    const b = await launchBrowser();
+    try {
+      const pg2 = await (await b.newContext({ ...devices["iPhone 13"], deviceScaleFactor: 1 })).newPage();
+      await pg2.goto(/^https?:/.test(fileOrUrl) ? fileOrUrl : pathToFileURL(fileOrUrl).href, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+      await pg2.addStyleTag({ content: "#rl-bar,#rl-fade,#call-now{display:none!important}header{top:0!important}.trust{margin-top:0!important}" });
+      const png = await pg2.screenshot({ type: "jpeg", quality: 70 });
+      await pool.query(`UPDATE previews SET thumb = $2 WHERE id = $1`, [previewId, png]);
+    } finally { await b.close(); }
+  } catch (e) { console.error("thumbnail failed:", e instanceof Error ? e.message : e); }
+}
+
+/** Re-shoot thumbnails for the latest approved preview of every prospect (after design changes). */
+export async function rethumbAll(pool: pg.Pool) {
+  const rows = (await pool.query(`SELECT DISTINCT ON (pv.prospect_id) pv.id, pv.token FROM previews pv
+    JOIN reviews r ON r.preview_id = pv.id AND r.verdict = 'approved' ORDER BY pv.prospect_id, pv.version DESC`)).rows;
+  for (const r of rows) await makeThumb(pool, r.id, previewUrlFor(r.token));
+  return { rethumbed: rows.length };
 }
