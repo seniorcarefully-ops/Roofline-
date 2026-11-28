@@ -94,8 +94,11 @@ describe("site facts", () => {
     expect(f.highlights.map((h) => h.text)).toEqual(["Family-owned"]);     // GAF quote cited on the wrong page
   });
   it("drops contradictory year claims", () => {
-    const f = verifyFacts({ yearsInBusiness: { years: 20, quote: "Over 20 years of experience", page: 0 }, foundedYear: null, services: [], serviceAreas: [], highlights: [] },
-      [{ url: "u", text: "Over 20 years of experience. 15 years of business." }], 2026);
+    const f = verifyFacts({ yearsInBusiness: { years: 20, quote: "Over 20 years of experience", page: 0 }, foundedYear: null,
+      services: [{ name: "Free Estimates", quote: "free estimate", page: 0 }], serviceAreas: [], highlights: [{ text: "Over 20 years of experience", quote: "Over 20 years of experience", page: 0 }] },
+      [{ url: "u", text: "Over 20 years of experience. 15 years of business. Get a free estimate." }], 2026);
     expect(f.yearsInBusiness).toBeNull();
+    expect(f.highlights).toEqual([]);
+    expect(f.services).toEqual([]);
   });
 });

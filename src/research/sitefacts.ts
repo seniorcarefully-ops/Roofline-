@@ -45,8 +45,13 @@ export function verifyFacts(raw: any, pages: { url: string; text: string }[], cu
   const list = (arr: any, key: "name" | "text") => (Array.isArray(arr) ? arr : []).filter(ok)
     .map((x: any) => ({ [key]: String(x[key]).trim().slice(0, 60), quote: x.quote, url: url(x) }))
     .filter((x: any, i: number, a: any[]) => x[key] && a.findIndex((y) => norm(y[key]) === norm(x[key])) === i);
-  return { yearsInBusiness: years, foundedYear: founded, services: list(raw?.services, "name").slice(0, 8) as any,
-    serviceAreas: list(raw?.serviceAreas, "name").slice(0, 12) as any, highlights: list(raw?.highlights, "text").slice(0, 5) as any };
+  const conflict = yearClaims.size > 1;
+  const NOT_SERVICE = /^(free (estimates?|quotes?|inspections?)|financing( available)?|call (now|today))$/i;
+  return { yearsInBusiness: years, foundedYear: founded,
+    services: list(raw?.services, "name").filter((x: any) => !NOT_SERVICE.test(x.name)).slice(0, 8) as any,
+    serviceAreas: list(raw?.serviceAreas, "name").slice(0, 12) as any,
+    // A highlight restating a contradicted year claim is dropped too.
+    highlights: list(raw?.highlights, "text").filter((x: any) => !(conflict && /\d+\+?\s*(years?|yrs?)/i.test(x.text + " " + x.quote))).slice(0, 5) as any };
 }
 
 export async function extractSiteFacts(business: string, pages: { url: string; text: string }[]): Promise<SiteFacts | null> {
