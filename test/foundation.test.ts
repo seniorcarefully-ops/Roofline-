@@ -292,3 +292,16 @@ describe("language check", () => {
     expect(looksEnglish(en)).toBe(true);
   });
 });
+
+import { checkLead } from "../src/leads/leads.js";
+describe("lead checks", () => {
+  const ok = { name: "Dana Smith", phone: "(253) 555-0142", zip: "98402", service: "Roof Repair", ts: String(Date.now() - 10_000) };
+  it("accepts a real lead and rejects spam and junk", () => {
+    expect(checkLead(ok)).toBeNull();
+    expect(checkLead({ ...ok, company: "Acme SEO" })).toBe("spam");            // honeypot
+    expect(checkLead({ ...ok, ts: String(Date.now()) })).toBe("spam");          // too fast
+    expect(checkLead({ ...ok, message: "visit https://spam.test" })).toBe("spam");
+    expect(checkLead({ ...ok, phone: "12345" })).toMatch(/phone/);
+    expect(checkLead({ ...ok, zip: "ABC" })).toMatch(/ZIP/);
+  });
+});

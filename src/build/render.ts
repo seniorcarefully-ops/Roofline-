@@ -21,6 +21,7 @@ export interface RenderOptions {
   purchaseUrl: string;
   live?: LiveReviews | null; // live Google reviews, never stored
   niche?: string;            // selects wording + photo library (default roofing)
+  leadUrl?: string;          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
 
 /**
@@ -87,14 +88,19 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const quoteSvcs = [...b.services.slice(0, 5), "Something else"];
   // "Free" only when the business itself says so on its own site.
   const freeEst = HL.some((h) => /free (estimate|quote|inspection)/i.test(h)) || (b.services ?? []).some((x) => /free/i.test(x));
-  const quoteCard = `<form id="quote" class="quote" data-preview="true" onsubmit="event.preventDefault();this.querySelector('.qnote').textContent='Preview: this form becomes active when the site goes live. Please call for now.'">
+  const live = !!opts.leadUrl;
+  const formAttrs = (noteSel: string) => live ? `data-lead="${esc(opts.leadUrl!)}"`
+    : `data-preview="true" onsubmit="event.preventDefault();this.querySelector('${noteSel}').textContent='Preview: this form becomes active when the site goes live. Please call for now.'"`;
+  const trap = live ? `<input name="company" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"><input type="hidden" name="ts" value="">` : "";
+  const consent = live ? `<p class="qnote">By sending this, you agree that ${name} may call or text you about your request. We don't share your information.</p>` : "";
+  const quoteCard = `<form id="quote" class="quote" ${formAttrs(".qnote")}>${trap}
 <h3>${freeEst ? "Get a free estimate" : "Request an estimate"}</h3><p class="qs">What do you need?</p>
 <div class="opts">${quoteSvcs.map((x, i) => `<label><input type="radio" name="service" value="${esc(x)}"${i === 0 ? " checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div>
 <input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
 <input name="phone" placeholder="Phone" autocomplete="tel" inputmode="tel" aria-label="Phone">
 <input name="zip" placeholder="ZIP code" autocomplete="postal-code" inputmode="numeric" aria-label="ZIP code">
 <button class="btn" type="submit">${freeEst ? "Get my free estimate" : "Request my estimate"}</button>
-<p class="qnote">Preview: this form becomes active when the site goes live.</p></form>`;
+${live ? consent : `<p class="qnote">Preview: this form becomes active when the site goes live.</p>`}</form>`;
   const why: string[] = [];
   if (showReviews) why.push(`Rated ${rating!.toFixed(1)} stars by ${count} customers on Google`);
   if (lic) why.push(`${licWords} · Washington license #${esc(lic.number)}`);
@@ -128,7 +134,7 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
+${live ? "" : `<meta name="robots" content="noindex, nofollow">`}
 <title>${name}${city ? ` | ${esc(T)} in ${city}` : ` | ${esc(T)}`}</title>
 <meta name="description" content="${name}: ${esc(W.trade)}${city ? ` in ${city}` : ""}.${phone ? ` Call ${phone} for an estimate.` : ""}">
 <meta name="theme-color" content="#0f1621">
@@ -301,7 +307,7 @@ body{padding-bottom:84px}
 .L-light .hero .wrap{padding-top:28px;padding-bottom:48px}.L-light .hero .wrap>div:first-child,.L-split .hero .wrap>div:first-child{max-width:100%}
 .L-split .hero{flex-direction:column;align-items:stretch}.L-split .hero>img{position:relative;left:0;width:100%;height:300px;object-fit:cover;margin-top:0}
 .L-split .hero .wrap{padding-top:36px}.L-split .badge{display:none}.L-split header{color:#fff}}
-</style><style>:root{--accent:${pal.accent};--accent2:${pal.accent2};--tint:${pal.tint};--accentl:${pal.light}}</style></head>
+</style>${live ? `<style>@media (max-width:700px){header,.L-classic header{top:0!important}.trust{margin-top:0}}</style>` : ""}<style>:root{--accent:${pal.accent};--accent2:${pal.accent2};--tint:${pal.tint};--accentl:${pal.light}}</style></head>
 <body class="L-${D.layout}">
 <div class="trust"><div class="wrap">${cityShort ? `<span class="lic">Serving ${cityShort} & nearby</span>` : ""}${has247 ? `<span><b>24/7</b> emergency service</span>` : ""}${hasFinancing ? `<span class="lic">Financing available</span>` : ""}${lic ? `<span class="lic">WA license #${esc(lic.number)}</span>` : ""}${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> ${count} Google reviews</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
 <header><div class="wrap">
@@ -353,14 +359,14 @@ ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
 </div></section>
 <section id="estimate" class="final">${img(ctaBg, 1800, 1000)}<div class="wrap">
 <div><span class="kicker" style="color:var(--accentl)">Free to ask</span><h2>${esc(W.site.ctaHeadline)}</h2><p>Send a few details and the best way to reach you.${tel ? ` Or call <a href="${tel}" style="color:#fff">${phone}</a>.` : ""}</p></div>
-<form data-preview="true" onsubmit="event.preventDefault();this.querySelector('.note').textContent='This is a preview, so the form is not active yet. Please call instead.'">
+<form ${live ? `data-lead="${esc(opts.leadUrl!)}"` : `data-preview="true" onsubmit="event.preventDefault();this.querySelector('.note').textContent='This is a preview, so the form is not active yet. Please call instead.'"`}>${trap}
 <h3>Request an estimate</h3>
 <input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
 <input name="phone" placeholder="Phone" autocomplete="tel" aria-label="Phone">
 <input name="address" placeholder="Property address" autocomplete="street-address" aria-label="Property address">
 <textarea name="msg" rows="3" placeholder="${esc(W.site.msgPlaceholder)}" aria-label="${esc(W.site.msgPlaceholder)}"></textarea>
 <button class="btn" type="submit">Send request</button>
-<p class="note">Preview: this form becomes active when the site goes live.</p>
+${live ? consent.replace('class="qnote"', 'class="note"') : `<p class="note">Preview: this form becomes active when the site goes live.</p>`}
 </form></div></section>
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${name}${lic ? ` · WA contractor license #${esc(lic.number)}` : ""}</span>${tel ? `<a href="${tel}">${phone}</a>` : ""}
@@ -368,8 +374,13 @@ ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
 ${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
 <script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
 new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}
-<div id="rl-fade" aria-hidden="true"></div>
-<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
+${live ? `<script>(function(){var t=Date.now();document.querySelectorAll("form[data-lead]").forEach(function(f){var ts=f.querySelector("[name=ts]");if(ts)ts.value=t;
+f.addEventListener("submit",function(e){e.preventDefault();var b=f.querySelector("button[type=submit]"),n=f.querySelector(".qnote,.note");var d={};new FormData(f).forEach(function(v,k){d[k]=v});d.page=location.href;b.disabled=true;
+fetch(f.getAttribute("data-lead"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){return r.json()}).then(function(r){
+if(r.ok){f.innerHTML='<h3>Thanks! We got your request.</h3><p>We\'ll call you back soon.${tel ? ` Need us now? Call <a href="${tel}">${phone}</a>.` : ""}</p>'}else{b.disabled=false;n.textContent=r.error||"Something went wrong. Please call instead."}})
+.catch(function(){b.disabled=false;n.textContent="Something went wrong. Please call instead."})})})})();</script>` : ""}
+${live ? "" : `<div id="rl-fade" aria-hidden="true"></div>`}
+${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
 <span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
 <a class="btn" href="${esc(opts.purchaseUrl)}">Get this site <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -383,7 +394,7 @@ new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.tog
 <details><summary>What happens after I sign up?</summary><p>We connect your domain, make any changes you want, and switch the site live. You don't need to do anything technical.</p></details>
 <details><summary>Anything else available?</summary><p>Optional: AI missed-call texting for $200/month. When you miss a call, it texts the customer back for you. Completely separate; add it any time or never.</p></details>
 <a class="btn" href="${esc(opts.purchaseUrl)}" style="width:100%;margin-top:18px">Get this site</a>
-</dialog>
+</dialog>`}
 </body></html>`;
 }
 

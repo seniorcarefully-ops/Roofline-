@@ -178,6 +178,27 @@ export function createApp(pool: pg.Pool) {
         }
       }
 
+      // Live customer site (paid only) and its lead endpoint. Custom domains will map to the same handler.
+      const lm = url.pathname.match(/^\/(site|l)\/([A-Za-z0-9_-]{16,64})\/?$/);
+      if (lm) {
+        const pv = await approvedPreview(pool, lm[2]!);
+        const paid = pv ? (await pool.query(`SELECT 1 FROM customers WHERE prospect_id = $1`, [pv.prospect_id])).rowCount : 0;
+        if (!pv || !paid) return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This site isn't live yet.", "It goes live after signup."));
+        if (lm[1] === "site" && req.method === "GET") {
+          const brief = BuildBrief.parse(pv.brief);
+          const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
+          const pc = NicheConfig.parse(pv.config);
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}` }), undefined, { "Cache-Control": "no-store" });
+        }
+        if (lm[1] === "l" && req.method === "POST") {
+          let x: any = {}; try { x = JSON.parse(await readBody(req, 20_000)); } catch { /* empty */ }
+          const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim();
+          const { receiveLead } = await import("../leads/leads.js");
+          const r = await receiveLead(pool, Number(pv.prospect_id), x, ip);
+          return send(res, 200, JSON.stringify(r.ok ? { ok: true } : r), "application/json", { "Cache-Control": "no-store" });
+        }
+      }
+
       if (req.method === "GET" && m && !m[2]) {
         const pv = await approvedPreview(pool, m[1]!);
         if (!pv) return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This link isn't available.", "The preview may have been replaced with a newer version."));
