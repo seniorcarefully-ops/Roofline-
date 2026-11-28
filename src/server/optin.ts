@@ -141,7 +141,7 @@ form input[type=tel]:focus{outline:2px solid var(--accent);border-color:transpar
 .me{display:flex;gap:14px;align-items:center;margin-top:24px;color:var(--ink2)}
 .me i{flex:none;width:46px;height:46px;border-radius:50%;background:var(--night);color:#fff;display:grid;place-items:center;font:700 18px "Inter Tight",sans-serif;font-style:normal}
 footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
-.sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none}
+.sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none;opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}.sticky.on{opacity:1;transform:none;pointer-events:auto}
 .sticky .btn{width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 @media (max-width:860px){.hero .wrap,.cta .wrap{grid-template-columns:1fr}.find{grid-template-columns:1fr}.shot{aspect-ratio:4/3}.sticky{display:block}section{padding:56px 0}}
 </style></head><body>
@@ -169,5 +169,7 @@ ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
 </form>` : ""}</div></section>
 <footer>${esc(d.brand.name)} · ${esc(d.brand.tagline)}<br>You're seeing this because we built a website preview for ${c}. Not interested? Just ignore it.</footer>
 <div class="sticky"><a class="btn" href="${smsLive ? "#get" : previewHref}">${smsLive ? "Text me the preview" : "See your new website"}</a></div>
+<script>(function(){var b=document.querySelector(".sticky"),h=document.querySelector(".hero");if(!b||!h||!("IntersectionObserver" in window))return;
+new IntersectionObserver(function(e){b.classList.toggle("on",!e[0].isIntersecting);}).observe(h);})();</script>
 </body></html>`;
 }
