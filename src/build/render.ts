@@ -221,7 +221,12 @@ body{padding-bottom:100px}
 @media (max-width:520px){.wrap{padding:0 18px}.hero .wrap{padding-top:120px;padding-bottom:40px}.cta .btn{width:100%}header .btn{padding:10px 16px}
 .badge{display:none}.card{min-height:340px}}
 #call-now{display:none}
-@media (max-width:700px){#rl-fade{display:none}
+#rl-bar .inc{background:none;border:0;padding:0 0 0 6px;font:600 13.5px var(--fb);color:#f6b13b;text-decoration:underline;cursor:pointer}
+#rl-inc{max-width:520px;width:calc(100% - 24px);border:0;border-radius:22px;padding:28px;color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.4)}
+#rl-inc::backdrop{background:rgba(11,15,23,.6)}#rl-inc h3{font-size:26px;margin:0 0 6px}
+#rl-inc details{padding:14px 0}#rl-inc summary{font-size:17px}#rl-inc p{font-size:15.5px}
+#rl-inc .x{position:absolute;right:14px;top:10px;background:none;border:0;font-size:30px;line-height:1;cursor:pointer;color:var(--muted)}
+@media (max-width:700px){#rl-bar .inc{font-size:12.5px}#rl-fade{display:none}
 #rl-bar{left:0;right:0;top:0;bottom:auto;border-radius:0;background:rgba(11,15,23,.92)}#rl-bar::before{inset:auto 0 0 0}
 #rl-bar .wrap{flex-direction:row;min-height:52px;gap:10px;padding:6px 8px 6px 14px}#rl-bar .tag,#rl-bar .t,#rl-bar .hide-sm{display:none}
 #rl-bar .p{font-size:13px;margin:0}#rl-bar .p b{font-size:15px}#rl-bar .btn{padding:10px 14px;font-size:14px}
@@ -325,9 +330,19 @@ new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.tog
 <div id="rl-fade" aria-hidden="true"></div>
 <aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
-<span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span></span></div>
+<span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
 <a class="btn" href="${esc(opts.purchaseUrl)}">Get this site <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 </div></aside>
+<dialog id="rl-inc" aria-label="What's included"><form method="dialog"><button class="x" aria-label="Close">×</button></form>
+<h3>What's included</h3>
+<details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.</p></details>
+<details><summary>How do I make changes?</summary><p>Just reply to my email with what you'd like changed: new photos, services, wording, hours. Edits are included at no extra cost, as often as you need them.</p></details>
+<details><summary>Can I keep my domain?</summary><p>Yes. You keep your own domain. Connecting it is one step in most cases, and we walk you through it.</p></details>
+<details><summary>Is there a contract?</summary><p>No. It's month to month. Cancel anytime.</p></details>
+<details><summary>What happens after I sign up?</summary><p>We connect your domain, make any changes you want, and switch the site live. You don't need to do anything technical.</p></details>
+<details><summary>Anything else available?</summary><p>Optional: AI missed-call texting for $200/month. When you miss a call, it texts the customer back for you. Completely separate; add it any time or never.</p></details>
+<a class="btn" href="${esc(opts.purchaseUrl)}" style="width:100%;margin-top:18px">Get this site</a>
+</dialog>
 </body></html>`;
 }
 
