@@ -80,9 +80,11 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (lic?.since) why.push(`Licensed in Washington since ${lic.since}`);
   if (b.facts?.years) why.push(`${b.facts.years}+ years of experience`);
   else if (b.facts?.founded) why.push(`In business since ${b.facts.founded}`);
-  for (const h of b.facts?.highlights ?? []) why.push(esc(h));
+  // Their own license claims repeat the verified license line above; skip them when we have L&I data.
+  for (const h of b.facts?.highlights ?? []) if (!(lic && /licen[sc]/i.test(h))) why.push(esc(h));
   if (city) why.push(`Based in ${city}`);
   why.push("Straight answers and a clear estimate before work starts");
+  why.splice(7);
 
   const reviewCards = showReviews && opts.live?.reviews.length
     ? opts.live.reviews.slice(0, 3).map((r) => `<figure class="rev">${stars(r.rating)}<blockquote>“${esc(r.text.length > 300 ? r.text.slice(0, 297).trimEnd() + "…" : r.text)}”</blockquote>
