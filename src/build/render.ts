@@ -333,7 +333,7 @@ new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.tog
 <span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
 <a class="btn" href="${esc(opts.purchaseUrl)}">Get this site <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 </div></aside>
-<dialog id="rl-inc" aria-label="What's included"><form method="dialog"><button class="x" aria-label="Close">×</button></form>
+<dialog id="rl-inc" aria-label="What's included"><button type="button" class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 <h3>What's included</h3>
 <details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.</p></details>
 <details><summary>How do I make changes?</summary><p>Just reply to my email with what you'd like changed: new photos, services, wording, hours. Edits are included at no extra cost, as often as you need them.</p></details>
