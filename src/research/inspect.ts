@@ -4,7 +4,7 @@ import { chromium, devices, type Browser } from "playwright";
 
 export interface Finding { code: string; detail: string; sourceUrl: string; evidencePath: string }
 export interface Branding { builder: string | null; footer: string; footerLinks: string[]; colors: string[]; logo: { src: string; w: number; h: number } | null }
-export interface Inspection { ok: boolean; finalUrl: string | null; error?: string; findings: Finding[]; screenshot?: string; branding?: Branding; pages?: string[]; pageTexts?: { url: string; text: string }[] }
+export interface Inspection { ok: boolean; finalUrl: string | null; error?: string; findings: Finding[]; screenshot?: string; branding?: Branding; pages?: string[]; pageShots?: { url: string; path: string }[]; pageTexts?: { url: string; text: string }[] }
 
 /** Launch Chromium through the environment proxy when one is set, so DNS matches the public internet. */
 export function launchBrowser(): Promise<Browser> {
@@ -164,14 +164,17 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
     const KEY = /(contact|estimate|quote|about|service|roof|review|testimonial|gallery|project|area|repair|replace)/i;
     const sub = [...new Set(m.links.map((l) => l.split("#")[0]!))].filter((l) => l && l !== finalUrl && !/\.(pdf|jpe?g|png|gif|webp|zip)$/i.test(l))
       .sort((a, b) => Number(KEY.test(b)) - Number(KEY.test(a))).slice(0, 7);
-    const pages: { url: string; m: PageMetrics }[] = [{ url: finalUrl, m }];
+    const pages: { url: string; m: PageMetrics; shot: string }[] = [{ url: finalUrl, m, shot }];
     for (const url of sub) {
       try {
         const r = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
         if (!r || r.status() >= 400) continue;
         await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
         if (new URL(page.url()).hostname.replace(/^www\./, "") !== new URL(finalUrl).hostname.replace(/^www\./, "")) continue;
-        pages.push({ url: page.url(), m: await page.evaluate(`(${PAGE_METRICS})(${JSON.stringify(ESTIMATE.source)})`) as PageMetrics });
+        const pm = await page.evaluate(`(${PAGE_METRICS})(${JSON.stringify(ESTIMATE.source)})`) as PageMetrics;
+        const ps = join(outDir, `page-${pages.length}.png`);
+        await page.screenshot({ path: ps }).catch(() => {});
+        pages.push({ url: page.url(), m: pm, shot: ps });
       } catch { /* skip pages that fail to load */ }
     }
     const n = pages.length, onN = n > 1 ? `any of the ${n} pages we checked` : "the homepage";
@@ -205,7 +208,7 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
     }
     if (broken.length) add("broken_links", `Broken links: ${broken.slice(0, 5).join(", ")}`);
 
-    return { ok: true, finalUrl, findings, screenshot: shot, branding: m.branding, pages: pages.map((p) => p.url), pageTexts: pages.map((p) => ({ url: p.url, text: p.m.pageText.slice(0, 20000) })) };
+    return { ok: true, finalUrl, findings, screenshot: shot, branding: m.branding, pages: pages.map((p) => p.url), pageShots: pages.map((p) => ({ url: p.url, path: p.shot })), pageTexts: pages.map((p) => ({ url: p.url, text: p.m.pageText.slice(0, 20000) })) };
   } finally {
     await ctx.close();
     if (own) await b.close();

@@ -25,6 +25,7 @@ export interface OptinData {
   hasThumb: boolean;
   pagesChecked?: number;
   thumbV?: string;
+  pageShots?: { url: string; key: string }[];
 }
 
 /** Load everything the opt-in page shows, only for an approved preview. */
@@ -33,6 +34,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     `SELECT pv.id, pv.prospect_id, pv.thumb IS NOT NULL AS has_thumb, md5(pv.thumb) AS thumb_v, p.business_name, p.contact_first_name, p.outreach_template,
             p.google_rating, p.google_review_count, p.prospect_state, v.config,
             (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) AS verdict,
+            (SELECT e.detail->'pageShots' FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS shots,
             (SELECT jsonb_array_length(COALESCE(e.detail->'pages','[]'::jsonb)) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS pages
      FROM previews pv JOIN prospects p ON p.id = pv.prospect_id JOIN niche_versions v ON v.id = p.niche_version_id
      WHERE pv.token = $1`, [token]);
@@ -55,6 +57,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     reviews: row.google_review_count,
     hasThumb: row.has_thumb,
     pagesChecked: row.pages ?? undefined,
+    pageShots: Array.isArray(row.shots) ? row.shots : undefined,
     thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
@@ -78,6 +81,9 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
     ? `<section class="audit"><div class="wrap">
 <span class="kicker">The audit</span><h2>${d.findings.length} things your website is missing</h2>
 <p class="sub">I checked ${d.pagesChecked && d.pagesChecked > 1 ? `${d.pagesChecked} pages of ${c}'s website` : `${c}'s website`} on an iPhone, the way most homeowners find you. Here's what came up.</p>
+${d.pageShots && d.pageShots.length > 1 ? `<h3 class="ph-h">The ${d.pageShots.length} pages I checked</h3><div class="pages">${d.pageShots.map((x) => {
+  let label = "Homepage"; try { const u = new URL(x.url); label = u.pathname === "/" ? "Homepage" : decodeURIComponent(u.pathname).replace(/^\/|\/$/g, "").replace(/[-_]/g, " ").slice(0, 28); } catch { /* keep */ }
+  return `<figure><div class="pg"><img src="/s/${d.token}/img/${encodeURIComponent(x.key)}" alt="${esc(label)} page on a phone" loading="lazy"></div><figcaption>${esc(label)}</figcaption></figure>`; }).join("")}</div>` : ""}
 <div class="finds">${d.findings.map((f, i) => `<article class="find">
 ${f.image ? `<div class="shot"><img src="${f.image}" alt="Screenshot of the current ${c} website on a phone" loading="lazy"></div>` : ""}
 <div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p>${esc(f.detail)}</p><small>Checked ${esc(f.captured)}</small></div>
@@ -124,6 +130,9 @@ h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.025em;line-
 section{padding:72px 0}.audit{background:var(--soft)}
 .audit h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 10px}.sub{color:var(--ink2);font-size:18px;max-width:40em;margin:0 0 36px}
 .finds{display:grid;gap:22px}
+.ph-h{font-size:20px;margin:0 0 14px}.pages{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 18px;margin:0 0 26px;scroll-snap-type:x mandatory}
+.pages figure{margin:0;flex:none;width:150px;scroll-snap-align:start;text-align:center}.pages figcaption{font-size:13px;color:var(--ink2);margin-top:8px;text-transform:capitalize}
+.pg{border-radius:16px;overflow:hidden;border:6px solid #0b0f17;aspect-ratio:390/664;background:var(--soft)}.pg img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .find{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px}
 .shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:9/12;background:var(--soft);position:relative}
 .shot::after{content:"";position:absolute;inset:10px;border:3px solid var(--bad);border-radius:12px;opacity:.85}

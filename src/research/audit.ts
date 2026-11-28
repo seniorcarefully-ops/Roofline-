@@ -7,7 +7,7 @@ import { agencyCredit, logoUsable, pickBrandColor } from "../build/branding.js";
 import { extractSiteFacts } from "./sitefacts.js";
 
 /** Bump when checks change; prospects are re-audited under the new version. */
-export const AUDIT_VERSION = 14; // v13: facts from their own site (exact quotes)
+export const AUDIT_VERSION = 15; // v15: screenshot of every page checked // v13: facts from their own site (exact quotes)
 export const _V12 = 12; // v12: whole-site check (up to 8 pages); missing = missing on every page // v10: English check by word frequency, stricter brand color
 export const _V7 = 7; // v7: page must show this business (blocks parked/placeholder pages)
 
@@ -48,7 +48,7 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
       }
       if (r.ok && r.branding) await saveBranding(pool, p.id, r.branding).catch((e) => console.error("branding failed:", e instanceof Error ? e.message : e));
       // Persist evidence images (keyed by file name) so the hosted audit page can show them.
-      for (const path of new Set(r.findings.map((f) => f.evidencePath))) {
+      for (const path of new Set([...r.findings.map((f) => f.evidencePath), ...(r.pageShots ?? []).map((x) => x.path)])) {
         const sz = await stat(path).then((x) => x.size).catch(() => 0);
         if (sz > 0 && sz < 3_000_000)
           await pool.query(`INSERT INTO evidence_images(prospect_id, key, png) VALUES ($1,$2,$3)
@@ -62,7 +62,7 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
           [p.id, f.code, f.detail, f.sourceUrl, basename(f.evidencePath)]);
       await pool.query(
         `INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'audit','auditor',$2)`,
-        [String(p.id), { version: AUDIT_VERSION, ok: r.ok, error: r.error ?? null, finalUrl: r.finalUrl, findings: r.findings.map((f) => f.code), pages: r.pages ?? [] }]);
+        [String(p.id), { version: AUDIT_VERSION, ok: r.ok, error: r.error ?? null, finalUrl: r.finalUrl, findings: r.findings.map((f) => f.code), pages: r.pages ?? [], pageShots: (r.pageShots ?? []).map((x) => ({ url: x.url, key: basename(x.path) })) }]);
       const demote = async () => {
         if (p.prospect_state !== "qualified") return;
         await pool.query(`UPDATE prospects SET prospect_state='discovered', updated_at=now() WHERE id=$1`, [p.id]);
