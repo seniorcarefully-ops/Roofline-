@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { NicheConfig } from "../niches/schema.js";
 import { BuildBrief } from "./brief.js";
-import { photoUrl, pickPhoto, serviceTag, type Photo } from "./photos.js";
+import { photoUrl, pickAny, pickPhoto, serviceTag, type Photo } from "./photos.js";
 import { MIN_RATING_FOR_REVIEWS, type LiveReviews } from "./reviews.js";
 import { words } from "../niches/words.js";
 import { accentPalette, displayName } from "./branding.js";
@@ -58,7 +58,7 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
 
   const seed = b.placeId ?? b.businessName;
   const used = new Set<string>();
-  const take = (tag: string) => { const p = pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche); if (p) used.add(p.id); return p; };
+  const take = (tag: string) => { const p = pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche); if (p) used.add(p.id); return p; };
   const hero = take(D.heroTag);
   const about = take("home");
   const ctaBg = take("shingles");

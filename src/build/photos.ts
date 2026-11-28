@@ -40,3 +40,13 @@ export function serviceTag(service: string): string {
   if (s.includes("metal")) return "metal";
   return "shingles";
 }
+
+/** Any unused photo from the niche library (deterministic per business); reuses only if all are taken. */
+export function pickAny(seed: string, skip: Set<string> = new Set(), niche = "roofing"): Photo | null {
+  const all = lib(niche);
+  const pool = all.filter((p) => !skip.has(p.id) && p.tag !== "hero");
+  const from = pool.length ? pool : all;
+  if (!from.length) return null;
+  const n = parseInt(createHash("sha1").update(`${seed}:any:${skip.size}`).digest("hex").slice(0, 8), 16);
+  return from[n % from.length]!;
+}

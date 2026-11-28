@@ -44,6 +44,7 @@ export async function reviewPreview(htmlPath: string, brief: import("./brief.js"
         h1: ((document.querySelector(".logo")||{}).innerText || "") + " " + ((document.querySelector(".logo img")||{}).alt || ""),
         robots: (document.querySelector('meta[name=robots]')||{}).content || "",
         tels: Array.from(document.querySelectorAll('a[href^="tel:"]')).map(function(a){return a.getAttribute("href")}),
+        cardsNoImg: Array.from(document.querySelectorAll('.card')).filter(function(c){return !c.querySelector('img')}).map(function(c){return (c.innerText||'').trim().slice(0,40)}),
         imgsBroken: Array.from(document.images).filter(function(i){return !i.complete || i.naturalWidth===0}).map(function(i){return (i.currentSrc||i.src).slice(0,90)}),
         siteText: (function(){ var m=(document.querySelector("main")||document.body).cloneNode(true); var r=m.querySelector("#reviews .revs"); if(r) r.remove(); return m.innerText + " " + document.querySelector("footer").innerText; })(),
         priceVisible: ((x) => x.indexOf("$150/month") >= 0)((document.querySelector('#rl-bar')||{}).innerText||""),
@@ -58,6 +59,7 @@ export async function reviewPreview(htmlPath: string, brief: import("./brief.js"
       if (label === "desktop") {
         check("business name in title and header", m.title.includes(displayName(brief.businessName)) && m.h1.includes(displayName(brief.businessName)));
         check("noindex set", /noindex/.test(m.robots));
+        check("every service card has a photo", m.cardsNoImg.length === 0, m.cardsNoImg.join(", "));
         check("no broken images", m.imgsBroken.length === 0, `${m.imgsBroken.length} broken: ${m.imgsBroken.join(" | ")}`);
         const telsOk = brief.phoneE164 ? m.tels.length > 0 && m.tels.every((t: string) => t === `tel:${brief.phoneE164}`) : m.tels.length === 0;
         check("tap-to-call matches verified phone", telsOk, `found ${m.tels.join(",")}`);

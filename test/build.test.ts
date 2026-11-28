@@ -102,3 +102,15 @@ describe("site facts", () => {
     expect(f.services).toEqual([]);
   });
 });
+describe("photos never run out", () => {
+  it("gives every service card a photo even with many services", async () => {
+    const { renderRidge } = await import("../src/build/render.js");
+    const { roofing } = await import("../src/niches/roofing.js");
+    const html = renderRidge({ prospectId: 1, version: 1, businessName: "Acme Roofing", phone: null, phoneE164: null, city: null, serviceArea: [],
+      services: ["Shingle Roofing", "Roof Maintenance", "Roof Coatings", "Skylights", "Chimney Work", "Siding"], hours: null, rating: null, reviewCount: null,
+      googleMapsUrl: null, placeId: "x", license: null, servicesSource: "website", sources: [], branding: null, facts: null }, roofing.brand, { purchaseUrl: "https://x.test/buy" });
+    const cards = html.match(/<article class="card">[\s\S]*?<\/article>/g) ?? [];
+    expect(cards.length).toBe(6);
+    for (const c of cards) expect(c).toMatch(/<img /);
+  });
+});
