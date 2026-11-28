@@ -24,12 +24,13 @@ export interface OptinData {
   reviews: number | null;
   hasThumb: boolean;
   pagesChecked?: number;
+  thumbV?: string;
 }
 
 /** Load everything the opt-in page shows, only for an approved preview. */
 export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData | null> {
   const r = await pool.query(
-    `SELECT pv.id, pv.prospect_id, pv.thumb IS NOT NULL AS has_thumb, p.business_name, p.contact_first_name, p.outreach_template,
+    `SELECT pv.id, pv.prospect_id, pv.thumb IS NOT NULL AS has_thumb, md5(pv.thumb) AS thumb_v, p.business_name, p.contact_first_name, p.outreach_template,
             p.google_rating, p.google_review_count, p.prospect_state, v.config,
             (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) AS verdict,
             (SELECT jsonb_array_length(COALESCE(e.detail->'pages','[]'::jsonb)) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS pages
@@ -54,6 +55,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     reviews: row.google_review_count,
     hasThumb: row.has_thumb,
     pagesChecked: row.pages ?? undefined,
+    thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
 
@@ -69,7 +71,7 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
 <span class="kicker">Side by side</span><h2>Your site today vs. the new one</h2>
 <div class="pair"><figure><div class="phone sm"><div class="scr"><img src="${nowImg}" alt="The current ${c} website on a phone"></div></div><figcaption>Your site today</figcaption></figure>
 <div class="arrow" aria-hidden="true">→</div>
-<figure><a href="${previewHref}" class="phone sm new"><div class="scr"><img src="/s/${d.token}/thumb.jpg" alt="The new ${c} website on a phone"></div></a><figcaption><b>Your new site</b> · <a href="${previewHref}">open it</a></figcaption></figure></div>
+<figure><a href="${previewHref}" class="phone sm new"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="The new ${c} website on a phone"></div></a><figcaption><b>Your new site</b> · <a href="${previewHref}">open it</a></figcaption></figure></div>
 </div></section>` : "";
   const who = nichePlural[d.niche] ?? "local businesses";
   const audit = d.template === "website_audit" && d.findings.length
@@ -149,7 +151,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 <h1>I built ${c} a new website.</h1>
 <p>${d.template === "website_audit" ? "Below is a short audit of your current site, and the new one I built to fix it." : "It's built from your public business info and ready to see."}</p>
 <a class="btn" href="${previewHref}">See your new website</a></div>
-<a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg" alt="Your new website">` : ""}</div></a>
+<a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website">` : ""}</div></a>
 </div></div>
 ${compare}
 ${audit}

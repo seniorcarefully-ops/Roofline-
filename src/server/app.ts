@@ -133,7 +133,7 @@ export function createApp(pool: pg.Pool) {
         const token = s[1]!;
         if (req.method === "GET" && s[2] === "thumb.jpg") {
           const r = await pool.query(`SELECT thumb FROM previews WHERE token = $1 AND thumb IS NOT NULL`, [token]);
-          return r.rowCount ? send(res, 200, r.rows[0].thumb, "image/jpeg", { "Cache-Control": "private, max-age=3600" }) : send(res, 404, "", "text/plain");
+          return r.rowCount ? send(res, 200, r.rows[0].thumb, "image/jpeg", { "Cache-Control": "private, no-cache" }) : send(res, 404, "", "text/plain");
         }
         if (req.method === "GET" && s[3]) {
           const r = await pool.query(`SELECT e.png FROM evidence_images e JOIN previews pv ON pv.prospect_id = e.prospect_id
