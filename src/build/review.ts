@@ -75,7 +75,7 @@ export async function reviewPreview(htmlPath: string, brief: import("./brief.js"
           .find((w) => !verified.includes(w.toLowerCase()));
         check("no unsupported claims", !bad, bad);
         if (brief.rating && brief.reviewCount)
-          check("rating matches Google listing", m.siteText.includes(`${brief.rating.toFixed(1)}`) && m.siteText.includes(`From ${brief.reviewCount} reviews on Google`));
+          check("rating matches Google listing", m.siteText.includes(`${brief.rating.toFixed(1)}`) && (m.siteText.includes(`${brief.reviewCount} Google reviews`) || m.siteText.includes(`${brief.reviewCount} reviews`)));
         else check("no rating shown without data", !/reviews on Google|Google rating/.test(m.siteText));
       }
       await ctx.close();

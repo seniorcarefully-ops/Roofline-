@@ -39,7 +39,7 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const D = chooseDesign(seedD, W.site.heroHeadlines ?? [W.site.heroHeadline],
     factHeadlines({ rating: input.rating ?? null, count: input.reviewCount ?? null, city: b.city ? b.city.split(",")[0]! : null,
       licensedSince: b.license?.since ?? null, state: b.license ? "Washington" : null,
-      years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, trade: W.trade }, W.one));
+      years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, trade: W.trade, cityFull: b.city ?? null }, W.one));
   const pal = accentPalette(b.branding?.accent ?? D.accent);
   const GENERIC = /^(roofing|roofers?|roof|construction|exteriors?|contracting|contractors?|company|services?|and|&|the|of|llc|inc|co)$/i;
   const initials = (shown.split(/\s+/).filter((w) => !GENERIC.test(w))[0] ?? shown).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "R";
@@ -74,6 +74,27 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (lic && !lic.since) stats.push(["WA", "Licensed contractor"]);
   if (cityShort) stats.push([cityShort, W.site.statLabel]);
 
+  const HL = b.facts?.highlights ?? [];
+  const has247 = HL.some((h) => /24\s*\/\s*7|24 hours|emergency/i.test(h));
+  const hasFinancing = HL.some((h) => /financ/i.test(h));
+  const certs = HL.filter((h) => /certif|warrant|family|veteran|locally owned|accredited|a\+/i.test(h) && !/licen[sc]/i.test(h)).slice(0, 2);
+  const chips: string[] = [];
+  if (showReviews) chips.push(`<span class="chip g"><b>${rating!.toFixed(1)}</b> ${stars(rating!)} <span>${count} Google reviews</span></span>`);
+  if (lic) chips.push(`<span class="chip">${CHECK}${esc(licWords ?? "Licensed")}</span>`);
+  if (b.facts?.years) chips.push(`<span class="chip">${CHECK}${b.facts.years}+ years</span>`);
+  else if (b.facts?.founded) chips.push(`<span class="chip">${CHECK}Since ${b.facts.founded}</span>`);
+  for (const c of certs) chips.push(`<span class="chip">${CHECK}${esc(c)}</span>`);
+  const quoteSvcs = [...b.services.slice(0, 5), "Something else"];
+  // "Free" only when the business itself says so on its own site.
+  const freeEst = HL.some((h) => /free (estimate|quote|inspection)/i.test(h)) || (b.services ?? []).some((x) => /free/i.test(x));
+  const quoteCard = `<form id="quote" class="quote" data-preview="true" onsubmit="event.preventDefault();this.querySelector('.qnote').textContent='Preview: this form becomes active when the site goes live. Please call for now.'">
+<h3>${freeEst ? "Get a free estimate" : "Request an estimate"}</h3><p class="qs">What do you need?</p>
+<div class="opts">${quoteSvcs.map((x, i) => `<label><input type="radio" name="service" value="${esc(x)}"${i === 0 ? " checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div>
+<input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
+<input name="phone" placeholder="Phone" autocomplete="tel" inputmode="tel" aria-label="Phone">
+<input name="zip" placeholder="ZIP code" autocomplete="postal-code" inputmode="numeric" aria-label="ZIP code">
+<button class="btn" type="submit">${freeEst ? "Get my free estimate" : "Request my estimate"}</button>
+<p class="qnote">Preview: this form becomes active when the site goes live.</p></form>`;
   const why: string[] = [];
   if (showReviews) why.push(`Rated ${rating!.toFixed(1)} stars by ${count} customers on Google`);
   if (lic) why.push(`${licWords} · Washington license #${esc(lic.number)}`);
@@ -127,7 +148,8 @@ h1,h2,h3{font-family:var(--fh);letter-spacing:-.025em;line-height:1.05;margin:0}
 .btn:hover{background:var(--accent2);transform:translateY(-1px)}.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .btn.light{background:#fff;color:var(--ink)}.btn.line{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
 .btn.line:hover{background:rgba(255,255,255,.1)}
-header{position:absolute;top:0;left:0;right:0;z-index:20;color:#fff}
+header{position:absolute;top:36px;left:0;right:0;z-index:20;color:#fff}
+@media (max-width:900px){header{top:0}}
 header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:84px}
 .logo{display:flex;align-items:center;gap:12px;font:700 19px var(--fh);letter-spacing:-.01em;color:inherit;text-decoration:none;min-width:0}
 .logo i{flex:none;width:38px;height:38px;border-radius:11px;background:var(--accent);display:grid;place-items:center}
@@ -145,6 +167,18 @@ header .btn{padding:12px 20px;font-size:15px}
 .hero h1{font-size:clamp(44px,7.4vw,96px);margin:18px 0 22px;max-width:11ch}
 .hero p{font-size:clamp(17px,1.6vw,20px);color:rgba(255,255,255,.82);max-width:32em;margin:0 0 32px}
 .cta{display:flex;flex-wrap:wrap;gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(8px)}
+.chip svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6}.chip .stars svg{width:13px;height:13px;fill:var(--gold);stroke:none}.chip.g span{font-weight:500;opacity:.85}
+.quote{position:relative;z-index:2;align-self:center;background:#fff;color:var(--ink);border-radius:var(--r);padding:26px;display:grid;gap:10px;box-shadow:0 30px 70px rgba(0,0,0,.3);max-width:400px;justify-self:end;width:100%}
+.quote h3{font-size:24px}.quote .qs{margin:0;font-weight:600;color:var(--ink2);font-size:14.5px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}.opts label{cursor:pointer}.opts input{position:absolute;opacity:0}
+.opts span{display:inline-block;padding:7px 11px;border-radius:999px;border:1.5px solid var(--line);font-size:13.5px;font-weight:600;color:var(--ink2)}
+.opts input:checked+span{border-color:var(--accent);background:var(--tint);color:var(--ink)}.opts input:focus-visible+span{outline:2px solid var(--accent)}
+.quote input[name=name],.quote input[name=phone],.quote input[name=zip]{font:inherit;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.qnote{font-size:12.5px;color:var(--muted);margin:0}
+.storm{background:var(--accent);color:#fff}.storm .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px;font-size:15.5px}
+.storm svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2}.storm a{margin-left:auto;color:#fff;font-weight:700}
 .badge{justify-self:end;background:rgba(255,255,255,.1);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.18);border-radius:var(--r);padding:22px 24px;max-width:320px}
 .badge .big{font:800 44px/1 var(--fh);display:flex;align-items:center;gap:12px}
 .badge p{font-size:14.5px;margin:10px 0 0;color:rgba(255,255,255,.8)}
@@ -218,7 +252,7 @@ footer .cr{flex-basis:100%;font-size:12.5px}footer .cr a{color:var(--muted)}
 body{padding-bottom:100px}
 @media (max-width:900px){nav{display:none}.hero .wrap,.head,.split,.area,.final .wrap{grid-template-columns:1fr}.badge{justify-self:start}.head p{justify-self:start}
 .steps{grid-template-columns:1fr}section{padding:80px 0}.split{gap:36px}.split .ph{aspect-ratio:4/3}.final .wrap{gap:36px}}
-@media (max-width:520px){.wrap{padding:0 18px}.hero .wrap{padding-top:120px;padding-bottom:40px}.cta .btn{width:100%}header .btn{padding:10px 16px}
+@media (max-width:520px){.stats div{padding-left:4px}.stats .wrap{padding-left:22px}.wrap{padding:0 18px}.hero .wrap{padding-top:120px;padding-bottom:40px}.cta .btn{width:100%}header .btn{padding:10px 16px}
 .badge{display:none}.card{min-height:340px}}
 #call-now{display:none}
 #rl-bar .inc{background:none;border:0;padding:0 0 0 6px;font:600 13.5px var(--fb);color:#f6b13b;text-decoration:underline;cursor:pointer}
@@ -232,8 +266,8 @@ body{padding-bottom:100px}
 #rl-bar .p{font-size:13px;margin:0}#rl-bar .p b{font-size:15px}#rl-bar .btn{padding:10px 14px;font-size:14px}
 header{top:52px}.L-classic header{top:52px!important}.trust{margin-top:52px}
 body{padding-bottom:84px}
-#call-now{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:45;padding:16px;font-size:17px;box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}
-#call-now.on{opacity:1;transform:none;pointer-events:auto}
+#call-now{display:flex;gap:8px;position:fixed;left:12px;right:12px;bottom:12px;z-index:45;opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}
+#call-now.on{opacity:1;transform:none;pointer-events:auto}#call-now .btn{flex:1;padding:15px 10px;font-size:16px;box-shadow:0 10px 30px rgba(0,0,0,.3)}#call-now .alt{background:#fff;color:var(--ink)}
 #rl-bar .nsm{display:none}.L-classic .trust .lic{display:none}.L-classic .trust{font-size:13px}
 .L-split header,.L-bold header{text-shadow:0 1px 8px rgba(0,0,0,.45)}}
 /* Layout: light */
@@ -243,28 +277,33 @@ body{padding-bottom:84px}
 .L-light .hero>img{left:auto;right:3vw;top:110px;bottom:56px;width:44vw;height:auto;border-radius:28px;transform:none;box-shadow:0 30px 60px rgba(15,22,33,.18)}
 .L-light .hero .wrap{grid-template-columns:1fr;padding-top:170px;padding-bottom:110px}.L-light .hero .wrap>div:first-child{max-width:50%}
 .L-light .hero p{color:var(--ink2)}.L-light .hero .kicker{color:var(--accent)}.L-light .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(15,22,33,.25)}
+.L-light .quote{position:absolute;right:calc(3vw + 22vw - 200px);bottom:40px;max-width:380px}
 .L-light .badge{position:absolute;right:6vw;bottom:80px;background:#fff;color:var(--ink);border:0;box-shadow:0 14px 40px rgba(15,22,33,.16)}.L-light .badge p{color:var(--ink2)}
 /* Layout: split */
 .L-split .hero{background:var(--accent2);align-items:center}.L-split .hero::after{display:none}
 .L-split .hero>img{left:52%;width:48%;transform:none}
 .L-split .hero .wrap{grid-template-columns:1fr;padding-top:150px}.L-split .hero .wrap>div:first-child{max-width:46%}
 .L-split .hero .kicker{color:#fff;opacity:.85}.L-split .badge{position:absolute;left:calc(52% + 32px);bottom:48px}
-.L-split .hero h1{max-width:9ch}.L-split header{text-shadow:0 1px 8px rgba(0,0,0,.55)}
+.L-split .hero h1{max-width:9ch}.L-split .quote{position:absolute;right:4vw;top:50%;transform:translateY(-38%)}
+.L-light .chip,.L-light .chips{color:var(--ink)}.L-light .chip{background:#fff;border-color:var(--line)}.L-split header{text-shadow:0 1px 8px rgba(0,0,0,.55)}
 /* Layout: classic (trust bar + centered hero) */
-.trust{display:none}
+.trust{display:block;background:var(--night);color:#e5e7eb;font-size:13.5px;position:relative;z-index:21}.trust .wrap{display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center;padding:8px 24px}.trust b{color:#fff}
+@media (max-width:900px){.trust{display:none}.L-classic .trust{display:block}}
 .L-classic .trust{display:block;background:var(--night);color:#e5e7eb;font-size:14px}.L-classic .trust .wrap{display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center;padding:9px 24px}
 .L-classic .trust b{color:#fff}
 .L-classic header{position:sticky;top:0;background:#fff;color:var(--ink);box-shadow:0 1px 0 var(--line)}.L-classic nav a{color:var(--ink2)}
 .L-classic .hero{min-height:640px;align-items:center;text-align:center}.L-classic .hero::after{background:rgba(15,22,33,.62)}
-.L-classic .hero .wrap{grid-template-columns:1fr;justify-items:center;padding-top:90px}.L-classic .hero h1{max-width:15ch;margin-left:auto;margin-right:auto}
-.L-classic .hero p{margin-left:auto;margin-right:auto}.L-classic .cta{justify-content:center}.L-classic .badge{display:none}
-@media (max-width:900px){.L-light .hero{flex-direction:column;align-items:stretch}.L-light .hero>img{position:relative;inset:auto;width:auto;height:280px;margin:150px 18px 0;object-fit:cover}
+.L-classic .hero .wrap{grid-template-columns:1.2fr 1fr;padding-top:70px;padding-bottom:70px;align-items:center;text-align:left}.L-classic .hero{text-align:left}.L-classic .cta{justify-content:flex-start}.L-classic .hero h1{max-width:15ch}
+.L-classic .hero p{margin-left:0}.L-classic .badge{display:none}
+@media (max-width:900px){.quote,.L-light .quote,.L-split .quote{position:relative;inset:auto;transform:none;max-width:none;justify-self:stretch;margin-top:8px}
+.L-classic .hero .wrap{grid-template-columns:1fr}
+.L-light .hero{flex-direction:column;align-items:stretch}.L-light .hero>img{position:relative;inset:auto;width:auto;height:280px;margin:150px 18px 0;object-fit:cover}
 .L-light .hero .wrap{padding-top:28px;padding-bottom:48px}.L-light .hero .wrap>div:first-child,.L-split .hero .wrap>div:first-child{max-width:100%}
 .L-split .hero{flex-direction:column;align-items:stretch}.L-split .hero>img{position:relative;left:0;width:100%;height:300px;object-fit:cover;margin-top:0}
 .L-split .hero .wrap{padding-top:36px}.L-split .badge{display:none}.L-split header{color:#fff}}
 </style><style>:root{--accent:${pal.accent};--accent2:${pal.accent2};--tint:${pal.tint};--accentl:${pal.light}}</style></head>
 <body class="L-${D.layout}">
-<div class="trust"><div class="wrap">${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> from ${count} Google reviews</span>` : ""}${lic ? `<span class="lic">${esc(licWords ?? "Licensed")} · WA #${esc(lic.number)}</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
+<div class="trust"><div class="wrap">${cityShort ? `<span class="lic">Serving ${cityShort} & nearby</span>` : ""}${has247 ? `<span><b>24/7</b> emergency service</span>` : ""}${hasFinancing ? `<span class="lic">Financing available</span>` : ""}${lic ? `<span class="lic">WA license #${esc(lic.number)}</span>` : ""}${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> ${count} Google reviews</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
 <header><div class="wrap">
 ${logoHtml}
 <nav><a href="#services">Services</a><a href="#about">About</a>${showReviews ? `<a href="#reviews">Reviews</a>` : ""}<a href="#area">Service area</a><a href="#faq">FAQ</a></nav>
@@ -275,9 +314,11 @@ ${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class
 <div><span class="kicker">${esc(T)}${cityShort ? ` · ${cityShort}` : ""}</span>
 <h1>${esc(D.headline)}</h1>
 <p>${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.</p>
-<div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}<a class="btn line" href="#estimate">Request an estimate</a></div></div>
-${showReviews ? `<div class="badge"><div class="big">${rating!.toFixed(1)} ${stars(rating!)}</div><p>From ${count} reviews on Google</p></div>` : ""}
+<div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}</div>
+${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div>
+${quoteCard}
 </div></div>
+${has247 && tel ? `<div class="storm"><div class="wrap">${PHONE}<span>Storm damage or a leak? <b>24/7 emergency service.</b></span><a href="${tel}">Call ${phone}</a></div></div>` : ""}
 ${stats.length ? `<div class="stats"><div class="wrap">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div></div>` : ""}
 <section id="services"><div class="wrap">
 <div class="head"><div><span class="kicker">Services</span><h2>What we do</h2></div><p>Something else on your mind? Call and ask. We'll tell you straight.</p></div>
@@ -324,9 +365,9 @@ ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${name}${lic ? ` · WA contractor license #${esc(lic.number)}` : ""}</span>${tel ? `<a href="${tel}">${phone}</a>` : ""}
 <span class="cr">Photos: ${credits.filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span></div></footer>
-${tel ? `<a id="call-now" class="btn" href="${tel}" aria-hidden="true" tabindex="-1">${PHONE}Call now</a>
-<script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero .cta");if(!b||!c||!("IntersectionObserver" in window))return;
-new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.tabIndex=on?0:-1;}).observe(c);})();</script>` : ""}
+${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
+<script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
+new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}
 <div id="rl-fade" aria-hidden="true"></div>
 <aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
