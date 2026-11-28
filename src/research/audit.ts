@@ -4,9 +4,11 @@ import type pg from "pg";
 import { inspectSite, launchBrowser } from "./inspect.js";
 import { mobileSpeedScore } from "./pagespeed.js";
 import { agencyCredit, logoUsable, pickBrandColor } from "../build/branding.js";
+import { extractSiteFacts } from "./sitefacts.js";
 
 /** Bump when checks change; prospects are re-audited under the new version. */
-export const AUDIT_VERSION = 12; // v12: whole-site check (up to 8 pages); missing = missing on every page // v10: English check by word frequency, stricter brand color
+export const AUDIT_VERSION = 13; // v13: facts from their own site (exact quotes)
+export const _V12 = 12; // v12: whole-site check (up to 8 pages); missing = missing on every page // v10: English check by word frequency, stricter brand color
 export const _V7 = 7; // v7: page must show this business (blocks parked/placeholder pages)
 
 export const EVIDENCE_DIR = process.env.EVIDENCE_DIR ?? join(process.cwd(), "data", "evidence");
@@ -39,6 +41,10 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
         if (ps && ps.score < 50 && r.screenshot)
           r.findings.push({ code: "slow_mobile", detail: `Google's PageSpeed test scores this site's mobile performance ${ps.score}/100${ps.lcp ? ` (main content takes ${ps.lcp} to appear)` : ""}.`,
             sourceUrl: r.finalUrl, evidencePath: r.screenshot });
+      }
+      if (r.ok && r.pageTexts?.length) {
+        const facts = await extractSiteFacts(p.business_name, r.pageTexts).catch((e) => { console.error("site facts failed:", e instanceof Error ? e.message : e); return null; });
+        if (facts) await pool.query(`UPDATE prospects SET site_facts = $2 WHERE id = $1`, [p.id, JSON.stringify(facts)]);
       }
       if (r.ok && r.branding) await saveBranding(pool, p.id, r.branding).catch((e) => console.error("branding failed:", e instanceof Error ? e.message : e));
       // Persist evidence images (keyed by file name) so the hosted audit page can show them.

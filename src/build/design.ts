@@ -19,13 +19,15 @@ export const FALLBACK_ACCENTS = ["#e2561b", "#1f4e79", "#2f6b3a", "#9a3b26", "#3
 
 const h = (seed: string, salt: string) => parseInt(createHash("sha1").update(`${seed}:${salt}`).digest("hex").slice(0, 8), 16);
 
-export interface DesignFacts { rating: number | null; count: number | null; city: string | null; licensedSince: number | null; state: string | null }
+export interface DesignFacts { rating: number | null; count: number | null; city: string | null; licensedSince: number | null; state: string | null; years?: number | null; founded?: number | null; trade?: string }
 
 /** Headlines built only from verified facts; empty when facts are thin. */
 export function factHeadlines(f: DesignFacts, one: string): string[] {
   const out: string[] = [];
   if (f.rating && f.count && f.rating >= 4.7 && f.count >= 10) out.push(`Rated ${f.rating.toFixed(1)} stars by ${f.count} customers.`);
   if (f.rating && f.count && f.rating >= 4.5 && f.count >= 25 && f.city) out.push(`${f.count} reviews. One ${f.city} ${one}.`);
+  if (f.years && f.years >= 5) out.push(`${f.years}+ years of ${f.trade ?? "experience"}${f.city ? ` in ${f.city}` : ""}.`);
+  if (f.founded && f.founded <= new Date().getFullYear() - 5) out.push(`${f.trade ? f.trade[0]!.toUpperCase() + f.trade.slice(1) : "Serving"}${f.city ? ` in ${f.city}` : ""} since ${f.founded}.`);
   if (f.licensedSince && f.licensedSince <= new Date().getFullYear() - 5) out.push(`Licensed in ${f.state ?? "Washington"} since ${f.licensedSince}.`);
   return out;
 }

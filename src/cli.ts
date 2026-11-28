@@ -116,7 +116,7 @@ try {
     console.log(JSON.stringify(await auditProspects(pool, ids.length, ["qualified"], ids)));
     await (await import("./research/score.js")).scoreAll(pool);
     for (const id of ids) {
-      const p = (await pool.query(`SELECT id, business_name, prospect_state, website_state, brand_color, site_builder, agency_credit FROM prospects WHERE id = $1`, [id])).rows[0];
+      const p = (await pool.query(`SELECT id, business_name, prospect_state, website_state, brand_color, site_builder, agency_credit, site_facts FROM prospects WHERE id = $1`, [id])).rows[0];
       if (p.prospect_state !== "qualified") { console.log("EXAMPLE " + JSON.stringify({ ...p, skipped: "no longer qualified" })); continue; }
       await pool.query(`UPDATE prospects SET website_state = 'none', revision_count = 0 WHERE id = $1`, [id]);
       await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','owner_rebuild',$2)`, [String(id), { reason: "design update" }]);

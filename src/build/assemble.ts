@@ -20,6 +20,7 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
   if (!p) throw new Error("prospect not found");
   if (!p.place_id) throw new Error("prospect has no Google place id; cannot verify facts");
   const niche: string = p.niche_id;
+  const sf = p.site_facts as import("../research/sitefacts.js").SiteFacts | null;
   const d = await placeDetails(p.place_id);
   const comp = (t: string) => d.addressComponents?.find((c: any) => c.types?.includes(t));
   const city = comp("locality")?.longText ?? null;
@@ -32,10 +33,10 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     phone: d.nationalPhoneNumber ?? null,
     phoneE164: e164,
     city: city && state ? `${city}, ${state}` : city,
-    serviceArea: [],
+    serviceArea: sf ? sf.serviceAreas.map((x: any) => x.name).slice(0, 10) : [],
     // Without a verified service list, use only what the Google category implies.
-    services: words(niche).site.defaultServices,
-    servicesSource: "category",
+    services: sf && sf.services.length >= 2 ? sf.services.map((x: any) => x.name).slice(0, 6) : words(niche).site.defaultServices,
+    servicesSource: sf && sf.services.length >= 2 ? "website" : "category",
     placeId: p.place_id,
     license: p.license_status === "ACTIVE"
       ? { number: p.license_number, bonded: p.license_bonded, insured: p.license_insured,
@@ -44,10 +45,12 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     rating: d.rating ?? null,
     reviewCount: d.userRatingCount ?? null,
     googleMapsUrl: d.googleMapsUri ?? null,
+    facts: sf ? { years: sf.yearsInBusiness?.years ?? null, founded: sf.foundedYear?.year ?? null, highlights: sf.highlights.map((x: any) => x.text) } : null,
     branding: p.brand_color ? {
       accent: p.brand_color ?? null,
       logoDataUri: null, // owner decision 2026-11-28: use their name, not their logo
     } : null,
-    sources: [d.googleMapsUri ?? `place:${p.place_id}`, ...(p.license_number ? [`wa-lni:${p.license_number}`] : [])],
+    sources: [...new Set([d.googleMapsUri ?? `place:${p.place_id}`, ...(p.license_number ? [`wa-lni:${p.license_number}`] : []),
+      ...(sf ? [sf.yearsInBusiness, sf.foundedYear, ...sf.services, ...sf.serviceAreas, ...sf.highlights].filter(Boolean).map((x: any) => x.url) : [])])],
   };
 }

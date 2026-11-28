@@ -38,7 +38,8 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const seedD = b.placeId ?? b.businessName;
   const D = chooseDesign(seedD, W.site.heroHeadlines ?? [W.site.heroHeadline],
     factHeadlines({ rating: input.rating ?? null, count: input.reviewCount ?? null, city: b.city ? b.city.split(",")[0]! : null,
-      licensedSince: b.license?.since ?? null, state: b.license ? "Washington" : null }, W.one));
+      licensedSince: b.license?.since ?? null, state: b.license ? "Washington" : null,
+      years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, trade: W.trade }, W.one));
   const pal = accentPalette(b.branding?.accent ?? D.accent);
   const GENERIC = /^(roofing|roofers?|roof|construction|exteriors?|contracting|contractors?|company|services?|and|&|the|of|llc|inc|co)$/i;
   const initials = (shown.split(/\s+/).filter((w) => !GENERIC.test(w))[0] ?? shown).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "R";
@@ -61,7 +62,7 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const hero = take(D.heroTag);
   const about = take("home");
   const ctaBg = take("shingles");
-  const svc = b.services.map((s) => ({ s, p: take(serviceTag(s)) }));
+  const svc = b.services.slice(0, 6).map((s) => ({ s, p: take(serviceTag(s)) }));
   const credits = [hero, about, ctaBg, ...svc.map((x) => x.p)].filter((p): p is Photo => !!p);
   const img = (p: Photo | null, w: number, h: number, cls = "", lazy = true) => p
     ? `<img class="${cls}" src="${esc(photoUrl(p, w, h))}" srcset="${esc(photoUrl(p, Math.round(w / 2), Math.round(h / 2)))} ${Math.round(w / 2)}w, ${esc(photoUrl(p, w, h))} ${w}w" sizes="(max-width: 700px) 100vw, ${w}px" alt=""${lazy ? ` loading="lazy"` : ` fetchpriority="high"`} decoding="async">`
@@ -77,6 +78,9 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (showReviews) why.push(`Rated ${rating!.toFixed(1)} stars by ${count} customers on Google`);
   if (lic) why.push(`${licWords} · Washington license #${esc(lic.number)}`);
   if (lic?.since) why.push(`Licensed in Washington since ${lic.since}`);
+  if (b.facts?.years) why.push(`${b.facts.years}+ years of experience`);
+  else if (b.facts?.founded) why.push(`In business since ${b.facts.founded}`);
+  for (const h of b.facts?.highlights ?? []) why.push(esc(h));
   if (city) why.push(`Based in ${city}`);
   why.push("Straight answers and a clear estimate before work starts");
 

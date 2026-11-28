@@ -79,3 +79,23 @@ describe("branding fixes", () => {
     expect(pickBrandColor(["rgb(0,0,238)", "rgb(0,0,238)", "rgb(0,0,238)"])).toBeNull();
   });
 });
+
+import { verifyFacts } from "../src/research/sitefacts.js";
+describe("site facts", () => {
+  const pages = [{ url: "https://a.test/", text: "Acme Roofing. Over 20 years of experience. Family-owned and operated. We install metal roofing and gutters in Tacoma and Puyallup." },
+    { url: "https://a.test/about", text: "Founded in 2004 by Joe. GAF Certified contractor." }];
+  it("keeps only quotes found on the cited page", () => {
+    const f = verifyFacts({ yearsInBusiness: { years: 20, quote: "Over 20 years of experience", page: 0 }, foundedYear: { year: 2004, quote: "Founded in 2004", page: 1 },
+      services: [{ name: "Metal roofing", quote: "metal roofing", page: 0 }, { name: "Solar", quote: "solar panels", page: 0 }],
+      serviceAreas: [{ name: "Tacoma", quote: "Tacoma", page: 0 }], highlights: [{ text: "Family-owned", quote: "Family-owned and operated", page: 0 }, { text: "GAF Certified", quote: "GAF Certified", page: 0 }] }, pages, 2026);
+    expect(f.yearsInBusiness?.years).toBe(20);
+    expect(f.foundedYear?.year).toBe(2004);
+    expect(f.services.map((s) => s.name)).toEqual(["Metal roofing"]);       // "solar panels" not on the page
+    expect(f.highlights.map((h) => h.text)).toEqual(["Family-owned"]);     // GAF quote cited on the wrong page
+  });
+  it("drops contradictory year claims", () => {
+    const f = verifyFacts({ yearsInBusiness: { years: 20, quote: "Over 20 years of experience", page: 0 }, foundedYear: null, services: [], serviceAreas: [], highlights: [] },
+      [{ url: "u", text: "Over 20 years of experience. 15 years of business." }], 2026);
+    expect(f.yearsInBusiness).toBeNull();
+  });
+});

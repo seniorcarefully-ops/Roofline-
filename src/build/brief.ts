@@ -22,6 +22,8 @@ export const BuildBrief = z.object({
   servicesSource: z.enum(["website", "category"]).nullable(), // category = Google says roofing_contractor
   sources: z.array(z.string()),            // URLs the facts came from
   // From the business's own site, only when it passed quality checks (see build/branding.ts).
+  // Stated by the business on its own website (exact quotes verified at audit time).
+  facts: z.object({ years: z.number().int().nullable(), founded: z.number().int().nullable(), highlights: z.array(z.string()) }).nullable().default(null),
   branding: z.object({ accent: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(), logoDataUri: z.string().startsWith("data:image/").nullable() }).nullable().default(null),
 });
 export type BuildBrief = z.infer<typeof BuildBrief>;
