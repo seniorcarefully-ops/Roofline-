@@ -162,7 +162,8 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
 
     // Check the whole site, not just the homepage: a thing is "missing" only if no page has it.
     const KEY = /(contact|estimate|quote|about|service|roof|review|testimonial|gallery|project|area|repair|replace)/i;
-    const sub = [...new Set(m.links.map((l) => l.split("#")[0]!))].filter((l) => l && l !== finalUrl && !/\.(pdf|jpe?g|png|gif|webp|zip)$/i.test(l))
+    const sub = [...new Set(m.links.map((l) => l.split("#")[0]!))].filter((l) => l && l !== finalUrl && !/\.(pdf|jpe?g|png|gif|webp|zip)$/i.test(l)
+      && !/\/(cart|checkout|login|log-in|sign-?in|account|my-account|privacy|privacy-policy|terms|terms-of-service|cookie|search|wp-admin|feed|tag|category|author)(\/|$|\?)/i.test(l))
       .sort((a, b) => Number(KEY.test(b)) - Number(KEY.test(a))).slice(0, 7);
     const pages: { url: string; m: PageMetrics; shot: string }[] = [{ url: finalUrl, m, shot }];
     for (const url of sub) {
