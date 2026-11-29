@@ -94,6 +94,8 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
+  const { activeReferralCount } = await import("../billing/referrals.js");
+  const activeRefs = await activeReferralCount(pool, customerId);
   const d = (x: any) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const siteUrl = c.token ? `${baseUrl}/site/${c.token}` : null;
   return LAYOUT("Dashboard", `<div class="top"><div class="w"><b>${esc(c.business_name ?? "Your business")}</b><form method="post" action="/logout"><button>Log out</button></form></div></div>
@@ -108,9 +110,10 @@ ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="no
 <section class="card"><h2>Request a change</h2><p class="muted">Unlimited edits, included. New photos, services, hours, wording: just tell us.</p>
 <form method="post" action="/dashboard/request"><textarea name="body" rows="4" required maxlength="3000" placeholder="e.g. Add metal roofing to services and update our Saturday hours to 9-1."></textarea><button class="btn" type="submit">Send request</button></form>
 ${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.body)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td><span class="pill ${r.status === "done" ? "done" : "open"}">${esc(r.status.replace("_", " "))}</span></td></tr>`).join("")}</table>` : ""}</section>
-<section class="card"><h2>Refer a roofer</h2><p class="muted">They get their first month free. You get 3 months free for each one who signs up.</p>
+<section class="card"><h2>Refer a business, save $25/month</h2><p class="muted">Know someone who needs a website? Send them your link. For every referral who signs up and stays, you get <b>$25 off your monthly bill</b>. Refer 6 and your site is free.</p>
+<p><b>${activeRefs} active referral${activeRefs === 1 ? "" : "s"} · $${Math.min(activeRefs, 6) * 25}/month off</b></p>
 <input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
-${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "3 months credited" : "signed up, credit pending"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
+${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
 <section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
 </div></div></main>`);
 }

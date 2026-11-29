@@ -552,3 +552,6 @@ Ideas under consideration only. Nothing here is scheduled, built, priced or prom
 - Homeowner enters an address and gets a roof size and price range; contact details required for the exact quote. Roof data from Google Solar API (cents per lookup; check pricing); roofer sets their price per square; always shown as a range, labeled as an estimate.
 - Caveats: about 5-10% accuracy on simple roofs, worse on complex or tree-covered ones; some rural addresses have no data.
 - Possible add-on around $100/month. First step if pursued: a 50-address coverage and accuracy test.
+
+## Referral program (owner decision 2026-11-29)
+Customers refer other businesses that need a website. For each referred customer who has paid and is still subscribed, the referrer gets $25 off their monthly website bill, up to 6 referrals ($150 = site free). No reward for the referred customer. Applied automatically as a Stripe coupon (roofline_referral_<amount>) on invoice.paid and recalculated when a referred customer cancels. The earlier "3 free months / first month free" idea is replaced. A roofer-run referral program for their own homeowner customers was considered and not adopted.

@@ -4,6 +4,7 @@ import { tx, type Db } from "../db.js";
 import { transition } from "../state.js";
 import { serviceForLookupKey } from "./catalog.js";
 import { stripe } from "./stripe.js";
+import { applyReferralCredit } from "./referrals.js";
 
 /** Verify a Stripe webhook signature (v1 scheme, 5-minute tolerance). */
 export function verifyWebhook(payload: string, header: string, secret: string, now = Date.now()): boolean {
@@ -26,6 +27,19 @@ async function upsertCustomer(db: Db, stripeCustomerId: string, livemode: boolea
     [stripeCustomerId, livemode, prospectId, email],
   );
   return Number(r.rows[0].id);
+}
+
+/** If this Stripe customer was referred, bring the referrer's $25/referral discount up to date. */
+async function recomputeReferrerOf(db: Db, stripeCustomerId: string) {
+  const r = await db.query(`SELECT r.referrer_customer_id FROM referrals r JOIN customers c ON c.id = r.referred_customer_id
+    WHERE c.stripe_customer_id = $1`, [stripeCustomerId]);
+  if (!r.rowCount) return;
+  const referrer = String(r.rows[0].referrer_customer_id);
+  try { await applyReferralCredit(db, Number(referrer)); }
+  catch (e) {
+    await db.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,
+      [referrer, `referral credit update failed: ${(e as Error).message.slice(0, 200)}`]);
+  }
 }
 
 async function upsertSubscription(db: Db, sub: any): Promise<void> {
@@ -66,9 +80,7 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
           const rc = await c.query(`SELECT id FROM customers WHERE referral_code = $1 AND id <> $2`, [ref, newCid]);
           if (rc.rowCount) {
             await c.query(`INSERT INTO referrals(referrer_customer_id, referred_customer_id) VALUES ($1,$2) ON CONFLICT (referred_customer_id) DO NOTHING`, [rc.rows[0].id, newCid]);
-            // Crediting the referrer's 3 free months is applied after the new customer's first paid month (owner task until automated).
-            await c.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,
-              [String(rc.rows[0].id), `referral: credit 3 free months after customer ${newCid}'s first paid invoice`]);
+            // The referrer's $25/mo credit starts once this customer's first invoice is paid (invoice.paid below).
           }
         }
         if (pid) {
@@ -92,7 +104,16 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
       case "customer.subscription.updated":
       case "customer.subscription.deleted":
         await upsertSubscription(c, o);
+        await recomputeReferrerOf(c, o.customer);
         break;
+      case "invoice.paid": {
+        if (!(o.amount_paid > 0)) break;
+        const cu = await c.query(`SELECT id FROM customers WHERE stripe_customer_id = $1`, [o.customer]);
+        if (!cu.rowCount) break;
+        await c.query(`UPDATE referrals SET status = 'credited' WHERE referred_customer_id = $1 AND status = 'signed_up'`, [cu.rows[0].id]);
+        await recomputeReferrerOf(c, o.customer);
+        break;
+      }
       case "invoice.payment_failed":
         await c.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('stripe_invoice',$1,$2)`,
           [o.id, `payment failed for customer ${o.customer}`]);

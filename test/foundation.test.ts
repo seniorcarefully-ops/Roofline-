@@ -305,3 +305,10 @@ describe("lead checks", () => {
     expect(checkLead({ ...ok, zip: "ABC" })).toMatch(/ZIP/);
   });
 });
+
+import { creditFor } from "../src/billing/referrals.js";
+describe("referral credit", () => {
+  it("is $25 per active referral, capped at $150 (site free)", () => {
+    expect([0, 1, 3, 6, 9].map(creditFor)).toEqual([0, 25, 75, 150, 150]);
+  });
+});

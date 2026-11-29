@@ -30,7 +30,7 @@ describe("dashboard", () => {
     const ck = r.headers.get("set-cookie")!.split(";")[0]!;
     expect(await useLoginToken(pool, "tok_aaaaaaaaaaaaaaaaaaaaaaaa")).toBeNull();        // single use
     const page = await (await fetch(`${base}/dashboard`, { headers: { cookie: ck } })).text();
-    expect(page).toContain("Leads from your website"); expect(page).toContain("Refer a roofer");
+    expect(page).toContain("Leads from your website"); expect(page).toContain("save $25/month"); expect(page).toContain("0 active referrals");
     const s = await fetch(`${base}/dashboard/settings`, { method: "POST", redirect: "manual", headers: { cookie: ck, "content-type": "application/x-www-form-urlencoded" }, body: "lead_email=Leads%40Roofer.test&lead_phone=" });
     expect(s.status).toBe(302);
     expect((await pool.query(`SELECT lead_email FROM customers WHERE id=1`)).rows[0].lead_email).toBe("leads@roofer.test");

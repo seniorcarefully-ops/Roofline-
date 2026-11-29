@@ -9,7 +9,7 @@ export async function createCheckout(opts: {
   email?: string | null;
   baseUrl: string;
   previewToken?: string;
-  referralCode?: string | null; // valid code from /r/<code>: first month free for the new customer
+  referralCode?: string | null; // valid code from /r/<code>: links the new customer to their referrer
 }): Promise<{ id: string; url: string }> {
   const prices = await stripe("GET", "/v1/prices", { "lookup_keys[]": SERVICES[opts.service].lookupKey, active: "true" });
   const price = prices.data[0];
@@ -23,7 +23,7 @@ export async function createCheckout(opts: {
     customer_email: opts.email ?? undefined,
     allow_promotion_codes: "true",
     metadata: meta,
-    subscription_data: { metadata: meta, ...(opts.referralCode ? { trial_period_days: 30 } : {}) },
+    subscription_data: { metadata: meta },
     success_url: `${opts.baseUrl}/purchase/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${opts.baseUrl}/purchase/canceled${opts.previewToken ? `?t=${opts.previewToken}` : ""}`,
   });
