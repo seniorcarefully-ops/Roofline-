@@ -129,6 +129,11 @@ try {
     console.log("CHECKS " + JSON.stringify(r.rows[0]?.checks?.filter((c: any) => !c.pass)));
   }
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
+  else if (cmd === "email-test") {
+    const { sendEmail } = await import("./leads/email.js");
+    console.log("SENT " + await sendEmail({ to: args[0]!, subject: "TEST · Roofline server can send lead emails",
+      text: "This is a test from the Roofline server. Lead emails are working.", html: "<p>This is a test from the Roofline server. Lead emails are working.</p>" }));
+  }
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
   else if (cmd === "import-supersearch") console.log(await (await import("./research/supersearch.js")).importSupersearch(pool, args[0]!));
   else if (cmd === "supersearch-report") console.log(JSON.stringify(await (await import("./research/supersearch.js")).supersearchReport(pool)));
