@@ -388,7 +388,8 @@ ${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div c
 <dialog id="rl-inc" aria-label="What's included"><button type="button" class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 <h3>What's included</h3>
 <details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.</p></details>
-<details><summary>How do I make changes?</summary><p>Just reply to my email with what you'd like changed: new photos, services, wording, hours. Edits are included at no extra cost, as often as you need them.</p></details>
+<details><summary>How do I make changes?</summary><p>Request changes anytime from your dashboard (or just reply to my email): new photos, services, wording, hours. Edits are included at no extra cost, as often as you need them.</p></details>
+<details><summary>Where do my leads go?</summary><p>Estimate requests from your site go straight to your email, and you can see all of them in your dashboard. You choose the email in your dashboard settings.</p></details>
 <details><summary>Can I keep my domain?</summary><p>Yes. You keep your own domain. Connecting it is one step in most cases, and we walk you through it.</p></details>
 <details><summary>Is there a contract?</summary><p>No. It's month to month. Cancel anytime.</p></details>
 <details><summary>What happens after I sign up?</summary><p>We connect your domain, make any changes you want, and switch the site live. You don't need to do anything technical.</p></details>
