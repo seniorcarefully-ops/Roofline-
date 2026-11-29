@@ -1,0 +1,116 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import type pg from "pg";
+import { sendEmail } from "../leads/email.js";
+
+const esc = (s: string) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+export const SESSION_COOKIE = "rl_s";
+
+/** Email a one-time login link if the address belongs to a customer. Same response either way (no account probing). */
+export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string) {
+  const e = email.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return;
+  const c = (await pool.query(`SELECT id FROM customers WHERE lower(email) = $1 OR lower(lead_email) = $1 ORDER BY id LIMIT 1`, [e])).rows[0];
+  if (!c) return;
+  const recent = await pool.query(`SELECT count(*)::int n FROM login_tokens WHERE customer_id = $1 AND expires_at > now() + interval '10 minutes'`, [c.id]);
+  if (recent.rows[0].n >= 5) return;
+  const token = randomBytes(24).toString("base64url");
+  await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '20 minutes')`, [sha(token), c.id]);
+  const link = `${baseUrl}/login/${token}`;
+  await sendEmail({ to: e, subject: "Your Roofline login link", from: "Roofline Websites <hello@mail.rooflinewebsites.com>",
+    text: `Tap to log in to your Roofline dashboard:\n${link}\n\nThis link works once and expires in 20 minutes. If you didn't ask for it, ignore this email.`,
+    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>Tap to log in to your Roofline dashboard:</p><p><a href="${link}" style="display:inline-block;background:#e4572e;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:600">Log in</a></p><p style="color:#6b7280;font-size:13px">This link works once and expires in 20 minutes. If you didn't ask for it, ignore this email.</p></div>` });
+}
+
+/** Exchange a login token for a 30-day session id (returned raw for the cookie). */
+export async function useLoginToken(pool: pg.Pool, token: string): Promise<string | null> {
+  const r = await pool.query(`UPDATE login_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING customer_id`, [sha(token)]);
+  if (!r.rowCount) return null;
+  const sid = randomBytes(32).toString("base64url");
+  await pool.query(`INSERT INTO sessions(id_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '30 days')`, [sha(sid), r.rows[0].customer_id]);
+  return sid;
+}
+
+export function cookie(req: IncomingMessage, name: string): string | null {
+  for (const part of String(req.headers.cookie ?? "").split(";")) { const [k, ...v] = part.trim().split("="); if (k === name) return decodeURIComponent(v.join("=")); }
+  return null;
+}
+
+export async function sessionCustomer(pool: pg.Pool, req: IncomingMessage): Promise<number | null> {
+  const sid = cookie(req, SESSION_COOKIE); if (!sid) return null;
+  const r = await pool.query(`SELECT customer_id FROM sessions WHERE id_hash = $1 AND expires_at > now()`, [sha(sid)]);
+  return r.rows[0]?.customer_id ?? null;
+}
+
+export async function logout(pool: pg.Pool, req: IncomingMessage) {
+  const sid = cookie(req, SESSION_COOKIE); if (sid) await pool.query(`DELETE FROM sessions WHERE id_hash = $1`, [sha(sid)]);
+}
+
+export async function ensureReferralCode(pool: pg.Pool, customerId: number): Promise<string> {
+  const c = (await pool.query(`SELECT referral_code FROM customers WHERE id = $1`, [customerId])).rows[0];
+  if (c?.referral_code) return c.referral_code;
+  const code = randomBytes(5).toString("base64url").replace(/[-_]/g, "x").toLowerCase();
+  await pool.query(`UPDATE customers SET referral_code = $2 WHERE id = $1 AND referral_code IS NULL`, [customerId, code]);
+  return (await pool.query(`SELECT referral_code FROM customers WHERE id = $1`, [customerId])).rows[0].referral_code;
+}
+
+const LAYOUT = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>${esc(title)} · Roofline</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
+<style>:root{--ink:#111827;--ink2:#4b5563;--muted:#6b7280;--line:#e5e7eb;--soft:#f5f6f8;--accent:#e4572e;--night:#1f2a37}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Inter,system-ui,sans-serif;color:var(--ink);background:var(--soft)}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+.top{background:var(--night);color:#fff}.top .w{display:flex;align-items:center;justify-content:space-between;min-height:60px}
+.w{max-width:980px;margin:0 auto;padding:0 18px}.top b{font:700 18px "Inter Tight",sans-serif}
+.top form button{background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+main{padding:28px 0 60px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:22px}.card h2{font-size:20px;margin-bottom:10px}.wide{grid-column:1/-1}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:12px 20px;font:600 15px Inter,sans-serif;text-decoration:none;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:6px 0 10px}
+.muted{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:14.5px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.done{background:#dcfce7}.pill.open{background:#fef3c7}
+.ok{background:#dcfce7;border-radius:12px;padding:10px 14px;margin-bottom:16px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}</style></head><body>${body}</body></html>`;
+
+export function loginPage(state: { sent?: boolean; error?: string } = {}) {
+  return LAYOUT("Log in", `<div class="top"><div class="w"><b>Roofline</b></div></div><main><div class="w" style="max-width:440px"><div class="card">
+<h1 style="font-size:26px;margin-bottom:8px">Log in to your dashboard</h1>
+${state.sent ? `<p class="ok">If that email belongs to a Roofline customer, a login link is on its way. It expires in 20 minutes.</p>` : ""}
+${state.error ? `<p class="muted" style="color:#b91c1c">${esc(state.error)}</p>` : ""}
+<form method="post" action="/login"><label class="muted" for="e">Your email</label><input id="e" name="email" type="email" autocomplete="email" required>
+<button class="btn" type="submit" style="width:100%">Email me a login link</button></form>
+<p class="muted">No password needed. We email you a one-time link.</p></div></div></main>`);
+}
+
+export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string) {
+  const c = (await pool.query(`SELECT c.*, p.business_name, p.id AS pid,
+      (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token,
+      (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS sub_status
+    FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
+  const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
+  const reqs = (await pool.query(`SELECT body, status, note, created_at FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
+  const code = await ensureReferralCode(pool, customerId);
+  const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
+    LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
+  const d = (x: any) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const siteUrl = c.token ? `${baseUrl}/site/${c.token}` : null;
+  return LAYOUT("Dashboard", `<div class="top"><div class="w"><b>${esc(c.business_name ?? "Your business")}</b><form method="post" action="/logout"><button>Log out</button></form></div></div>
+<main><div class="w">${flash ? `<p class="ok">${esc(flash)}</p>` : ""}<div class="grid">
+<section class="card"><h2>Your website</h2><p class="muted">Status: <b>${esc(c.sub_status ?? "setting up")}</b></p>
+${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}</section>
+<section class="card"><h2>Where leads go</h2><form method="post" action="/dashboard/settings">
+<label class="muted">Email for new leads</label><input name="lead_email" type="email" value="${esc(c.lead_email ?? c.email ?? "")}" required>
+<label class="muted">Cell for text alerts (coming soon)</label><input name="lead_phone" type="tel" value="${esc(c.lead_phone ?? "")}" placeholder="(555) 555-0123">
+<button class="btn" type="submit">Save</button></form></section>
+<section class="card wide"><h2>Leads from your website</h2>${leads.length ? `<table><tr><th>When</th><th>Name</th><th>Phone</th><th>Service</th><th>ZIP</th></tr>${leads.map((l) => `<tr><td>${d(l.created_at)}</td><td>${esc(l.name)}${l.message ? `<div class="muted">${esc(l.message)}</div>` : ""}</td><td><a href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a></td><td>${esc(l.service ?? "")}</td><td>${esc(l.zip ?? "")}</td></tr>`).join("")}</table>` : `<p class="muted">No leads yet. New ones show up here and in your email.</p>`}</section>
+<section class="card"><h2>Request a change</h2><p class="muted">Unlimited edits, included. New photos, services, hours, wording: just tell us.</p>
+<form method="post" action="/dashboard/request"><textarea name="body" rows="4" required maxlength="3000" placeholder="e.g. Add metal roofing to services and update our Saturday hours to 9-1."></textarea><button class="btn" type="submit">Send request</button></form>
+${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.body)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td><span class="pill ${r.status === "done" ? "done" : "open"}">${esc(r.status.replace("_", " "))}</span></td></tr>`).join("")}</table>` : ""}</section>
+<section class="card"><h2>Refer a roofer</h2><p class="muted">They get their first month free. You get 3 months free for each one who signs up.</p>
+<input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
+${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "3 months credited" : "signed up, credit pending"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
+<section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
+</div></div></main>`);
+}

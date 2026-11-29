@@ -60,7 +60,17 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
       case "checkout.session.completed": {
         if (o.mode !== "subscription") break;
         const pid = o.client_reference_id ? Number(o.client_reference_id) : null;
-        await upsertCustomer(c, o.customer, o.livemode, pid, o.customer_details?.email ?? null);
+        const newCid = await upsertCustomer(c, o.customer, o.livemode, pid, o.customer_details?.email ?? null);
+        const ref = o.metadata?.referral_code;
+        if (ref) {
+          const rc = await c.query(`SELECT id FROM customers WHERE referral_code = $1 AND id <> $2`, [ref, newCid]);
+          if (rc.rowCount) {
+            await c.query(`INSERT INTO referrals(referrer_customer_id, referred_customer_id) VALUES ($1,$2) ON CONFLICT (referred_customer_id) DO NOTHING`, [rc.rows[0].id, newCid]);
+            // Crediting the referrer's 3 free months is applied after the new customer's first paid month (owner task until automated).
+            await c.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,
+              [String(rc.rows[0].id), `referral: credit 3 free months after customer ${newCid}'s first paid invoice`]);
+          }
+        }
         if (pid) {
           const p = await c.query(`SELECT prospect_state FROM prospects WHERE id = $1`, [pid]);
           const st = p.rows[0]?.prospect_state;

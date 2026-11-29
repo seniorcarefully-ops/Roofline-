@@ -178,6 +178,57 @@ export function createApp(pool: pg.Pool) {
         }
       }
 
+      // ---- Customer dashboard (passwordless) ----
+      if (/^\/(login|logout|dashboard|r\/)/.test(url.pathname)) {
+        const D = await import("./dashboard.js");
+        const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
+        const sameOrigin = () => { const o = req.headers.origin; return !o || o === new URL(APP_BASE_URL).origin; };
+        const form = async () => new URLSearchParams(await readBody(req, 20_000));
+        const rm = url.pathname.match(/^\/r\/([a-z0-9]{4,16})\/?$/);
+        if (rm && req.method === "GET")
+          return send(res, 302, "", "text/plain", { Location: "/", "Set-Cookie": `rl_ref=${rm[1]}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+        if (url.pathname === "/login" && req.method === "GET") return send(res, 200, D.loginPage(), undefined, { "Cache-Control": "no-store" });
+        if (url.pathname === "/login" && req.method === "POST") {
+          if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
+          await D.requestLogin(pool, (await form()).get("email") ?? "", APP_BASE_URL).catch((e) => console.error("login email failed:", e.message));
+          return send(res, 200, D.loginPage({ sent: true }), undefined, { "Cache-Control": "no-store" });
+        }
+        const lt = url.pathname.match(/^\/login\/([A-Za-z0-9_-]{20,64})$/);
+        if (lt && req.method === "GET") {
+          const sid = await D.useLoginToken(pool, lt[1]!);
+          if (!sid) return send(res, 200, D.loginPage({ error: "That link expired or was already used. Get a new one below." }));
+          return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+        }
+        if (url.pathname === "/logout" && req.method === "POST") {
+          await D.logout(pool, req);
+          return send(res, 302, "", "text/plain", { Location: "/login", "Set-Cookie": `${D.SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}` });
+        }
+        const cid = await D.sessionCustomer(pool, req);
+        if (!cid) return send(res, 302, "", "text/plain", { Location: "/login" });
+        if (url.pathname === "/dashboard" && req.method === "GET")
+          return send(res, 200, await D.dashboardPage(pool, cid, APP_BASE_URL, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });
+        if (req.method === "POST" && !sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
+        if (url.pathname === "/dashboard/settings" && req.method === "POST") {
+          const f = await form(); const le = (f.get("lead_email") ?? "").trim().toLowerCase(); const lp = (f.get("lead_phone") ?? "").trim();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(le)) return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Please+enter+a+valid+email." });
+          await pool.query(`UPDATE customers SET lead_email = $2, lead_phone = $3 WHERE id = $1`, [cid, le, lp || null]);
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.+New+leads+go+to+" + encodeURIComponent(le) });
+        }
+        if (url.pathname === "/dashboard/request" && req.method === "POST") {
+          const body = ((await form()).get("body") ?? "").trim().slice(0, 3000);
+          if (body.length < 3) return send(res, 302, "", "text/plain", { Location: "/dashboard" });
+          const r = await pool.query(`INSERT INTO change_requests(customer_id, body) VALUES ($1,$2) RETURNING id`, [cid, body]);
+          await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `change request #${r.rows[0].id}: ${body.slice(0, 200)}`]);
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Got+it.+We'll+make+the+change+and+email+you+when+it's+done." });
+        }
+        if (url.pathname === "/dashboard/billing" && req.method === "POST") {
+          const sc = (await pool.query(`SELECT stripe_customer_id FROM customers WHERE id = $1`, [cid])).rows[0];
+          const { createPortalSession } = await import("../billing/checkout.js");
+          return send(res, 303, "", "text/plain", { Location: await createPortalSession(sc.stripe_customer_id, `${APP_BASE_URL}/dashboard`) });
+        }
+        return send(res, 404, "Not found", "text/plain");
+      }
+
       // Live customer site (paid only) and its lead endpoint. Custom domains will map to the same handler.
       const lm = url.pathname.match(/^\/(site|l)\/([A-Za-z0-9_-]{16,64})\/?$/);
       if (lm) {
@@ -217,8 +268,11 @@ export function createApp(pool: pg.Pool) {
         const pBrand = NicheConfig.parse(pv.config).brand;
         if (pv.prospect_state === "closed") return send(res, 410, messagePage(pBrand, "Not available", "This offer is no longer available.", "This preview is no longer open for purchase."));
         if (pv.prospect_state === "purchased") return send(res, 200, messagePage(pBrand, "Already purchased", "This site is already yours.", "Your subscription is active. Check your email for next steps.", previewUrlFor(pv.token)));
+        const { cookie } = await import("./dashboard.js");
+        const refRaw = cookie(req, "rl_ref");
+        const refOk = refRaw && /^[a-z0-9]{4,16}$/.test(refRaw) ? (await pool.query(`SELECT 1 FROM customers WHERE referral_code = $1`, [refRaw])).rowCount : 0;
         const co = await createCheckout({ service: "website", prospectId: pv.prospect_id, previewVersion: pv.version,
-          email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token });
+          email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null });
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
 

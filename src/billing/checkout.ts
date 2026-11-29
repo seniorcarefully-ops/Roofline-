@@ -9,12 +9,13 @@ export async function createCheckout(opts: {
   email?: string | null;
   baseUrl: string;
   previewToken?: string;
+  referralCode?: string | null; // valid code from /r/<code>: first month free for the new customer
 }): Promise<{ id: string; url: string }> {
   const prices = await stripe("GET", "/v1/prices", { "lookup_keys[]": SERVICES[opts.service].lookupKey, active: "true" });
   const price = prices.data[0];
   if (!price) throw new Error(`no active price for ${opts.service}; run billing setup`);
   const meta = { prospect_id: String(opts.prospectId), service: opts.service,
-    preview_version: opts.previewVersion?.toString(), preview_token: opts.previewToken };
+    preview_version: opts.previewVersion?.toString(), preview_token: opts.previewToken, referral_code: opts.referralCode ?? undefined };
   const s = await stripe("POST", "/v1/checkout/sessions", {
     mode: "subscription",
     line_items: { 0: { price: price.id, quantity: 1 } },
@@ -22,7 +23,7 @@ export async function createCheckout(opts: {
     customer_email: opts.email ?? undefined,
     allow_promotion_codes: "true",
     metadata: meta,
-    subscription_data: { metadata: meta },
+    subscription_data: { metadata: meta, ...(opts.referralCode ? { trial_period_days: 30 } : {}) },
     success_url: `${opts.baseUrl}/purchase/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${opts.baseUrl}/purchase/canceled${opts.previewToken ? `?t=${opts.previewToken}` : ""}`,
   });
