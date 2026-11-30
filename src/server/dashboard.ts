@@ -70,6 +70,10 @@ main{padding:28px 0 60px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
 input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:6px 0 10px}
 .muted{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:14.5px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.slots{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:14px 0 10px}
+.slot{display:grid;justify-items:center;gap:4px;border:1.5px dashed var(--line);border-radius:14px;padding:12px 4px;color:var(--muted)}
+.slot i{font:800 20px/1 "Inter Tight",sans-serif;font-style:normal}.slot span{font-size:11.5px;font-weight:600}
+.slot.on{border:1.5px solid #16a34a;background:#dcfce7;color:#166534}.bill{margin:0 0 12px}
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.done{background:#dcfce7}.pill.open{background:#fef3c7}
 .ok{background:#dcfce7;border-radius:12px;padding:10px 14px;margin-bottom:16px}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}</style></head><body>${body}</body></html>`;
@@ -111,7 +115,8 @@ ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="no
 <form method="post" action="/dashboard/request"><textarea name="body" rows="4" required maxlength="3000" placeholder="e.g. Add metal roofing to services and update our Saturday hours to 9-1."></textarea><button class="btn" type="submit">Send request</button></form>
 ${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.body)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td><span class="pill ${r.status === "done" ? "done" : "open"}">${esc(r.status.replace("_", " "))}</span></td></tr>`).join("")}</table>` : ""}</section>
 <section class="card"><h2>Refer a business, save $25/month</h2><p class="muted">Know someone who needs a website? Send them your link. For every referral who signs up and stays, you get <b>$25 off your monthly bill</b>. Reach 6 active referrals and your site is <b>$0/month</b>. <a href="/terms#referrals">Terms and conditions apply.</a></p>
-<p><b>${activeRefs} active referral${activeRefs === 1 ? "" : "s"} · $${Math.min(activeRefs, 6) * 25}/month off</b></p>
+<div class="slots">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="slot${n <= activeRefs ? " on" : ""}"><i>${n <= activeRefs ? "✓" : n}</i><span>${n <= activeRefs ? "Active" : "Open"}</span></div>`).join("")}</div>
+<p class="bill">Your bill: <b>$${150 - Math.min(activeRefs, 6) * 25}/month</b>${activeRefs >= 6 ? " · Your website is free." : ` · ${6 - Math.min(activeRefs, 6)} more to $0`}</p>
 <input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
 ${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
 <section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
