@@ -116,11 +116,11 @@ footer a{color:var(--ink2);text-decoration:none;margin-right:18px}
 const navBar = (brand: Brand, links?: [string, string][]) => `<nav><div class="wrap">
 <a class="logo" href="/"><i><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8"/><path d="M6 10.5V20h12v-9.5"/></svg></i>${esc(brand.name)}</a>
 <div class="links">${(links ?? [["/#story", "About"], ["/#get", "Free preview"]]).map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join("")}</div>
-<a class="btn" href="/#get">Get my free preview</a></div></nav>`;
+<a class="login" href="/login">Customer login</a><a class="btn" href="/#get">Get my free preview</a></div></nav>`;
 
 const foot = (brand: Brand) => `<footer><div class="wrap">
 <span>© ${new Date().getFullYear()} ${esc(brand.name)} · ${esc(brand.tagline)}</span>
-<span><a href="/privacy">Privacy</a><a href="/terms">Terms &amp; SMS</a><a href="tel:${BRAND_PHONE.e164}">${BRAND_PHONE.display}</a></span>
+<span><a href="/login">Customer login</a><a href="/privacy">Privacy</a><a href="/terms">Terms &amp; SMS</a><a href="tel:${BRAND_PHONE.e164}">${BRAND_PHONE.display}</a></span>
 <span style="flex-basis:100%;font-size:12.5px">${PERSONA.first} is ${esc(brand.name)}'s brand character. Replies to our emails and texts are handled by ${esc(brand.name)}'s AI assistant.</span>
 </div></footer></body></html>`;
 
@@ -246,6 +246,14 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <li>Consent to receive texts is not a condition of purchase.</li></ul>
 <h2>AI assistant</h2><p>Replies to our emails and texts are handled by ${n}'s AI assistant. It will tell you it is an AI if you ask.</p>
 <h2>Previews</h2><p>Website previews are built from publicly available information and are private, not indexed by search engines, and not live until you subscribe and approve.</p>
+<h2 id="referrals">Referral program</h2><ul>
+<li><b>Credit:</b> for each business you refer that subscribes to the managed website using your referral link, pays its first invoice, and keeps an active subscription, you receive $25 off your monthly website bill.</li>
+<li><b>Maximum:</b> credit is capped at 6 active referrals ($150/month), which makes your website $0/month. Additional referrals do not create a balance, cash, or credit toward other services.</li>
+<li><b>If a referral cancels:</b> that referral's $25 credit ends from your next bill. We'll email you when your credit changes.</li>
+<li><b>Eligibility:</b> your own website subscription must be active. Referrals must be separate, real businesses that are not already customers; self-referrals and duplicate or fake accounts don't qualify and may be reversed.</li>
+<li><b>Applies to:</b> the $150/month website plan only, not add-ons. Credit has no cash value and can't be transferred.</li>
+<li><b>Changes:</b> we may change or end the program with 30 days' notice; credits already active continue under the terms in place when they were earned until that referral cancels.</li></ul>
+<h2>Edits</h2><p>Unlimited small edits (services, hours, wording, phone, service areas, photos) are included with the website plan. Bigger projects, such as new pages or a full redesign, are quoted before any work.</p>
 <h2>Privacy</h2><p>See our <a href="/privacy">Privacy Policy</a>.</p>`;
   return head(brand, `${kind === "privacy" ? "Privacy Policy" : "Terms & SMS Terms"} · ${brand.name}`, `${brand.name} ${kind}`) +
     `<div class="sky">${navBar(brand)}</div><div class="doc">${body}</div>` + foot(brand);
@@ -362,6 +370,20 @@ export function renderHomeV2(brand: Brand, niche: string, opts: { sent?: boolean
 .pin{display:grid;font-size:13px}.pin b{font-size:14px}.pin.dim{opacity:.55}
 .v-tag{position:absolute;right:14px;top:14px;background:rgba(15,22,33,.75);color:#fff;font-size:12px;font-weight:600;border-radius:999px;padding:5px 11px}
 .soonband{background:var(--soft);padding:60px 0;text-align:center}
+nav .login{font-weight:600;font-size:15px;color:var(--ink2);text-decoration:none;margin-right:14px}nav .login:hover{color:var(--ink)}
+.refer{background:var(--night);color:#fff;padding:96px 0}.refer .kicker{color:#ffb38a}
+.refer-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:center}
+.refer h2{font-size:clamp(38px,5vw,64px);margin:14px 0 16px}.refer p{font-size:19px;color:rgba(255,255,255,.8);margin:0 0 14px}.refer p b{color:#fff}
+.refer .fine{font-size:14px;color:rgba(255,255,255,.6)}.refer .fine a{color:#fff}
+.ladder{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end}
+.rung{display:grid;justify-items:center;gap:2px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 4px}
+.rung b{font:800 30px/1 "Inter Tight",sans-serif}.rung span{font-size:11.5px;color:rgba(255,255,255,.6)}.rung i{font-style:normal;font-weight:700;font-size:14px;margin-top:6px}
+.rung.free{background:var(--accent);border-color:var(--accent)}.rung.free span{color:#fff}
+.faq2{padding:96px 0;background:#fff}.faq2 h2{font-size:clamp(34px,4.6vw,54px);margin:12px 0 26px}
+.faq2 details{max-width:860px;border-bottom:1px solid var(--line);padding:20px 0}.faq2 summary{font:600 19px "Inter Tight",Inter,sans-serif;cursor:pointer}
+.faq2 p{margin:12px 0 0;color:var(--ink2);font-size:17px}
+@media (max-width:900px){.refer-grid{grid-template-columns:1fr;gap:32px}.ladder{grid-template-columns:repeat(4,1fr)}.refer,.faq2{padding:64px 0}nav .login{display:none}}
+@media (max-width:600px){.hero2{padding:34px 0 54px}.hero2 h1{margin:12px auto 12px}.hero2 p{font-size:17px;margin-bottom:22px}.steps3{display:none}.step{padding:56px 0}.step-visual{height:400px}.lead2{font-size:17px}}
 @media (max-width:900px){.step-grid{grid-template-columns:1fr;gap:36px}.step.flip .step-copy{order:0}.step-visual{height:460px}.laptop{width:84%;left:8%}.phone2{width:170px;height:350px}.phone2 iframe{transform:scale(.4)}.step{padding:72px 0}}
 </style>`;
 
@@ -383,6 +405,23 @@ ${navBar(brand, [...offer.steps.map((st, i) => [`/#${st.id}`, `${i + 1} · ${st.
 <div class="steps3">${offer.steps.map((st, i) => `<a href="#${st.id}"><b>${i + 1}</b>${esc(st.chip)}</a>`).join("")}</div>
 </div></div></div>
 ${steps}
+<section id="refer" class="refer"><div class="wrap refer-grid">
+<div><span class="kicker">Referral program</span><h2>Refer 6. Pay $0.</h2>
+<p>Know another business that needs a website? For every business you refer that signs up and stays, you get <b>$25 off your monthly bill</b>. Reach <b>6 active referrals and your website is $0/month</b>.</p>
+<p class="fine">Terms and conditions apply. <a href="/terms#referrals">See referral terms</a>.</p></div>
+<div class="ladder">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<div class="rung${n === 6 ? " free" : ""}"><b>${n}</b><span>referral${n === 1 ? "" : "s"}</span><i>$${150 - n * 25}/mo</i></div>`).join("")}</div>
+</div></section>
+<section id="faq" class="faq2"><div class="wrap">
+<span class="kicker">Questions</span><h2>Good questions</h2>
+${([
+  ["Do I really see the site before paying?", "Yes. We build your website first from your public business info and send you a private preview. You only pay if you want it."],
+  ["What does $150/month include?", "Your website on your own domain, hosting, security (HTTPS), your estimate form with leads emailed to you, a dashboard with every lead, and unlimited small edits. No setup fee, no contract."],
+  ["How do I make changes?", "Ask in your dashboard (or reply to any of our emails): new services, hours, wording, phone, service areas, photos. Small edits are unlimited. Bigger projects like new pages or a redesign are quoted first."],
+  ["Where do my leads go?", "Every estimate request goes straight to your email, and you can see all of them in your dashboard. You choose the email."],
+  ["Can I keep my domain?", "Yes. You keep your domain, and we walk you through connecting it."],
+  ["Is there a contract?", "No. It's month to month. Cancel anytime from your dashboard."],
+] as [string, string][]).map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}
+</div></section>
 ${story}
 ${get}
 ` + foot(brand).replace("</body>", `<script>/* test page */</script></body>`);

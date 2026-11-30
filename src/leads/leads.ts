@@ -48,11 +48,11 @@ export async function receiveLead(pool: pg.Pool, prospectId: number, x: LeadInpu
   }
   const subject = `New estimate request${x.service ? `: ${x.service}` : ""} · ${x.name!.trim()}`;
   const rows: [string, string][] = [["Name", x.name!.trim()], ["Phone", x.phone!.trim()], ["Service", x.service ?? "-"], ["ZIP", x.zip ?? "-"], ...(x.message ? [["Message", x.message] as [string, string]] : [])];
-  const text = `New estimate request from your website.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nCall them back soon: people usually hire whoever responds first.\n\nSent by your Roofline website.`;
+  const text = `New estimate request from your website.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nCall them back soon: people usually hire whoever responds first.\n\nAll your leads: https://rooflinewebsites.com/dashboard\nSent by your Roofline website.`;
   const tel = x.phone!.replace(/[^\d+]/g, "");
   const html = `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827;max-width:520px"><h2 style="margin:0 0 12px">New estimate request</h2>
 <table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:6px 16px 6px 0;color:#6b7280">${k}</td><td style="padding:6px 0;font-weight:600">${k === "Phone" ? `<a href="tel:${esc(tel)}">${esc(v)}</a>` : esc(v)}</td></tr>`).join("")}</table>
-<p style="margin:18px 0 0">Call them back soon: people usually hire whoever responds first.</p><p style="color:#6b7280;font-size:13px">Sent by your Roofline website.</p></div>`;
+<p style="margin:18px 0 0">Call them back soon: people usually hire whoever responds first.</p><p style="color:#6b7280;font-size:13px"><a href="https://rooflinewebsites.com/dashboard">See all your leads in your dashboard</a> · Sent by your Roofline website.</p></div>`;
   try {
     const id = await sendEmail({ to: p.to, subject, text, html });
     await pool.query(`UPDATE leads SET email_status='sent', email_id=$2 WHERE id=$1`, [lead.id, id]);
