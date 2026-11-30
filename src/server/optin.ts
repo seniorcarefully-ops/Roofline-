@@ -179,6 +179,7 @@ ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
 <footer>${esc(d.brand.name)} · ${esc(d.brand.tagline)}<br>You're seeing this because we built a website preview for ${c}. Not interested? Just ignore it.</footer>
 <div class="sticky"><a class="btn" href="${smsLive ? "#get" : previewHref}">${smsLive ? "Text me the preview" : "See your new website"}</a></div>
 <script>(function(){var b=document.querySelector(".sticky"),h=document.querySelector(".hero");if(!b||!h||!("IntersectionObserver" in window))return;
-new IntersectionObserver(function(e){b.classList.toggle("on",!e[0].isIntersecting);}).observe(h);})();</script>
+var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(x){vis[x.target===h?"h":"c"]=x.isIntersecting;});b.classList.toggle("on",!vis.h&&!vis.c);});
+io.observe(h);var c=document.getElementById("get");if(c)io.observe(c);})();</script>
 </body></html>`;
 }
