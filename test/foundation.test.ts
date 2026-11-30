@@ -311,4 +311,11 @@ describe("referral credit", () => {
   it("is $25 per active referral, capped at $150 (site free)", () => {
     expect([0, 1, 3, 6, 9].map(creditFor)).toEqual([0, 25, 75, 150, 150]);
   });
+  it("emails a heads-up with the new bill when credit drops", async () => {
+    const { creditChangeEmail } = await import("../src/billing/referrals.js");
+    const down = creditChangeEmail(150, 125);
+    expect(down.subject).toMatch(/Heads up/);
+    expect(down.text).toContain("Your next bill will be $25/month (it was $0)");
+    expect(creditChangeEmail(125, 150).text).toContain("Your website is now free");
+  });
 });
