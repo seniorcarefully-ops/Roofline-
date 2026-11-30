@@ -143,6 +143,20 @@ try {
       console.log("DRY " + JSON.stringify({ request: t, ...(await E.interpret(t)) }));
   }
   else if (cmd === "process-edits") console.log(JSON.stringify(await (await import("./edits/editor.js")).processOpenRequests(pool)));
+  else if (cmd === "pipeline-report") {
+    const q = async (sql: string) => (await pool.query(sql)).rows;
+    console.log("REPORT " + JSON.stringify({
+      total: await q(`SELECT count(*)::int n FROM prospects`),
+      byState: await q(`SELECT prospect_state, count(*)::int n FROM prospects GROUP BY 1 ORDER BY 2 DESC`),
+      qualified: await q(`SELECT count(*)::int n, count(*) FILTER (WHERE contact_email IS NOT NULL)::int with_email,
+        count(*) FILTER (WHERE contact_verified)::int verified, count(*) FILTER (WHERE contact_verified AND fit_score >= 60)::int send_ready_score,
+        count(*) FILTER (WHERE website_state = 'ready_to_send')::int preview_ready,
+        count(*) FILTER (WHERE contact_verified AND website_state = 'ready_to_send' AND fit_score >= 60)::int fully_ready,
+        count(*) FILTER (WHERE agency_credit IS NOT NULL)::int agency FROM prospects WHERE prospect_state = 'qualified'`),
+      noWebsite: await q(`SELECT count(*)::int n, count(*) FILTER (WHERE contact_verified)::int verified FROM prospects WHERE website_url IS NULL AND google_review_count >= 5`),
+      areasDone: await q(`SELECT count(DISTINCT detail->>'query_area')::int n FROM events WHERE track='prospect_state' AND to_state='discovered'`),
+    }));
+  }
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
   else if (cmd === "import-supersearch") console.log(await (await import("./research/supersearch.js")).importSupersearch(pool, args[0]!));
   else if (cmd === "supersearch-report") console.log(JSON.stringify(await (await import("./research/supersearch.js")).supersearchReport(pool)));
