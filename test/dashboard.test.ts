@@ -58,3 +58,23 @@ describe("dashboard", () => {
     expect(x.status).toBe(403);
   });
 });
+
+describe("app + code login", () => {
+  it("logs in with the emailed 6-digit code, max 5 tries, single use", async () => {
+    const { useLoginCode } = await import("../src/server/dashboard.js");
+    const ch = (s: string) => createHash("sha256").update(s).digest("hex");
+    await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at, code_hash) VALUES ($1,1, now() + interval '20 minutes', $2)`, [ch("tok_code_cccccccccccccccc"), ch("1:482913")]);
+    expect(await useLoginCode(pool, "owner@roofer.test", "111 111")).toBeNull();
+    expect(await useLoginCode(pool, "owner@roofer.test", "482 913")).toBeTruthy();
+    expect(await useLoginCode(pool, "owner@roofer.test", "482913")).toBeNull();           // already used
+    await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at, code_hash) VALUES ($1,1, now() + interval '20 minutes', $2)`, [ch("tok_code_dddddddddddddddd"), ch("1:000001")]);
+    for (let i = 0; i < 5; i++) await useLoginCode(pool, "owner@roofer.test", "999999");
+    expect(await useLoginCode(pool, "owner@roofer.test", "000001")).toBeNull();          // locked after 5 wrong tries
+  });
+  it("serves the app manifest, service worker and icons", async () => {
+    const m = await (await fetch(`${base}/app.webmanifest`)).json();
+    expect(m.display).toBe("standalone"); expect(m.start_url).toBe("/dashboard");
+    expect((await fetch(`${base}/sw.js`)).status).toBe(200);
+    expect((await fetch(`${base}/app/icon-512.png`)).headers.get("content-type")).toBe("image/png");
+  });
+});

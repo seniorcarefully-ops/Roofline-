@@ -190,6 +190,23 @@ export function createApp(pool: pg.Pool) {
         }
       }
 
+      // Installable dashboard app (PWA): manifest, service worker, icons.
+      if (req.method === "GET" && url.pathname === "/app.webmanifest")
+        return send(res, 200, JSON.stringify({ name: "Roofline", short_name: "Roofline", start_url: "/dashboard", scope: "/", display: "standalone",
+          background_color: "#f5f6f8", theme_color: "#1f2a37", description: "Your website, leads and updates.",
+          icons: [{ src: "/app/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/app/icon-512.png", sizes: "512x512", type: "image/png" },
+            { src: "/app/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }), "application/manifest+json", { "Cache-Control": "public, max-age=86400" });
+      if (req.method === "GET" && url.pathname === "/sw.js")
+        return send(res, 200, `self.addEventListener("install",e=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respondWith(fetch(e.request).catch(()=>new Response("<meta name=viewport content='width=device-width'><body style='font:17px system-ui;padding:40px'><h2>You're offline</h2><p>Connect to the internet and try again.</p>",{headers:{"Content-Type":"text/html"}})))});`,
+          "text/javascript", { "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" });
+      const im = url.pathname.match(/^\/app\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon)\.png$/);
+      if (req.method === "GET" && im) {
+        const { readFile } = await import("node:fs/promises"); const { fileURLToPath } = await import("node:url");
+        const f = await readFile(fileURLToPath(new URL(`../assets/app/${im[1]}.png`, import.meta.url))).catch(() => null);
+        return f ? send(res, 200, f as any, "image/png", { "Cache-Control": "public, max-age=604800" }) : send(res, 404, "", "text/plain");
+      }
+
       // Customer-uploaded images (public: they appear on the customer's live site).
       const am = url.pathname.match(/^\/a\/([A-Za-z0-9_-]{16})$/);
       if (am && req.method === "GET") {
@@ -210,14 +227,22 @@ export function createApp(pool: pg.Pool) {
         if (url.pathname === "/login" && req.method === "GET") return send(res, 200, D.loginPage(), undefined, { "Cache-Control": "no-store" });
         if (url.pathname === "/login" && req.method === "POST") {
           if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
-          await D.requestLogin(pool, (await form()).get("email") ?? "", APP_BASE_URL).catch((e) => console.error("login email failed:", e.message));
-          return send(res, 200, D.loginPage({ sent: true }), undefined, { "Cache-Control": "no-store" });
+          const em = ((await form()).get("email") ?? "").trim().slice(0, 200);
+          await D.requestLogin(pool, em, APP_BASE_URL).catch((e) => console.error("login email failed:", e.message));
+          return send(res, 200, D.loginPage({ sent: true, email: em }), undefined, { "Cache-Control": "no-store" });
+        }
+        if (url.pathname === "/login/code" && req.method === "POST") {
+          if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
+          const f = await form();
+          const sid = await D.useLoginCode(pool, f.get("email") ?? "", f.get("code") ?? "");
+          if (!sid) return send(res, 200, D.loginPage({ sent: true, email: f.get("email") ?? "", error: "That code didn't work. Check it, or get a new one." }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         const lt = url.pathname.match(/^\/login\/([A-Za-z0-9_-]{20,64})$/);
         if (lt && req.method === "GET") {
           const sid = await D.useLoginToken(pool, lt[1]!);
           if (!sid) return send(res, 200, D.loginPage({ error: "That link expired or was already used. Get a new one below." }));
-          return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+          return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (url.pathname === "/logout" && req.method === "POST") {
           await D.logout(pool, req);

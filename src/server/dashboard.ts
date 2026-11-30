@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type pg from "pg";
 import { sendEmail } from "../leads/email.js";
@@ -16,20 +16,39 @@ export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string
   const recent = await pool.query(`SELECT count(*)::int n FROM login_tokens WHERE customer_id = $1 AND expires_at > now() + interval '10 minutes'`, [c.id]);
   if (recent.rows[0].n >= 5) return;
   const token = randomBytes(24).toString("base64url");
-  await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '20 minutes')`, [sha(token), c.id]);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");   // for the home-screen app, which can't use email links
+  await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at, code_hash) VALUES ($1,$2, now() + interval '20 minutes', $3)`, [sha(token), c.id, sha(`${c.id}:${code}`)]);
   const link = `${baseUrl}/login/${token}`;
-  await sendEmail({ to: e, subject: "Your Roofline login link", from: "Roofline Websites <hello@mail.rooflinewebsites.com>",
-    text: `Tap to log in to your Roofline dashboard:\n${link}\n\nThis link works once and expires in 20 minutes. If you didn't ask for it, ignore this email.`,
-    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>Tap to log in to your Roofline dashboard:</p><p><a href="${link}" style="display:inline-block;background:#e4572e;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:600">Log in</a></p><p style="color:#6b7280;font-size:13px">This link works once and expires in 20 minutes. If you didn't ask for it, ignore this email.</p></div>` });
+  const pretty = `${code.slice(0, 3)} ${code.slice(3)}`;
+  await sendEmail({ to: e, subject: `Your Roofline login code: ${pretty}`, from: "Roofline Websites <hello@mail.rooflinewebsites.com>",
+    text: `Your login code is ${pretty}\n\nOr tap to log in:\n${link}\n\nThe code and link work once and expire in 20 minutes. If you didn't ask for this, ignore this email.`,
+    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>Your login code:</p><p style="font:800 34px/1 system-ui,sans-serif;letter-spacing:.12em;margin:6px 0 18px">${pretty}</p><p>Or tap to log in:</p><p><a href="${link}" style="display:inline-block;background:#e4572e;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:600">Log in</a></p><p style="color:#6b7280;font-size:13px">The code and link work once and expire in 20 minutes. If you didn't ask for this, ignore this email.</p></div>` });
 }
 
-/** Exchange a login token for a 30-day session id (returned raw for the cookie). */
+/** Exchange an emailed 6-digit code for a session (max 5 tries per code). */
+export async function useLoginCode(pool: pg.Pool, email: string, code: string): Promise<string | null> {
+  const e = email.trim().toLowerCase(); const digits = code.replace(/\D/g, "");
+  if (digits.length !== 6) return null;
+  const c = (await pool.query(`SELECT id FROM customers WHERE lower(email) = $1 OR lower(lead_email) = $1 ORDER BY id LIMIT 1`, [e])).rows[0];
+  if (!c) return null;
+  const t = (await pool.query(`UPDATE login_tokens SET attempts = attempts + 1 WHERE token_hash = (SELECT token_hash FROM login_tokens WHERE customer_id = $1
+      AND used_at IS NULL AND expires_at > now() AND code_hash IS NOT NULL ORDER BY expires_at DESC LIMIT 1) RETURNING token_hash, code_hash, attempts`, [c.id])).rows[0];
+  if (!t || t.attempts > 5 || t.code_hash !== sha(`${c.id}:${digits}`)) return null;
+  await pool.query(`UPDATE login_tokens SET used_at = now() WHERE token_hash = $1`, [t.token_hash]);
+  return newSession(pool, c.id);
+}
+
+async function newSession(pool: pg.Pool, customerId: number) {
+  const sid = randomBytes(32).toString("base64url");
+  await pool.query(`INSERT INTO sessions(id_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '90 days')`, [sha(sid), customerId]);
+  return sid;
+}
+
+/** Exchange a login token for a session id (returned raw for the cookie). */
 export async function useLoginToken(pool: pg.Pool, token: string): Promise<string | null> {
   const r = await pool.query(`UPDATE login_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING customer_id`, [sha(token)]);
   if (!r.rowCount) return null;
-  const sid = randomBytes(32).toString("base64url");
-  await pool.query(`INSERT INTO sessions(id_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '30 days')`, [sha(sid), r.rows[0].customer_id]);
-  return sid;
+  return newSession(pool, r.rows[0].customer_id);
 }
 
 export function cookie(req: IncomingMessage, name: string): string | null {
@@ -57,6 +76,9 @@ export async function ensureReferralCode(pool: pg.Pool, customerId: number): Pro
 
 const LAYOUT = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)} · Roofline</title>
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png"><meta name="theme-color" content="#1f2a37">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Roofline">
+<script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
 <style>:root{--ink:#111827;--ink2:#4b5563;--muted:#6b7280;--line:#e5e7eb;--soft:#f5f6f8;--accent:#e4572e;--night:#1f2a37}
 *{box-sizing:border-box}body{margin:0;font:16px/1.55 Inter,system-ui,sans-serif;color:var(--ink);background:var(--soft)}
@@ -70,6 +92,9 @@ main{padding:28px 0 60px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
 input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:6px 0 10px}
 .muted{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:14.5px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.install{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:18px}
+.install[hidden]{display:none}.install img{width:48px;height:48px;border-radius:12px}.install div{flex:1;display:grid}.install span{color:var(--ink2);font-size:14px}
+.install .x2{background:none;border:0;font-size:24px;color:var(--muted);cursor:pointer}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px}.tabs button{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink2)}
 .tabs button.on{background:var(--night);color:#fff;border-color:var(--night)}.tab{display:none}.tab.on{display:block}
 .secs{display:grid;grid-template-columns:1fr 1fr;gap:18px}.sec,.tsec{border:1px solid var(--line);border-radius:14px;padding:16px}.sec b,.tsec b{display:block;margin-bottom:8px}
@@ -91,14 +116,17 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .ok{background:#dcfce7;border-radius:12px;padding:10px 14px;margin-bottom:16px}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}</style></head><body>${body}</body></html>`;
 
-export function loginPage(state: { sent?: boolean; error?: string } = {}) {
+export function loginPage(state: { sent?: boolean; error?: string; email?: string } = {}) {
   return LAYOUT("Log in", `<div class="top"><div class="w"><b>Roofline</b></div></div><main><div class="w" style="max-width:440px"><div class="card">
 <h1 style="font-size:26px;margin-bottom:8px">Log in to your dashboard</h1>
-${state.sent ? `<p class="ok">If that email belongs to a Roofline customer, a login link is on its way. It expires in 20 minutes.</p>` : ""}
 ${state.error ? `<p class="muted" style="color:#b91c1c">${esc(state.error)}</p>` : ""}
-<form method="post" action="/login"><label class="muted" for="e">Your email</label><input id="e" name="email" type="email" autocomplete="email" required>
-<button class="btn" type="submit" style="width:100%">Email me a login link</button></form>
-<p class="muted">No password needed. We email you a one-time link.</p></div></div></main>`);
+${state.sent ? `<p class="ok">If that email belongs to a Roofline customer, we just sent a 6-digit code and a login link. They expire in 20 minutes.</p>
+<form method="post" action="/login/code"><input type="hidden" name="email" value="${esc(state.email ?? "")}"><label class="muted" for="c">Enter your 6-digit code</label>
+<input id="c" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123 456" required style="font-size:24px;letter-spacing:.15em;text-align:center">
+<button class="btn" type="submit" style="width:100%">Log in</button></form><p class="muted"><a href="/login">Use a different email</a></p>`
+: `<form method="post" action="/login"><label class="muted" for="e">Your email</label><input id="e" name="email" type="email" autocomplete="email" required value="${esc(state.email ?? "")}">
+<button class="btn" type="submit" style="width:100%">Email me a login code</button></form>
+<p class="muted">No password needed. We email you a code (and a one-tap link).</p>`}</div></div></main>`);
 }
 
 export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string) {
@@ -160,7 +188,17 @@ document.querySelectorAll("input[type=file][data-kind]").forEach(function(inp){i
   const activeRefs = await activeReferralCount(pool, customerId);
   const siteUrl = c.token ? `${baseUrl}/site/${c.token}` : null;
   return LAYOUT("Dashboard", `<div class="top"><div class="w"><b>${esc(c.business_name ?? "Your business")}</b><form method="post" action="/logout"><button>Log out</button></form></div></div>
-<main><div class="w">${flash ? `<p class="ok">${esc(flash)}</p>` : ""}<div class="grid">
+<main><div class="w">${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
+<div class="install" id="install" hidden><img src="/app/icon-192.png" alt=""><div><b>Get the Roofline app</b><span id="inst-txt">Put your dashboard on your home screen. New leads and updates, one tap away.</span></div>
+<button class="btn" id="inst-btn" hidden>Install</button><button class="x2" id="inst-x" aria-label="Dismiss">×</button></div>
+<script>(function(){var b=document.getElementById("install"),t=document.getElementById("inst-txt"),btn=document.getElementById("inst-btn"),ev=null;
+var standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;var off=false;try{off=localStorage.getItem("rl_inst_off")==="1"}catch(e){}
+if(standalone||off)return;var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+if(ios){t.innerHTML="On iPhone: tap the <b>Share</b> button, then <b>Add to Home Screen</b>.";b.hidden=false}
+addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;btn.hidden=false;b.hidden=false});
+btn.onclick=function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden=true})}};
+document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStorage.setItem("rl_inst_off","1")}catch(e){}};})();</script>
+<div class="grid">
 <section class="card"><h2>Your website</h2><p class="muted">Status: <b>${esc(c.sub_status ?? "setting up")}</b></p>
 ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}</section>
 <section class="card"><h2>Where leads go</h2><form method="post" action="/dashboard/settings">
