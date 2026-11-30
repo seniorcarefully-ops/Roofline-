@@ -70,6 +70,14 @@ main{padding:28px 0 60px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
 input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:6px 0 10px}
 .muted{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:14.5px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.media{display:grid;grid-template-columns:220px 1fr;gap:24px;margin-top:8px}.media b{display:block;margin-bottom:8px}
+.thumb{position:relative;border-radius:12px;overflow:hidden;background:var(--soft);aspect-ratio:4/3;border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}.thumb.logo img{object-fit:contain;padding:10px;background:#fff}
+.thumb.empty{display:grid;place-content:center;text-align:center;font-size:14px;padding:10px}
+.thumb .x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.grid6{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.up{margin-top:10px;cursor:pointer}
+@media (max-width:760px){.media{grid-template-columns:1fr}}
 .slots{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:14px 0 10px}
 .slot{display:grid;justify-items:center;gap:4px;border:1.5px dashed var(--line);border-radius:14px;padding:12px 4px;color:var(--muted)}
 .slot i{font:800 20px/1 "Inter Tight",sans-serif;font-style:normal}.slot span{font-size:11.5px;font-weight:600}
@@ -95,6 +103,29 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
   const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
   const reqs = (await pool.query(`SELECT body, status, note, created_at FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
+  const assets = (await pool.query(`SELECT kind, key FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
+  const logo = assets.find((a) => a.kind === "logo"); const photos = assets.filter((a) => a.kind === "photo");
+  const del = (key: string) => `<form method="post" action="/dashboard/asset/delete" onsubmit="return confirm('Remove this image from your site?')"><input type="hidden" name="key" value="${esc(key)}"><button class="x" title="Remove">×</button></form>`;
+  const mediaCard = `<section class="card wide"><h2>Your photos &amp; logo</h2>
+<p class="muted">Add your own logo and job photos. They replace our stock photos on your site (your first photo becomes the big one at the top). Up to 12 photos. JPEG, PNG or WebP.</p>
+<div class="media">
+<div class="mlogo"><b>Logo</b>${logo ? `<div class="thumb logo"><img src="/a/${esc(logo.key)}" alt="Your logo">${del(logo.key)}</div>` : `<div class="thumb empty">No logo yet<br><span class="muted">Your name is shown in clean type</span></div>`}
+<label class="btn ghost up">${logo ? "Replace logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/webp" data-kind="logo" hidden></label></div>
+<div class="mphotos"><b>Photos (${photos.length}/12)</b><div class="grid6">${photos.map((p) => `<div class="thumb"><img src="/a/${esc(p.key)}" alt="">${del(p.key)}</div>`).join("")}</div>
+${photos.length < 12 ? `<label class="btn up">Upload photos<input type="file" accept="image/png,image/jpeg,image/webp" data-kind="photo" multiple hidden></label>` : ""}</div>
+</div><p class="muted" id="upmsg"></p></section>
+<script>
+document.querySelectorAll("input[type=file][data-kind]").forEach(function(inp){inp.addEventListener("change",async function(){
+  var msg=document.getElementById("upmsg"),kind=inp.dataset.kind,files=[].slice.call(inp.files).slice(0,12);
+  for(var i=0;i<files.length;i++){msg.textContent="Uploading "+(i+1)+" of "+files.length+"...";
+    try{var bmp=await createImageBitmap(files[i]);var max=kind==="logo"?800:1800,s=Math.min(1,max/Math.max(bmp.width,bmp.height));
+      var c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+      var data=kind==="logo"?c.toDataURL("image/png"):c.toDataURL("image/jpeg",0.84);
+      var r=await fetch("/dashboard/upload",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:kind,data:data,w:c.width,h:c.height})}).then(function(x){return x.json()});
+      if(!r.ok){msg.textContent=r.error||"Upload failed.";return}}catch(e){msg.textContent="That file couldn't be read. Try a JPEG or PNG.";return}}
+  location.href="/dashboard?m="+encodeURIComponent("Uploaded. Your site is updating with your "+(kind==="logo"?"logo":"photos")+" (about a minute).");
+})});
+</script>`;
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
@@ -119,6 +150,7 @@ ${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${
 <p class="bill">Your bill: <b>$${150 - Math.min(activeRefs, 6) * 25}/month</b>${activeRefs >= 6 ? " · Your website is free." : ` · ${6 - Math.min(activeRefs, 6)} more to $0`}</p>
 <input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
 ${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
+${mediaCard}
 <section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
 </div></div></main>`);
 }

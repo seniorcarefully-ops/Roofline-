@@ -26,6 +26,9 @@ export const BuildBrief = z.object({
   facts: z.object({ years: z.number().int().nullable(), founded: z.number().int().nullable(), highlights: z.array(z.string()) }).nullable().default(null),
   // Customer-requested headline (from a dashboard change request); null = picked by design.
   headline: z.string().max(80).nullable().default(null),
+  // Customer-uploaded photos and logo (their own files, from the dashboard); used before stock photos.
+  customPhotos: z.array(z.string().url()).default([]),
+  logoUrl: z.string().url().nullable().default(null),
   branding: z.object({ accent: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(), logoDataUri: z.string().startsWith("data:image/").nullable() }).nullable().default(null),
 });
 export type BuildBrief = z.infer<typeof BuildBrief>;

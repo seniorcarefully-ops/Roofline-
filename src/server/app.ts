@@ -190,6 +190,14 @@ export function createApp(pool: pg.Pool) {
         }
       }
 
+      // Customer-uploaded images (public: they appear on the customer's live site).
+      const am = url.pathname.match(/^\/a\/([A-Za-z0-9_-]{16})$/);
+      if (am && req.method === "GET") {
+        const r = await pool.query(`SELECT mime, bytes FROM customer_assets WHERE key = $1`, [am[1]]);
+        return r.rowCount ? send(res, 200, r.rows[0].bytes, r.rows[0].mime, { "Cache-Control": "public, max-age=31536000, immutable", "Content-Disposition": "inline" })
+          : send(res, 404, "", "text/plain");
+      }
+
       // ---- Customer dashboard (passwordless) ----
       if (/^\/(login|logout|dashboard|r\/)/.test(url.pathname)) {
         const D = await import("./dashboard.js");
@@ -234,6 +242,20 @@ export function createApp(pool: pg.Pool) {
           import("../edits/editor.js").then((E) => E.processChangeRequest(pool, Number(r.rows[0].id)))
             .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Got+it.+We'll+make+the+change+and+email+you+when+it's+done." });
+        }
+        if (url.pathname === "/dashboard/upload" && req.method === "POST") {
+          const A = await import("../edits/assets.js");
+          let x: any = {}; try { x = JSON.parse(await readBody(req, 7_000_000)); } catch { /* bad body */ }
+          const kind = x.kind === "logo" ? "logo" : "photo";
+          const r = await A.saveAsset(pool, cid, kind, String(x.data ?? "").replace(/^data:[^,]+,/, ""), Number(x.w) || undefined, Number(x.h) || undefined);
+          if (r.ok) A.applyAssetsToSite(pool, cid).catch(() => {}); // rebuild + review in the background
+          return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
+        }
+        if (url.pathname === "/dashboard/asset/delete" && req.method === "POST") {
+          const A = await import("../edits/assets.js");
+          await A.deleteAsset(pool, cid, (await form()).get("key") ?? "");
+          A.applyAssetsToSite(pool, cid).catch(() => {});
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Removed.+Your+site+is+updating." });
         }
         if (url.pathname === "/dashboard/billing" && req.method === "POST") {
           const sc = (await pool.query(`SELECT stripe_customer_id FROM customers WHERE id = $1`, [cid])).rows[0];

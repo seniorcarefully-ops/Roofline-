@@ -13,6 +13,8 @@ export interface Overrides {
   addHighlights?: string[];
   removeHighlights?: string[];
   accent?: string;
+  photos?: string[];       // customer-uploaded photo URLs (dashboard)
+  logo?: string | null;    // customer-uploaded logo URL (dashboard)
   sources?: string[];
 }
 
@@ -108,6 +110,8 @@ export function applyOverrides<T extends BuildBrief>(b: T, o: Overrides): T {
     headline: o.headline ?? b.headline ?? null,
     facts: { years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, highlights },
     branding: o.accent ? { accent: o.accent, logoDataUri: null } : b.branding,
+    customPhotos: o.photos ?? (b as any).customPhotos ?? [],
+    logoUrl: o.logo ?? (b as any).logoUrl ?? null,
     sources: [...new Set([...b.sources, ...(o.sources ?? [])])],
   };
 }

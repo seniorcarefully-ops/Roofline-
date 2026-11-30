@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import type pg from "pg";
+import { APP_BASE_URL } from "../build/pipeline.js";
+
+export const MAX_PHOTOS = 12;
+export const MAX_BYTES = 4_000_000;
+
+/** Detect the real image type from its first bytes (never trust the browser's label). Pure, tested. */
+export function sniffImage(buf: Buffer): "image/jpeg" | "image/png" | "image/webp" | null {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buf.length > 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  return null;
+}
+
+export const assetUrl = (key: string) => `${APP_BASE_URL}/a/${key}`;
+
+export async function saveAsset(pool: pg.Pool, customerId: number, kind: "photo" | "logo", dataB64: string, w?: number, h?: number) {
+  const buf = Buffer.from(dataB64, "base64");
+  if (!buf.length || buf.length > MAX_BYTES) return { ok: false as const, error: "Image is too large (max 4 MB)." };
+  const mime = sniffImage(buf);
+  if (!mime) return { ok: false as const, error: "Please upload a JPEG, PNG or WebP image." };
+  if (kind === "photo") {
+    const n = (await pool.query(`SELECT count(*)::int n FROM customer_assets WHERE customer_id = $1 AND kind = 'photo'`, [customerId])).rows[0].n;
+    if (n >= MAX_PHOTOS) return { ok: false as const, error: `You can keep up to ${MAX_PHOTOS} photos. Remove one first.` };
+  } else {
+    await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND kind = 'logo'`, [customerId]); // one logo at a time
+  }
+  const key = randomBytes(12).toString("base64url");
+  await pool.query(`INSERT INTO customer_assets(customer_id, kind, key, mime, bytes, width, height) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [customerId, kind, key, mime, buf, w ?? null, h ?? null]);
+  return { ok: true as const, key };
+}
+
+export async function deleteAsset(pool: pg.Pool, customerId: number, key: string) {
+  await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND key = $2`, [customerId, key]);
+}
+
+/** Put the customer's current photos/logo into their site overrides and rebuild (reviewer must approve). */
+export async function applyAssetsToSite(pool: pg.Pool, customerId: number) {
+  const c = (await pool.query(`SELECT prospect_id FROM customers WHERE id = $1`, [customerId])).rows[0];
+  if (!c?.prospect_id) return { status: "no_site" };
+  const assets = (await pool.query(`SELECT kind, key FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
+  const photos = assets.filter((a) => a.kind === "photo").map((a) => assetUrl(a.key));
+  const logo = assets.find((a) => a.kind === "logo");
+  const p = (await pool.query(`SELECT site_overrides FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0];
+  const before = p?.site_overrides ?? {};
+  const next = { ...before, photos, logo: logo ? assetUrl(logo.key) : null };
+  await pool.query(`UPDATE prospects SET site_overrides = $2, website_state = 'none', revision_count = 0 WHERE id = $1`, [c.prospect_id, JSON.stringify(next)]);
+  await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','customer_assets',$2)`,
+    [String(c.prospect_id), { photos: photos.length, logo: !!logo }]);
+  const { buildAndReview } = await import("../build/pipeline.js");
+  const out: any = await buildAndReview(pool, Number(c.prospect_id)).catch((e) => ({ verdict: "error", error: String(e) }));
+  if (out.verdict !== "approved") {
+    await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [c.prospect_id, JSON.stringify(before)]);
+    await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,
+      [String(customerId), `photo/logo update not approved: ${JSON.stringify(out.checks?.filter((x: any) => !x.pass) ?? out.error).slice(0, 250)}`]);
+    return { status: "escalated" };
+  }
+  return { status: "live" };
+}

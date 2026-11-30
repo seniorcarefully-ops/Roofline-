@@ -45,7 +45,10 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const GENERIC = /^(roofing|roofers?|roof|construction|exteriors?|contracting|contractors?|company|services?|and|&|the|of|llc|inc|co)$/i;
   const initials = (shown.split(/\s+/).filter((w) => !GENERIC.test(w))[0] ?? shown).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "R";
   void initials;
-  const logoHtml = `<a class="logo wm" href="#top"><span>${name}</span></a>`;
+  // Customer-uploaded logo when they gave us one; otherwise their name in clean type.
+  const logoHtml = b.logoUrl
+    ? `<a class="logo has-img" href="#top"><img src="${esc(b.logoUrl)}" alt="${name}"></a>`
+    : `<a class="logo wm" href="#top"><span>${name}</span></a>`;
   const tel = b.phoneE164 ? `tel:${b.phoneE164}` : null;
   const phone = esc(b.phone ?? "");
   const city = b.city ? esc(b.city) : null;
@@ -59,7 +62,13 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
 
   const seed = b.placeId ?? b.businessName;
   const used = new Set<string>();
-  const take = (tag: string) => { const p = pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche); if (p) used.add(p.id); return p; };
+  // The customer's own photos come first, in the order they uploaded them; then the stock library.
+  const own: Photo[] = (b.customPhotos ?? []).map((u, i) => ({ id: `own:${i}`, tag: "own", alt: null, raw: `${u}?v=1`, author: "", authorUrl: "", page: "" }));
+  const take = (tag: string) => {
+    const mine = own.find((p) => !used.has(p.id));
+    const p = mine ?? pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche);
+    if (p) used.add(p.id); return p;
+  };
   const hero = take(D.heroTag);
   const about = take("home");
   const ctaBg = take("shingles");
@@ -370,7 +379,7 @@ ${live ? consent.replace('class="qnote"', 'class="note"') : `<p class="note">Pre
 </form></div></section>
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${name}${lic ? ` · WA contractor license #${esc(lic.number)}` : ""}</span>${tel ? `<a href="${tel}">${phone}</a>` : ""}
-<span class="cr">Photos: ${credits.filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span></div></footer>
+${credits.some((p) => p.author) ? `<span class="cr">Photos: ${credits.filter((p) => p.author).filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span>` : ""}</div></footer>
 ${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
 <script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
 new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}

@@ -78,6 +78,11 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number): Pr
   if ((msg as any).stop_reason === "refusal") return escalate("model refused");
   const d = JSON.parse(msg.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join(""));
   const ops = toOps(d.ops);
+  if ((d.needsHuman || !ops.length) && /photo|picture|image|logo/i.test(`${d.reason} ${r.body}`)) {
+    await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`,
+      [requestId, `You can add your logo and photos yourself under "Your photos & logo" in this dashboard. They go live on your site automatically.`]);
+    return { status: "redirected", note: "pointed to uploads" };
+  }
   if (d.needsHuman || !ops.length) return escalate(d.reason || "outside automatic edits");
   if (ops.some((o) => o.field === "highlight" && RISKY_CLAIM.test(o.value))) return escalate("license/insurance claim needs a person");
   const before: Overrides = p.site_overrides ?? {};

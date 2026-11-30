@@ -37,6 +37,19 @@ describe("dashboard", () => {
     await fetch(`${base}/dashboard/request`, { method: "POST", redirect: "manual", headers: { cookie: ck, "content-type": "application/x-www-form-urlencoded" }, body: "body=Add+metal+roofing" });
     expect((await pool.query(`SELECT count(*)::int n FROM change_requests`)).rows[0].n).toBe(1);
   });
+  it("accepts real images, rejects fakes, serves uploads, caps photos", async () => {
+    const { sniffImage, saveAsset } = await import("../src/edits/assets.js");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+    expect(sniffImage(png)).toBe("image/png");
+    expect(sniffImage(Buffer.from("<svg onload=alert(1)>"))).toBeNull();
+    expect((await saveAsset(pool, 1, "photo", Buffer.from("<html>").toString("base64"))).ok).toBe(false);
+    const r = await saveAsset(pool, 1, "photo", png.toString("base64"));
+    expect(r.ok).toBe(true);
+    const img = await fetch(`${base}/a/${(r as any).key}`);
+    expect(img.status).toBe(200); expect(img.headers.get("content-type")).toBe("image/png");
+    for (let i = 0; i < 11; i++) await saveAsset(pool, 1, "photo", png.toString("base64"));
+    expect((await saveAsset(pool, 1, "photo", png.toString("base64"))).ok).toBe(false);   // 13th refused
+  });
   it("rejects expired links and cross-site posts", async () => {
     await tokenFor("tok_bbbbbbbbbbbbbbbbbbbbbbbb", 1, -1);
     const r = await fetch(`${base}/login/tok_bbbbbbbbbbbbbbbbbbbbbbbb`, { redirect: "manual" });
