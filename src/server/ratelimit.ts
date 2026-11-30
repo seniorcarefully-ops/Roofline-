@@ -19,9 +19,21 @@ export function clientIp(req: IncomingMessage): string {
   return String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim() || "unknown";
 }
 
-/** Returns true when the request should be refused. */
+/**
+ * Site-wide caps across ALL visitors (key "*"), so attackers rotating IP addresses still hit a ceiling.
+ * Generous enough for real traffic during the pilot; raise as customers grow.
+ */
+export const GLOBAL_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  page: { max: 3000, windowMs: 60_000 },
+  form: { max: 300, windowMs: 3_600_000 },
+  login: { max: 100, windowMs: 3_600_000 },
+  checkout: { max: 150, windowMs: 3_600_000 },
+  dashboard: { max: 600, windowMs: 3_600_000 },
+};
+
+/** Returns true when the request should be refused. ip "*" checks the site-wide cap. */
 export function limited(bucket: keyof typeof LIMITS, ip: string, now = Date.now()): boolean {
-  const { max, windowMs } = LIMITS[bucket]!;
+  const { max, windowMs } = (ip === "*" ? GLOBAL_LIMITS : LIMITS)[bucket]!;
   const key = `${bucket}:${ip}`;
   const h = hits.get(key);
   if (!h || now >= h.reset) { hits.set(key, { n: 1, reset: now + windowMs }); return false; }

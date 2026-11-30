@@ -70,7 +70,7 @@ export function createApp(pool: pg.Pool) {
           : req.method === "POST" && url.pathname === "/login" ? "login"
           : req.method === "POST" && /^\/(dashboard|logout)/.test(url.pathname) ? "dashboard"
           : req.method === "POST" ? "form" : "page";
-        if (limited(bucket, ip) || (bucket !== "page" && limited("page", ip)))
+        if (limited(bucket, ip) || limited(bucket, "*") || (bucket !== "page" && limited("page", ip)))
           return send(res, 429, "Too many requests. Please wait a bit and try again.", "text/plain", { "Retry-After": "60" });
       }
       // Persona (Cole) polaroid per niche: /assets/persona/<niche>.jpg; old URL kept for roofing.
