@@ -60,6 +60,12 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
   const pv = (await pool.query(`SELECT token FROM previews WHERE prospect_id = $1 ORDER BY version DESC LIMIT 1`, [p.id])).rows[0];
   const history = (await pool.query(`SELECT direction, body FROM messages WHERE prospect_id = $1 AND channel = 'email' AND idempotency_key <> $2 ORDER BY id`, [p.id, `email_in:${email.id}`])).rows
     .map((m) => ({ from: m.direction === "outbound" ? "us" as const : "them" as const, text: m.body }));
+  // Cost guard: at most 8 AI replies per prospect per day. Beyond that, a person looks at it.
+  const today = (await pool.query(`SELECT count(*)::int n FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='reply_decision' AND created_at > now() - interval '1 day'`, [String(p.id)])).rows[0].n;
+  if (today >= 8) {
+    await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,'reply cap reached (8/day): AI paused for this conversation')`, [String(p.id)]);
+    return { intent: "capped", replied: false, escalated: true };
+  }
   const d = await decide({
     channel: "email", text, brand: cfg.brand, niche: cfg.niche, company: p.business_name, firstName: p.contact_first_name,
     previewUrl: pv ? previewUrlFor(pv.token) : null, optInUrl: pv ? `${APP_BASE_URL}/s/${pv.token}` : null,

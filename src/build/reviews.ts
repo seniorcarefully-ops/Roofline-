@@ -7,7 +7,22 @@ export interface LiveReviews { rating: number | null; count: number | null; maps
 
 export const MIN_RATING_FOR_REVIEWS = 3.5;
 
-export async function fetchLiveReviews(placeId: string): Promise<LiveReviews> {
+/**
+ * Short in-memory cache (30 min) so repeated page views (or a bot refreshing) don't each cost a
+ * paid Google lookup. Memory only, never written to the database.
+ */
+const cache = new Map<string, { at: number; v: Promise<LiveReviews> }>();
+export function fetchLiveReviews(placeId: string): Promise<LiveReviews> {
+  const hit = cache.get(placeId);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.v;
+  const v = fetchLiveReviewsUncached(placeId);
+  cache.set(placeId, { at: Date.now(), v });
+  v.catch(() => cache.delete(placeId));
+  if (cache.size > 5000) cache.delete(cache.keys().next().value!);
+  return v;
+}
+
+async function fetchLiveReviewsUncached(placeId: string): Promise<LiveReviews> {
   const headers: Record<string, string> = { "X-Goog-FieldMask": "rating,userRatingCount,googleMapsUri,reviews" };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
   const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, { headers });

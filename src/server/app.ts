@@ -61,6 +61,18 @@ export function createApp(pool: pg.Pool) {
       const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{16,64})(\/buy)?\/?$/);
 
       if (req.method === "GET" && url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
+
+      // Rate limits (webhooks excluded: they are signature-checked and the senders retry).
+      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname)) {
+        const { clientIp, limited } = await import("./ratelimit.js");
+        const ip = clientIp(req);
+        const bucket = m?.[2] ? "checkout"
+          : req.method === "POST" && url.pathname === "/login" ? "login"
+          : req.method === "POST" && /^\/(dashboard|logout)/.test(url.pathname) ? "dashboard"
+          : req.method === "POST" ? "form" : "page";
+        if (limited(bucket, ip) || (bucket !== "page" && limited("page", ip)))
+          return send(res, 429, "Too many requests. Please wait a bit and try again.", "text/plain", { "Retry-After": "60" });
+      }
       // Persona (Cole) polaroid per niche: /assets/persona/<niche>.jpg; old URL kept for roofing.
       const pm = url.pathname === "/assets/cole.jpg" ? ["", "roofing"] : url.pathname.match(/^\/assets\/persona\/([a-z_]{2,40})\.jpg$/);
       if (req.method === "GET" && pm) {

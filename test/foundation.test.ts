@@ -319,3 +319,14 @@ describe("referral credit", () => {
     expect(creditChangeEmail(125, 150).text).toContain("Your website is now free");
   });
 });
+
+import { limited } from "../src/server/ratelimit.js";
+describe("rate limits", () => {
+  it("refuses after the limit and resets after the window", () => {
+    const t = 1_000_000; const ip = "203.0.113.9";
+    for (let i = 0; i < 8; i++) expect(limited("login", ip, t)).toBe(false);
+    expect(limited("login", ip, t)).toBe(true);
+    expect(limited("login", ip, t + 3_600_001)).toBe(false);
+    expect(limited("login", "198.51.100.1", t)).toBe(false);
+  });
+});
