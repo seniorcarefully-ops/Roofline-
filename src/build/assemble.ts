@@ -26,7 +26,8 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
   const city = comp("locality")?.longText ?? null;
   const state = comp("administrative_area_level_1")?.shortText ?? null;
   const e164 = d.internationalPhoneNumber ? "+" + d.internationalPhoneNumber.replace(/\D/g, "") : null;
-  return {
+  const { applyOverrides } = await import("../edits/overrides.js");
+  return applyOverrides({
     prospectId,
     version,
     businessName: d.displayName?.text ?? p.business_name,
@@ -52,5 +53,6 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     } : null,
     sources: [...new Set([d.googleMapsUri ?? `place:${p.place_id}`, ...(p.license_number ? [`wa-lni:${p.license_number}`] : []),
       ...(sf ? [sf.yearsInBusiness, sf.foundedYear, ...sf.services, ...sf.serviceAreas, ...sf.highlights].filter(Boolean).map((x: any) => x.url) : [])])],
-  };
+    headline: null,
+  }, p.site_overrides ?? {});
 }

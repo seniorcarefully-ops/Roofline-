@@ -318,7 +318,7 @@ ${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class
 <main id="top">
 <div class="hero">${img(hero, 1800, 1100, "", false)}<div class="wrap">
 <div><span class="kicker">${esc(T)}${cityShort ? ` · ${cityShort}` : ""}</span>
-<h1>${esc(D.headline)}</h1>
+<h1>${esc(b.headline ?? D.headline)}</h1>
 <p>${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.</p>
 <div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}</div>
 ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div>
@@ -388,7 +388,7 @@ ${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div c
 <dialog id="rl-inc" aria-label="What's included"><button type="button" class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 <h3>What's included</h3>
 <details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.</p></details>
-<details><summary>How do I make changes?</summary><p>Request changes anytime from your dashboard (or just reply to my email): new photos, services, wording, hours. Edits are included at no extra cost, as often as you need them.</p></details>
+<details><summary>How do I make changes?</summary><p>Request changes anytime from your dashboard (or just reply to my email): new photos, services, wording, hours. Unlimited small edits are included at no extra cost. Bigger projects, like new pages or a full redesign, are quoted first.</p></details>
 <details><summary>Where do my leads go?</summary><p>Estimate requests from your site go straight to your email, and you can see all of them in your dashboard. You choose the email in your dashboard settings.</p></details>
 <details><summary>Can I keep my domain?</summary><p>Yes. You keep your own domain. Connecting it is one step in most cases, and we walk you through it.</p></details>
 <details><summary>Is there a contract?</summary><p>No. It's month to month. Cancel anytime.</p></details>

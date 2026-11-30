@@ -330,3 +330,32 @@ describe("rate limits", () => {
     expect(limited("login", "198.51.100.1", t)).toBe(false);
   });
 });
+
+import { applyOps, applyOverrides } from "../src/edits/overrides.js";
+import { toOps } from "../src/edits/editor.js";
+describe("site editor", () => {
+  const base = { services: ["Roof Repair", "Roof Replacement"], serviceArea: ["Tacoma"] };
+  it("applies allowed edits and keeps provenance", () => {
+    const r = applyOps({}, toOps([
+      { field: "services", action: "add", value: "", values: ["Metal Roofing"] },
+      { field: "phone", action: "set", value: "253-555-0142", values: [] },
+      { field: "highlight", action: "add", value: "Family-owned since 1998", values: [] },
+    ]), base, 7);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.overrides.services).toEqual(["Roof Repair", "Roof Replacement", "Metal Roofing"]);
+    expect(r.overrides.phone).toEqual({ display: "(253) 555-0142", e164: "+12535550142" });
+    expect(r.overrides.sources).toEqual(["customer-request:7"]);
+  });
+  it("rejects bad input instead of guessing", () => {
+    expect(applyOps({}, [{ field: "phone", value: "12" }], base, 1).ok).toBe(false);
+    expect(applyOps({}, [{ field: "hours", value: ["Monday: 9-5"] }], base, 1).ok).toBe(false);
+    expect(applyOps({}, [{ field: "services", action: "set", value: [] }], base, 1).ok).toBe(false);
+    expect(applyOps({}, [{ field: "accent", value: "navy" }], base, 1).ok).toBe(false);
+  });
+  it("merges overrides into the brief", () => {
+    const b: any = { services: ["A"], serviceArea: [], phone: "x", phoneE164: "+1", hours: null, facts: { years: 5, founded: null, highlights: ["Old"] }, branding: null, sources: ["g"], headline: null, servicesSource: "category" };
+    const m = applyOverrides(b, { headline: "Hi", addHighlights: ["New"], removeHighlights: ["Old"], sources: ["customer-request:1"] });
+    expect(m.headline).toBe("Hi"); expect(m.facts!.highlights).toEqual(["New"]); expect(m.sources).toEqual(["g", "customer-request:1"]);
+  });
+});

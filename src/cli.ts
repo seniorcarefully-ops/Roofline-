@@ -134,6 +134,15 @@ try {
     console.log("SENT " + await sendEmail({ to: args[0]!, subject: "TEST · Roofline server can send lead emails",
       text: "This is a test from the Roofline server. Lead emails are working.", html: "<p>This is a test from the Roofline server. Lead emails are working.</p>" }));
   }
+  else if (cmd === "edit-dryrun") {
+    const E = await import("./edits/editor.js");
+    for (const t of ["Please add metal roofing and gutter guards to our services", "Change our phone number to 253-555-0199",
+      "Can you add that we are family owned since 1998 and change the headline to Tacoma's honest roofers",
+      "Here is a new photo of our crew, please put it on the homepage", "We are licensed and insured in Oregon too, add that",
+      "Make the buttons navy blue", "Add a page for our gutter cleaning service"])
+      console.log("DRY " + JSON.stringify({ request: t, ...(await E.interpret(t)) }));
+  }
+  else if (cmd === "process-edits") console.log(JSON.stringify(await (await import("./edits/editor.js")).processOpenRequests(pool)));
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
   else if (cmd === "import-supersearch") console.log(await (await import("./research/supersearch.js")).importSupersearch(pool, args[0]!));
   else if (cmd === "supersearch-report") console.log(JSON.stringify(await (await import("./research/supersearch.js")).supersearchReport(pool)));

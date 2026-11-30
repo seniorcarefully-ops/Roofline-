@@ -86,7 +86,7 @@ ${state.error ? `<p class="muted" style="color:#b91c1c">${esc(state.error)}</p>`
 
 export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string) {
   const c = (await pool.query(`SELECT c.*, p.business_name, p.id AS pid,
-      (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token,
+      (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1) AS token,
       (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS sub_status
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
   const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
@@ -107,7 +107,7 @@ ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="no
 <label class="muted">Cell for text alerts (coming soon)</label><input name="lead_phone" type="tel" value="${esc(c.lead_phone ?? "")}" placeholder="(555) 555-0123">
 <button class="btn" type="submit">Save</button></form></section>
 <section class="card wide"><h2>Leads from your website</h2>${leads.length ? `<table><tr><th>When</th><th>Name</th><th>Phone</th><th>Service</th><th>ZIP</th></tr>${leads.map((l) => `<tr><td>${d(l.created_at)}</td><td>${esc(l.name)}${l.message ? `<div class="muted">${esc(l.message)}</div>` : ""}</td><td><a href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a></td><td>${esc(l.service ?? "")}</td><td>${esc(l.zip ?? "")}</td></tr>`).join("")}</table>` : `<p class="muted">No leads yet. New ones show up here and in your email.</p>`}</section>
-<section class="card"><h2>Request a change</h2><p class="muted">Unlimited edits, included. New photos, services, hours, wording: just tell us.</p>
+<section class="card"><h2>Request a change</h2><p class="muted">Unlimited small edits, included: services, hours, wording, phone, service areas, photos. Bigger projects (new pages, a full redesign) are quoted first.</p>
 <form method="post" action="/dashboard/request"><textarea name="body" rows="4" required maxlength="3000" placeholder="e.g. Add metal roofing to services and update our Saturday hours to 9-1."></textarea><button class="btn" type="submit">Send request</button></form>
 ${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.body)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td><span class="pill ${r.status === "done" ? "done" : "open"}">${esc(r.status.replace("_", " "))}</span></td></tr>`).join("")}</table>` : ""}</section>
 <section class="card"><h2>Refer a business, save $25/month</h2><p class="muted">Know someone who needs a website? Send them your link. For every referral who signs up and stays, you get <b>$25 off your monthly bill</b>. Refer 6 and your site is free.</p>

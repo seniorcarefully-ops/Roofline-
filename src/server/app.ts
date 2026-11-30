@@ -230,7 +230,9 @@ export function createApp(pool: pg.Pool) {
           const body = ((await form()).get("body") ?? "").trim().slice(0, 3000);
           if (body.length < 3) return send(res, 302, "", "text/plain", { Location: "/dashboard" });
           const r = await pool.query(`INSERT INTO change_requests(customer_id, body) VALUES ($1,$2) RETURNING id`, [cid, body]);
-          await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `change request #${r.rows[0].id}: ${body.slice(0, 200)}`]);
+          // The AI site editor works on it in the background; anything it can't do goes to the owner.
+          import("../edits/editor.js").then((E) => E.processChangeRequest(pool, Number(r.rows[0].id)))
+            .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Got+it.+We'll+make+the+change+and+email+you+when+it's+done." });
         }
         if (url.pathname === "/dashboard/billing" && req.method === "POST") {
