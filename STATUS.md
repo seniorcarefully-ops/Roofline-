@@ -106,3 +106,6 @@ Test send landed in Gmail Promotions. Owner approved version A ("I like version 
 
 ## Lead delivery (2026-11-28)
 Built: live site mode at /site/<token> (only for prospects with a customer row), working estimate forms posting to /l/<token>, spam checks (honeypot, min fill time, rate limit, link filter), consent line stored verbatim, `leads` table, lead email to customers.lead_email (fallback: Stripe email) via Resend from leads@mail.rooflinewebsites.com. Resend domain mail.rooflinewebsites.com verified (DKIM/SPF/MX/DMARC added in Cloudflare). Sample lead email sent to the owner 2026-11-28. RESEND_API_KEY added to Render by the owner 2026-11-29; server test email sent and accepted by Resend. Not yet tested end to end with a real paid customer. Texting leads to the roofer waits on A2P (trade name).
+
+## Cloudflare proxy (2026-11-30)
+rooflinewebsites.com and www are proxied through Cloudflare (orange cloud), owner-approved. Verified pages, audit, preview, login and healthz return 200 through Cloudflare; no redirect loop. The Cloudflare API token can edit DNS only (cannot read/change SSL mode or WAF rules). Rate limits read CF-Connecting-IP. Rollback: set proxied=false on the two CNAME records.

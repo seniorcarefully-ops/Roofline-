@@ -16,7 +16,8 @@ export const LIMITS: Record<string, { max: number; windowMs: number }> = {
 };
 
 export function clientIp(req: IncomingMessage): string {
-  return String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim() || "unknown";
+  // Behind Cloudflare (since 2026-11-30): the real visitor IP is in CF-Connecting-IP.
+  return String(req.headers["cf-connecting-ip"] ?? req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim() || "unknown";
 }
 
 /**
