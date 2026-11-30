@@ -15,6 +15,8 @@ export interface Overrides {
   accent?: string;
   photos?: string[];       // customer-uploaded photo URLs (dashboard)
   logo?: string | null;    // customer-uploaded logo URL (dashboard)
+  sections?: { team?: { name: string; role: string; photo: string }[]; gallery?: { photo: string; caption: string }[];
+    warranty?: string | null; financing?: string | null; certifications?: string[] };
   sources?: string[];
 }
 
@@ -112,6 +114,8 @@ export function applyOverrides<T extends BuildBrief>(b: T, o: Overrides): T {
     branding: o.accent ? { accent: o.accent, logoDataUri: null } : b.branding,
     customPhotos: o.photos ?? (b as any).customPhotos ?? [],
     logoUrl: o.logo ?? (b as any).logoUrl ?? null,
+    sections: o.sections ? { team: o.sections.team ?? [], gallery: o.sections.gallery ?? [], warranty: o.sections.warranty ?? null,
+      financing: o.sections.financing ?? null, certifications: o.sections.certifications ?? [] } : (b as any).sections ?? null,
     sources: [...new Set([...b.sources, ...(o.sources ?? [])])],
   };
 }

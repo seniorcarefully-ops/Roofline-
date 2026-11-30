@@ -246,10 +246,19 @@ export function createApp(pool: pg.Pool) {
         if (url.pathname === "/dashboard/upload" && req.method === "POST") {
           const A = await import("../edits/assets.js");
           let x: any = {}; try { x = JSON.parse(await readBody(req, 7_000_000)); } catch { /* bad body */ }
-          const kind = x.kind === "logo" ? "logo" : "photo";
-          const r = await A.saveAsset(pool, cid, kind, String(x.data ?? "").replace(/^data:[^,]+,/, ""), Number(x.w) || undefined, Number(x.h) || undefined);
+          const kind = (["logo", "photo", "team", "gallery"] as const).find((k) => k === x.kind) ?? "photo";
+          const r = await A.saveAsset(pool, cid, kind, String(x.data ?? "").replace(/^data:[^,]+,/, ""), Number(x.w) || undefined, Number(x.h) || undefined, typeof x.caption === "string" ? x.caption : undefined);
           if (r.ok) A.applyAssetsToSite(pool, cid).catch(() => {}); // rebuild + review in the background
           return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
+        }
+        if (url.pathname === "/dashboard/section" && req.method === "POST") {
+          const A = await import("../edits/assets.js");
+          const f = await form(); const type = f.get("type");
+          if (type === "warranty" || type === "financing" || type === "certifications") {
+            await A.saveTextSection(pool, cid, type, f.get("text") ?? "");
+            A.applyAssetsToSite(pool, cid).catch(() => {});
+          }
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.+Your+site+is+updating+(about+a+minute).#update" });
         }
         if (url.pathname === "/dashboard/asset/delete" && req.method === "POST") {
           const A = await import("../edits/assets.js");

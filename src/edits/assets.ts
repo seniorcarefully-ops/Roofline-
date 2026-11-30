@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { APP_BASE_URL } from "../build/pipeline.js";
 
-export const MAX_PHOTOS = 12;
+export type AssetKind = "photo" | "logo" | "team" | "gallery";
+export const LIMITS: Record<AssetKind, number> = { photo: 12, logo: 1, team: 8, gallery: 12 };
+export const MAX_PHOTOS = LIMITS.photo;
 export const MAX_BYTES = 4_000_000;
 
 /** Detect the real image type from its first bytes (never trust the browser's label). Pure, tested. */
@@ -14,21 +16,29 @@ export function sniffImage(buf: Buffer): "image/jpeg" | "image/png" | "image/web
 }
 
 export const assetUrl = (key: string) => `${APP_BASE_URL}/a/${key}`;
+const clean = (s: unknown, max: number) => String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export async function saveAsset(pool: pg.Pool, customerId: number, kind: "photo" | "logo", dataB64: string, w?: number, h?: number) {
+/** caption: team = "Name|Role", gallery = short caption. */
+export async function saveAsset(pool: pg.Pool, customerId: number, kind: AssetKind, dataB64: string, w?: number, h?: number, caption?: string) {
   const buf = Buffer.from(dataB64, "base64");
   if (!buf.length || buf.length > MAX_BYTES) return { ok: false as const, error: "Image is too large (max 4 MB)." };
   const mime = sniffImage(buf);
   if (!mime) return { ok: false as const, error: "Please upload a JPEG, PNG or WebP image." };
-  if (kind === "photo") {
-    const n = (await pool.query(`SELECT count(*)::int n FROM customer_assets WHERE customer_id = $1 AND kind = 'photo'`, [customerId])).rows[0].n;
-    if (n >= MAX_PHOTOS) return { ok: false as const, error: `You can keep up to ${MAX_PHOTOS} photos. Remove one first.` };
-  } else {
+  if (kind === "logo") {
     await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND kind = 'logo'`, [customerId]); // one logo at a time
+  } else {
+    const n = (await pool.query(`SELECT count(*)::int n FROM customer_assets WHERE customer_id = $1 AND kind = $2`, [customerId, kind])).rows[0].n;
+    if (n >= LIMITS[kind]) return { ok: false as const, error: `You can keep up to ${LIMITS[kind]} of these. Remove one first.` };
   }
+  let cap: string | null = null;
+  if (kind === "team") {
+    const [name, role] = String(caption ?? "").split("|");
+    if (clean(name, 60).length < 2) return { ok: false as const, error: "Please add the person's name." };
+    cap = `${clean(name, 60)}|${clean(role, 60)}`;
+  } else if (kind === "gallery") cap = clean(caption, 100) || null;
   const key = randomBytes(12).toString("base64url");
-  await pool.query(`INSERT INTO customer_assets(customer_id, kind, key, mime, bytes, width, height) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-    [customerId, kind, key, mime, buf, w ?? null, h ?? null]);
+  await pool.query(`INSERT INTO customer_assets(customer_id, kind, key, mime, bytes, width, height, caption) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [customerId, kind, key, mime, buf, w ?? null, h ?? null, cap]);
   return { ok: true as const, key };
 }
 
@@ -36,25 +46,41 @@ export async function deleteAsset(pool: pg.Pool, customerId: number, key: string
   await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND key = $2`, [customerId, key]);
 }
 
-/** Put the customer's current photos/logo into their site overrides and rebuild (reviewer must approve). */
+export type TextSection = "warranty" | "financing" | "certifications";
+
+/** Save (or clear with empty text) one of the text sections. Certifications: one per line. */
+export async function saveTextSection(pool: pg.Pool, customerId: number, type: TextSection, text: string) {
+  const c = (await pool.query(`SELECT prospect_id FROM customers WHERE id = $1`, [customerId])).rows[0];
+  if (!c?.prospect_id) return;
+  const p = (await pool.query(`SELECT site_overrides FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0];
+  const o = p?.site_overrides ?? {};
+  const sections = { ...(o.sections ?? {}) };
+  if (type === "certifications") sections.certifications = String(text ?? "").split(/\n|,/).map((x) => clean(x, 60)).filter((x) => x.length >= 2).slice(0, 8);
+  else sections[type] = clean(text, 400) || null;
+  await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [c.prospect_id, JSON.stringify({ ...o, sections })]);
+}
+
+/** Put the customer's uploads and sections into their site overrides and rebuild (reviewer must approve). */
 export async function applyAssetsToSite(pool: pg.Pool, customerId: number) {
   const c = (await pool.query(`SELECT prospect_id FROM customers WHERE id = $1`, [customerId])).rows[0];
   if (!c?.prospect_id) return { status: "no_site" };
-  const assets = (await pool.query(`SELECT kind, key FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
+  const assets = (await pool.query(`SELECT kind, key, caption FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
   const photos = assets.filter((a) => a.kind === "photo").map((a) => assetUrl(a.key));
   const logo = assets.find((a) => a.kind === "logo");
+  const team = assets.filter((a) => a.kind === "team").map((a) => { const [name, role] = String(a.caption ?? "").split("|"); return { name: name ?? "", role: role ?? "", photo: assetUrl(a.key) }; });
+  const gallery = assets.filter((a) => a.kind === "gallery").map((a) => ({ photo: assetUrl(a.key), caption: a.caption ?? "" }));
   const p = (await pool.query(`SELECT site_overrides FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0];
   const before = p?.site_overrides ?? {};
-  const next = { ...before, photos, logo: logo ? assetUrl(logo.key) : null };
+  const next = { ...before, photos, logo: logo ? assetUrl(logo.key) : null, sections: { ...(before.sections ?? {}), team, gallery } };
   await pool.query(`UPDATE prospects SET site_overrides = $2, website_state = 'none', revision_count = 0 WHERE id = $1`, [c.prospect_id, JSON.stringify(next)]);
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','customer_assets',$2)`,
-    [String(c.prospect_id), { photos: photos.length, logo: !!logo }]);
+    [String(c.prospect_id), { photos: photos.length, logo: !!logo, team: team.length, gallery: gallery.length }]);
   const { buildAndReview } = await import("../build/pipeline.js");
   const out: any = await buildAndReview(pool, Number(c.prospect_id)).catch((e) => ({ verdict: "error", error: String(e) }));
   if (out.verdict !== "approved") {
     await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [c.prospect_id, JSON.stringify(before)]);
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,
-      [String(customerId), `photo/logo update not approved: ${JSON.stringify(out.checks?.filter((x: any) => !x.pass) ?? out.error).slice(0, 250)}`]);
+      [String(customerId), `site update not approved: ${JSON.stringify(out.checks?.filter((x: any) => !x.pass) ?? out.error).slice(0, 250)}`]);
     return { status: "escalated" };
   }
   return { status: "live" };

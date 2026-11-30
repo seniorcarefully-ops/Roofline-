@@ -84,6 +84,7 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (lic && !lic.since) stats.push(["WA", "Licensed contractor"]);
   if (cityShort) stats.push([cityShort, W.site.statLabel]);
 
+  const secs = b.sections;
   const HL = b.facts?.highlights ?? [];
   const has247 = HL.some((h) => /24\s*\/\s*7|24 hours|emergency/i.test(h));
   const hasFinancing = HL.some((h) => /financ/i.test(h));
@@ -235,6 +236,16 @@ section{padding:112px 0}.soft{background:var(--soft)}
 .hours{list-style:none;margin:0 0 24px;padding:0}.hours li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
 .hours li span:first-child{font-weight:600}
 .faq{max-width:860px}
+.team{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:22px}
+.team figure{margin:0}.team img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:var(--r)}
+.team figcaption{margin-top:12px}.team b{display:block;font:700 19px var(--fh)}.team span{color:var(--ink2);font-size:15px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.gallery figure{margin:0;position:relative}.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r)}
+.gallery figcaption{font-size:14.5px;color:var(--ink2);margin-top:8px}
+.promise{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.promise article{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:26px}.promise h3{font-size:22px;margin-bottom:10px}
+.promise p{margin:0;color:var(--ink2)}.promise ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.promise li{display:flex;gap:10px;align-items:flex-start}.promise li svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:2.6;margin-top:2px}
 details{border-bottom:1px solid var(--line);padding:24px 0}
 summary{font:600 20px var(--fh);letter-spacing:-.01em;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
 summary::-webkit-details-marker{display:none}
@@ -345,6 +356,12 @@ ${stats.length ? `<div class="stats"><div class="wrap">${stats.map(([v, l]) => `
 <ul class="ticks">${why.map((w) => `<li>${CHECK}<span>${w}</span></li>`).join("")}</ul>
 ${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : `<a class="btn" href="#estimate">Request an estimate</a>`}</div>
 </div></section>
+${secs?.team.length ? `<section id="team"><div class="wrap"><div class="head"><div><span class="kicker">Our team</span><h2>Meet the team</h2></div><p>The people who'll be on your roof.</p></div>
+<div class="team">${secs.team.map((m) => `<figure><img src="${esc(m.photo)}" alt="${esc(m.name)}" loading="lazy"><figcaption><b>${esc(m.name)}</b>${m.role ? `<span>${esc(m.role)}</span>` : ""}</figcaption></figure>`).join("")}</div></div></section>` : ""}
+${secs?.gallery.length ? `<section id="work" class="soft"><div class="wrap"><div class="head"><div><span class="kicker">Our work</span><h2>Recent projects</h2></div></div>
+<div class="gallery">${secs.gallery.map((g) => `<figure><img src="${esc(g.photo)}" alt="${esc(g.caption || "Project photo")}" loading="lazy">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ""}</figure>`).join("")}</div></div></section>` : ""}
+${secs && (secs.warranty || secs.financing || secs.certifications.length) ? `<section id="promise"><div class="wrap"><div class="head"><div><span class="kicker">Peace of mind</span><h2>What you can count on</h2></div></div>
+<div class="promise">${secs.warranty ? `<article><h3>Warranty</h3><p>${esc(secs.warranty)}</p></article>` : ""}${secs.financing ? `<article><h3>Financing</h3><p>${esc(secs.financing)}</p></article>` : ""}${secs.certifications.length ? `<article><h3>Certifications</h3><ul>${secs.certifications.map((c) => `<li>${CHECK}<span>${esc(c)}</span></li>`).join("")}</ul></article>` : ""}</div></div></section>` : ""}
 ${showReviews ? `<section id="reviews" class="dark"><div class="wrap">
 <div class="head"><div><span class="kicker">Reviews</span><h2>${rating!.toFixed(1)} stars from ${count} customers</h2></div><p>${stars(rating!)}<br>Real reviews from Google, shown as written.</p></div>
 ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}

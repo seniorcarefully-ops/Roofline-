@@ -53,6 +53,6 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     } : null,
     sources: [...new Set([d.googleMapsUri ?? `place:${p.place_id}`, ...(p.license_number ? [`wa-lni:${p.license_number}`] : []),
       ...(sf ? [sf.yearsInBusiness, sf.foundedYear, ...sf.services, ...sf.serviceAreas, ...sf.highlights].filter(Boolean).map((x: any) => x.url) : [])])],
-    headline: null, customPhotos: [], logoUrl: null,
+    headline: null, customPhotos: [], logoUrl: null, sections: null,
   }, p.site_overrides ?? {});
 }

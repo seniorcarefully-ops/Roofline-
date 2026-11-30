@@ -69,7 +69,8 @@ export async function reviewPreview(htmlPath: string, brief: import("./brief.js"
         // Customer review text is excluded above: it is attributed to its author, not claimed by us.
         const lic = brief.license;
         const verified = [brief.services.join(" "), lic ? "licensed" : "", lic?.bonded ? "bonded" : "", lic?.insured ? "insured" : "", lic?.since ? `since ${lic.since}` : "",
-          brief.facts?.years ? "years of experience" : "", brief.facts?.founded ? `since ${brief.facts.founded}` : "", ...(brief.facts?.highlights ?? []), brief.serviceArea.join(" ")]
+          brief.facts?.years ? "years of experience" : "", brief.facts?.founded ? `since ${brief.facts.founded}` : "", ...(brief.facts?.highlights ?? []), brief.serviceArea.join(" "),
+          ...(brief.sections ? [brief.sections.warranty ?? "", brief.sections.financing ?? "", ...(brief.sections.certifications ?? []), ...(brief.sections.team ?? []).map((t) => `${t.name} ${t.role}`), ...(brief.sections.gallery ?? []).map((g) => g.caption)] : [])]
           .join(" ").toLowerCase();
         const bad = [...m.siteText.matchAll(new RegExp(UNSUPPORTED.source, "gi"))].map((x) => x[0])
           .find((w) => !verified.includes(w.toLowerCase()));
