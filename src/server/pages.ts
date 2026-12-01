@@ -77,7 +77,7 @@ ${o.actions?.length ? `<div class="actions">${o.actions.map((a) => `<a class="bt
 </body></html>`;
 }
 
-export function successPage(brand: Brand, info: { business: string | null; email: string | null; amount: string | null; previewUrl: string | null }) {
+export function successPage(brand: Brand, info: { business: string | null; email: string | null; amount: string | null; previewUrl: string | null; dashUrl?: string | null }) {
   return brandPage(brand, {
     title: "You're all set",
     kicker: "Payment confirmed",
@@ -94,11 +94,12 @@ ${info.email ? `<dt>Email</dt><dd>${esc(info.email)}</dd>` : ""}
 <h2>Next steps</h2>
 <ol class="steps">
 <li class="done"><b>Subscription active</b><span>Your payment is confirmed.</span></li>
-<li><b>Confirm your details</b><span>We'll reach out to confirm your phone, services and service area, and where estimate requests should go.</span></li>
-<li><b>Connect your domain</b><span>You'll sign in to your domain provider and approve the connection with one click. Your domain stays in your account, and your email keeps working.</span></li>
-<li><b>Go live</b><span>We check everything (HTTPS, phone links, forms) and let you know the moment your new site is live.</span></li>
+<li><b>Open your dashboard</b><span>No password. You're logged in from this page, and we've emailed you a login button too.</span></li>
+<li><b>Get your domain</b><span>Pick a free .com (included), or connect one you already own.</span></li>
+<li><b>Make it yours</b><span>Add your logo, job photos and team, or ask for any change in plain words.</span></li>
 </ol>`,
-    actions: info.previewUrl ? [{ href: info.previewUrl, label: "View your new site", primary: true }] : [],
+    actions: [...(info.dashUrl ? [{ href: info.dashUrl, label: "Open my dashboard", primary: true }] : []),
+      ...(info.previewUrl ? [{ href: info.previewUrl, label: "View your new site", primary: !info.dashUrl }] : [])],
   });
 }
 

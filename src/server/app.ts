@@ -398,9 +398,21 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
 
+      if (req.method === "GET" && url.pathname === "/purchase/enter") {
+        const sid = url.searchParams.get("session_id") ?? "";
+        const cs = /^cs_(test|live)_[A-Za-z0-9]+$/.test(sid) ? await stripe("GET", `/v1/checkout/sessions/${sid}`).catch(() => null) : null;
+        const D = await import("./dashboard.js");
+        const r = await D.sessionFromCheckout(pool, cs);
+        if (r.sid) {
+          const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
+          return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${r.sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
+        }
+        if (r.pending) return send(res, 200, `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=refresh content="3"><body style="font:18px system-ui;padding:40px;text-align:center">Setting up your account… one moment.</body>`, undefined, { "Cache-Control": "no-store" });
+        return send(res, 302, "", "text/plain", { Location: "/login" });
+      }
       if (req.method === "GET" && url.pathname === "/purchase/success") {
         const sid = url.searchParams.get("session_id") ?? "";
-        let info = { business: null as string | null, email: null as string | null, amount: null as string | null, previewUrl: null as string | null };
+        let info = { business: null as string | null, email: null as string | null, amount: null as string | null, previewUrl: null as string | null, dashUrl: null as string | null };
         let brand = await currentBrand(pool);
         if (/^cs_(test|live)_[A-Za-z0-9]+$/.test(sid)) {
           const cs = await stripe("GET", `/v1/checkout/sessions/${sid}`).catch(() => null);
@@ -411,7 +423,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             if (p) brand = NicheConfig.parse(p.config).brand;
             info = { business: p?.business_name ?? null, email: cs.customer_details?.email ?? null,
               amount: cs.amount_total != null ? `$${(cs.amount_total / 100).toFixed(0)}` : null,
-              previewUrl: cs.metadata?.preview_token ? previewUrlFor(cs.metadata.preview_token) : null };
+              previewUrl: cs.metadata?.preview_token ? previewUrlFor(cs.metadata.preview_token) : null, dashUrl: `/purchase/enter?session_id=${encodeURIComponent(sid)}` };
           }
         }
         return send(res, 200, successPage(brand, info), undefined, { "Cache-Control": "no-store" });

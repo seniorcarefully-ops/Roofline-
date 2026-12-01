@@ -38,13 +38,33 @@ export async function useLoginCode(pool: pg.Pool, email: string, code: string): 
   return newSession(pool, c.id);
 }
 
-async function newSession(pool: pg.Pool, customerId: number) {
+export async function newSession(pool: pg.Pool, customerId: number) {
   const sid = randomBytes(32).toString("base64url");
   await pool.query(`INSERT INTO sessions(id_hash, customer_id, expires_at) VALUES ($1,$2, now() + interval '90 days')`, [sha(sid), customerId]);
   return sid;
 }
 
 /** Exchange a login token for a session id (returned raw for the cookie). */
+/** One-click login link for emails we send ourselves (welcome email): single use, longer expiry. */
+export async function loginLinkFor(pool: pg.Pool, customerId: number, baseUrl: string, days = 7) {
+  const token = randomBytes(24).toString("base64url");
+  await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at) VALUES ($1,$2, now() + make_interval(days => $3))`, [sha(token), customerId, days]);
+  return `${baseUrl}/login/${token}`;
+}
+
+/** Straight from Stripe checkout into the dashboard: verified paid session, recent, usable once. */
+export async function sessionFromCheckout(pool: pg.Pool, cs: any): Promise<{ sid?: string; pending?: boolean }> {
+  if (!cs || cs.status !== "complete" || typeof cs.customer !== "string") return {};
+  if (Date.now() / 1000 - Number(cs.created ?? 0) > 2 * 3600) return {};          // old success links don't log anyone in
+  const c = (await pool.query(`SELECT id FROM customers WHERE stripe_customer_id = $1`, [cs.customer])).rows[0];
+  if (!c) return { pending: true };                                                  // webhook hasn't created the account yet
+  const first = await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail)
+    SELECT 'customer', $1, 'checkout_login', 'system', $2 WHERE NOT EXISTS (SELECT 1 FROM events WHERE track = 'checkout_login' AND detail->>'cs' = $3)`,
+    [String(c.id), { cs: cs.id }, cs.id]);
+  if (!first.rowCount) return {};
+  return { sid: await newSession(pool, c.id) };
+}
+
 export async function useLoginToken(pool: pg.Pool, token: string): Promise<string | null> {
   const r = await pool.query(`UPDATE login_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING customer_id`, [sha(token)]);
   if (!r.rowCount) return null;

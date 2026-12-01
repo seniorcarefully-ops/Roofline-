@@ -172,3 +172,16 @@ describe("speed meter", () => {
     expect(g).toContain("poor"); expect(g).toContain(">31<"); expect(g).toContain("31 out of 100");
   });
 });
+
+describe("login straight from checkout", () => {
+  it("logs in once from a fresh paid checkout, never from old or unpaid ones", async () => {
+    const { sessionFromCheckout } = await import("../src/server/dashboard.js");
+    const now = Math.floor(Date.now() / 1000);
+    const cs = { id: "cs_test_abc", status: "complete", customer: "cus_test1", created: now };
+    expect((await sessionFromCheckout(pool, cs)).sid).toBeTruthy();
+    expect((await sessionFromCheckout(pool, cs)).sid).toBeUndefined();                       // single use
+    expect((await sessionFromCheckout(pool, { ...cs, id: "cs_test_old", created: now - 3 * 3600 })).sid).toBeUndefined();
+    expect((await sessionFromCheckout(pool, { ...cs, id: "cs_test_open", status: "open" })).sid).toBeUndefined();
+    expect((await sessionFromCheckout(pool, { ...cs, id: "cs_test_new", customer: "cus_unknown" })).pending).toBe(true);
+  });
+});
