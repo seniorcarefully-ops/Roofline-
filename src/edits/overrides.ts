@@ -14,9 +14,11 @@ export interface Overrides {
   removeHighlights?: string[];
   accent?: string;
   photos?: string[];       // customer-uploaded photo URLs (dashboard)
+  heroPhoto?: string | null; // customer asked for this one as the top background
   logo?: string | null;    // customer-uploaded logo URL (dashboard)
   sections?: { team?: { name: string; role: string; photo: string }[]; gallery?: { photo: string; caption: string }[];
-    warranty?: string | null; financing?: string | null; certifications?: string[] };
+    warranty?: string | null; financing?: string | null; certifications?: string[];
+    story?: { title: string; text: string; photo: string | null } | null };
   sources?: string[];
 }
 
@@ -113,9 +115,10 @@ export function applyOverrides<T extends BuildBrief>(b: T, o: Overrides): T {
     facts: { years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, highlights },
     branding: o.accent ? { accent: o.accent, logoDataUri: null } : b.branding,
     customPhotos: o.photos ?? (b as any).customPhotos ?? [],
+    heroPhoto: o.heroPhoto !== undefined ? o.heroPhoto : (b as any).heroPhoto ?? null,
     logoUrl: o.logo ?? (b as any).logoUrl ?? null,
     sections: o.sections ? { team: o.sections.team ?? [], gallery: o.sections.gallery ?? [], warranty: o.sections.warranty ?? null,
-      financing: o.sections.financing ?? null, certifications: o.sections.certifications ?? [] } : (b as any).sections ?? null,
+      financing: o.sections.financing ?? null, certifications: o.sections.certifications ?? [], story: o.sections.story ?? null } : (b as any).sections ?? null,
     sources: [...new Set([...b.sources, ...(o.sources ?? [])])],
   };
 }

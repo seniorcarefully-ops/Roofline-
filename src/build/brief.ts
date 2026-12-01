@@ -28,6 +28,7 @@ export const BuildBrief = z.object({
   headline: z.string().max(80).nullable().default(null),
   // Customer-uploaded photos and logo (their own files, from the dashboard); used before stock photos.
   customPhotos: z.array(z.string().url()).default([]),
+  heroPhoto: z.string().url().nullable().default(null),   // only when the customer asked for it as the top background
   logoUrl: z.string().url().nullable().default(null),
   // Optional sections the customer added in their dashboard (their own words and photos).
   sections: z.object({
@@ -36,6 +37,7 @@ export const BuildBrief = z.object({
     warranty: z.string().nullable().default(null),
     financing: z.string().nullable().default(null),
     certifications: z.array(z.string()).default([]),
+    story: z.object({ title: z.string(), text: z.string(), photo: z.string().url().nullable() }).nullable().default(null),
   }).nullable().default(null),
   branding: z.object({ accent: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(), logoDataUri: z.string().startsWith("data:image/").nullable() }).nullable().default(null),
 });

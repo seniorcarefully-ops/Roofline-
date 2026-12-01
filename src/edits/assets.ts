@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { APP_BASE_URL } from "../build/pipeline.js";
 
-export type AssetKind = "photo" | "logo" | "team" | "gallery";
-export const LIMITS: Record<AssetKind, number> = { photo: 12, logo: 1, team: 8, gallery: 12 };
+export type AssetKind = "photo" | "logo" | "team" | "gallery" | "hero" | "story";
+export const LIMITS: Record<AssetKind, number> = { photo: 12, logo: 1, team: 8, gallery: 12, hero: 1, story: 1 };
 export const MAX_PHOTOS = LIMITS.photo;
 export const MAX_BYTES = 4_000_000;
 
@@ -24,8 +24,8 @@ export async function saveAsset(pool: pg.Pool, customerId: number, kind: AssetKi
   if (!buf.length || buf.length > MAX_BYTES) return { ok: false as const, error: "Image is too large (max 4 MB)." };
   const mime = sniffImage(buf);
   if (!mime) return { ok: false as const, error: "Please upload a JPEG, PNG or WebP image." };
-  if (kind === "logo") {
-    await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND kind = 'logo'`, [customerId]); // one logo at a time
+  if (kind === "logo" || kind === "hero" || kind === "story") {
+    await pool.query(`DELETE FROM customer_assets WHERE customer_id = $1 AND kind = $2`, [customerId, kind]); // one at a time: the new one replaces it
   } else {
     const n = (await pool.query(`SELECT count(*)::int n FROM customer_assets WHERE customer_id = $1 AND kind = $2`, [customerId, kind])).rows[0].n;
     if (n >= LIMITS[kind]) return { ok: false as const, error: `You can keep up to ${LIMITS[kind]} of these. Remove one first.` };
@@ -47,6 +47,17 @@ export async function deleteAsset(pool: pg.Pool, customerId: number, key: string
 }
 
 export type TextSection = "warranty" | "financing" | "certifications";
+
+/** "Our story": only the customer's own facts, in their words (the model may tidy, never invent). */
+export async function saveStory(pool: pg.Pool, customerId: number, title: string, text: string) {
+  const c = (await pool.query(`SELECT prospect_id FROM customers WHERE id = $1`, [customerId])).rows[0];
+  if (!c?.prospect_id) return;
+  const p = (await pool.query(`SELECT site_overrides FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0];
+  const o = p?.site_overrides ?? {};
+  const body = String(text ?? "").replace(/[<>]/g, "").trim().slice(0, 1500);
+  const story = body ? { title: clean(title, 80) || "How we got started", text: body, photo: o.sections?.story?.photo ?? null } : null;
+  await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [c.prospect_id, JSON.stringify({ ...o, sections: { ...(o.sections ?? {}), story } })]);
+}
 
 /** Save (or clear with empty text) one of the text sections. Certifications: one per line. */
 export async function saveTextSection(pool: pg.Pool, customerId: number, type: TextSection, text: string) {
@@ -71,7 +82,9 @@ export async function applyAssetsToSite(pool: pg.Pool, customerId: number) {
   const gallery = assets.filter((a) => a.kind === "gallery").map((a) => ({ photo: assetUrl(a.key), caption: a.caption ?? "" }));
   const p = (await pool.query(`SELECT site_overrides FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0];
   const before = p?.site_overrides ?? {};
-  const next = { ...before, photos, logo: logo ? assetUrl(logo.key) : null, sections: { ...(before.sections ?? {}), team, gallery } };
+  const hero = assets.find((a) => a.kind === "hero"), storyImg = assets.find((a) => a.kind === "story");
+  const story = before.sections?.story ? { ...before.sections.story, photo: storyImg ? assetUrl(storyImg.key) : null } : null;
+  const next = { ...before, photos, heroPhoto: hero ? assetUrl(hero.key) : null, logo: logo ? assetUrl(logo.key) : null, sections: { ...(before.sections ?? {}), team, gallery, story } };
   await pool.query(`UPDATE prospects SET site_overrides = $2, website_state = 'none', revision_count = 0 WHERE id = $1`, [c.prospect_id, JSON.stringify(next)]);
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','customer_assets',$2)`,
     [String(c.prospect_id), { photos: photos.length, logo: !!logo, team: team.length, gallery: gallery.length }]);

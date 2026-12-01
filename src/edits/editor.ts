@@ -141,7 +141,7 @@ export async function processMessage(pool: pg.Pool, requestId: number, images: {
   const m = await handleMedia(pool, Number(r.customer_id), r.body, images);
   if (!m.ok) return processChangeRequest(pool, requestId);
   const did = Object.values(m.added).reduce((a, b) => a + b, 0) + m.sections;
-  const extra = m.problems.length ? ` (Note: ${m.problems.join("; ")}.)` : "";
+  const extra = (m.problems.length ? ` (Note: ${m.problems.join("; ")}.)` : "") + (m.ask ? ` ${m.ask}` : "");
   if (did) {
     const { applyAssetsToSite } = await import("./assets.js");
     const out = await applyAssetsToSite(pool, Number(r.customer_id));
@@ -151,7 +151,7 @@ export async function processMessage(pool: pg.Pool, requestId: number, images: {
     }
   }
   if (m.otherRequest) return processChangeRequest(pool, requestId, m.otherRequest, did ? `${m.summary} ` : "");
-  const note = (did ? m.summary || "Your site is updated." : "We couldn't use those images on your site.") + extra;
+  const note = (did ? m.summary || "Your site is updated." : m.ask ? "" : "We couldn't use those images on your site.") + extra;
   await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`, [requestId, note.slice(0, 500)]);
   if (did && r.email) {
     const { sendEmail } = await import("../leads/email.js");

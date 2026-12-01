@@ -69,7 +69,9 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
     const p = mine ?? pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche);
     if (p) used.add(p.id); return p;
   };
-  const hero = take(D.heroTag);
+  // The top background changes only when the customer asked for a specific photo there.
+  const heroOwn: Photo | null = b.heroPhoto ? { id: "own:hero", tag: "own", alt: null, raw: `${b.heroPhoto}?v=1`, author: "", authorUrl: "", page: "" } : null;
+  const hero = heroOwn ?? (() => { const p = pickPhoto(D.heroTag, seed, used, niche) ?? pickAny(seed, used, niche); if (p) used.add(p.id); return p; })();
   const about = take("home");
   const ctaBg = take("shingles");
   const svc = b.services.slice(0, 6).map((s) => ({ s, p: take(serviceTag(s)) }));
@@ -260,6 +262,7 @@ form h3{font-size:22px;margin-bottom:4px}
 input,textarea{font:inherit;padding:15px 16px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink)}
 input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
 .note{font-size:13.5px;color:var(--muted);margin:0}
+#story .story{display:grid;grid-template-columns:1fr 1.1fr;gap:44px;align-items:center}#story .story.solo{grid-template-columns:1fr;max-width:760px}#story .story-img img{width:100%;border-radius:18px;aspect-ratio:4/3;object-fit:cover;display:block}#story p{color:var(--ink2);font-size:17px}#story h2{margin:10px 0 14px}@media (max-width:760px){#story .story{grid-template-columns:1fr;gap:22px}}
 footer{padding:44px 0;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px}footer a{color:var(--ink2)}
 footer .cr{flex-basis:100%;font-size:12.5px}footer .cr a{color:var(--muted)}
@@ -357,6 +360,8 @@ ${stats.length ? `<div class="stats"><div class="wrap">${stats.map(([v, l]) => `
 <ul class="ticks">${why.map((w) => `<li>${CHECK}<span>${w}</span></li>`).join("")}</ul>
 ${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : `<a class="btn" href="#estimate">Request an estimate</a>`}</div>
 </div></section>
+${secs?.story?.text ? `<section id="story"><div class="wrap story${secs.story.photo ? "" : " solo"}">${secs.story.photo ? `<div class="story-img"><img src="${esc(secs.story.photo)}?v=1" alt="" loading="lazy" decoding="async"></div>` : ""}
+<div><span class="kicker">Our story</span><h2>${esc(secs.story.title || "How we got started")}</h2>${secs.story.text.split(/\n{2,}|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x.trim())}</p>`).join("")}</div></div></section>` : ""}
 ${secs?.team.length ? `<section id="team"><div class="wrap"><div class="head"><div><span class="kicker">Our team</span><h2>Meet the team</h2></div><p>The people who'll be on your roof.</p></div>
 <div class="team">${secs.team.map((m) => `<figure><img src="${esc(m.photo)}" alt="${esc(m.name)}" loading="lazy"><figcaption><b>${esc(m.name)}</b>${m.role ? `<span>${esc(m.role)}</span>` : ""}</figcaption></figure>`).join("")}</div></div></section>` : ""}
 ${secs?.gallery.length ? `<section id="work" class="soft"><div class="wrap"><div class="head"><div><span class="kicker">Our work</span><h2>Recent projects</h2></div></div>

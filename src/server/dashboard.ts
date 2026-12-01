@@ -181,8 +181,8 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
   const up = (kind: string, label: string, multiple = false, ghost = false) => `<label class="btn ${ghost ? "ghost " : ""}up">${label}<input type="file" accept="image/png,image/jpeg,image/webp" data-kind="${kind}"${multiple ? " multiple" : ""} hidden></label>`;
   const textSec = (type: string, title: string, hint: string, val: string) => `<form method="post" action="/dashboard/section" class="tsec"><input type="hidden" name="type" value="${type}"><b>${title}</b>
 <textarea name="text" rows="3" maxlength="400" placeholder="${esc(hint)}">${esc(val)}</textarea><button class="btn ghost" type="submit">Save</button></form>`;
-  const kindLabel: Record<string, string> = { logo: "Logo", photo: "Site photo", team: "Team", gallery: "Project" };
-  const onSite = [...(logo ? [logo] : []), ...photos, ...team, ...gallery];
+  const kindLabel: Record<string, string> = { logo: "Logo", hero: "Top banner", story: "Our story", photo: "Site photo", team: "Team", gallery: "Project" };
+  const onSite = [...(logo ? [logo] : []), ...assets.filter((a) => a.kind === "hero" || a.kind === "story"), ...photos, ...team, ...gallery];
   const updateCard = `<section class="card wide" id="update"><h2>Update your site</h2>
 <p class="muted">Tell us what to change, like you'd ask an assistant. Attach your logo or photos and say what they're for. Unlimited small edits are included; bigger projects (new pages, a redesign) are quoted first.</p>
 <form id="composer" class="composer" onsubmit="return false">

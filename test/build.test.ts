@@ -114,3 +114,22 @@ describe("photos never run out", () => {
     for (const c of cards) expect(c).toMatch(/<img /);
   });
 });
+
+describe("customer story and hero photo", () => {
+  const own = "https://app.test/a/photo1";
+  it("never puts an uploaded photo in the hero unless asked, and shows the story", async () => {
+    const b = { ...brief, customPhotos: [own], sections: { team: [], gallery: [], warranty: null, financing: null, certifications: [],
+      story: { title: "How we got started", text: "We started with one truck in 1998.\n\nStill family-run.", photo: "https://app.test/a/story1" } } } as any;
+    const html = renderRidge(b, roofing.brand, { purchaseUrl: buy });
+    const heroHtml = html.slice(html.indexOf('class="hero'), html.indexOf("</section>", html.indexOf('class="hero')));
+    expect(heroHtml).not.toContain(own);
+    expect(html).toContain('id="story"'); expect(html).toContain("We started with one truck in 1998.");
+    expect(html).toContain("https://app.test/a/story1");
+    const asHero = renderRidge({ ...b, heroPhoto: "https://app.test/a/hero1" }, roofing.brand, { purchaseUrl: buy });
+    expect(asHero.slice(asHero.indexOf('class="hero'), asHero.indexOf("</section>", asHero.indexOf('class="hero')))).toContain("https://app.test/a/hero1");
+    const out = await writePreview(await mkdtemp(join(tmpdir(), "pv-")), html);
+    const r = await reviewPreview(out.path, b, buy);
+    // fake test URLs: images and buy link cannot load here; every content check must pass
+    expect(r.checks.filter((c: any) => !c.pass && !/broken images/.test(c.name)).map((c: any) => c.name)).toEqual([]);
+  });
+});
