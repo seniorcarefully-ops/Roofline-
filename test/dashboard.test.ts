@@ -109,6 +109,17 @@ describe("included domain", () => {
   });
 });
 
+describe("domain auto-renew", () => {
+  it("follows the subscription with a 30-day hold after cancel", async () => {
+    const { wantAutoRenew } = await import("../src/domains/registrar.js");
+    const now = new Date("2027-01-31");
+    expect(wantAutoRenew("active", null, now)).toBe(true);
+    expect(wantAutoRenew("past_due", null, now)).toBe(true);
+    expect(wantAutoRenew("canceled", new Date("2027-01-15"), now)).toBe(true);
+    expect(wantAutoRenew("canceled", new Date("2026-12-01"), now)).toBe(false);
+  });
+});
+
 describe("domain connect", () => {
   it("detects providers by nameserver and signs verifiably", async () => {
     const { providerFromNs, signQuery, pubKeyTxt } = await import("../src/domains/domainconnect.js");

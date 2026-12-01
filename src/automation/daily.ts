@@ -81,6 +81,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   });
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
+  await step("domainRenewals", async () => (await import("../domains/registrar.js")).syncAutoRenew(pool));
   await step("edits", async () => (await import("../edits/editor.js")).processOpenRequests(pool));
   report.finishedAt = new Date().toISOString();
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','daily','daily_run','daily',$1)`, [report]);

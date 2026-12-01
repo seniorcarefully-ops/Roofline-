@@ -104,6 +104,7 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
     return fail(String(e), "We couldn't register it right now. We've been notified and will finish it for you.");
   }
   await pool.query(`UPDATE customer_domains SET registered_at = now(), last_error = 'setting up DNS' WHERE id = $1`, [id]);
+  try { await pb(`/domain/updateAutoRenew/${domain}`, { status: "on" }); await pool.query(`UPDATE customer_domains SET auto_renew = true WHERE id = $1`, [id]); } catch { /* daily sync retries */ }
   try {
     await pb(`/dns/create/${domain}`, { name: "", type: "A", content: RENDER_APEX_IP, ttl: 600 }, `${idem}-a`);
     await pb(`/dns/create/${domain}`, { name: "www", type: "CNAME", content: RENDER_TARGET, ttl: 600 }, `${idem}-www`);
@@ -130,5 +131,40 @@ export async function probeRegistrar(name = "Acme Roofing", city = "Spokane") {
     const r = await fetch(`https://api.render.com/v1/services/${process.env.RENDER_SERVICE_ID ?? "srv-dbuui156e07s73enuvk0"}/custom-domains?limit=5`, { headers: { Authorization: `Bearer ${process.env.RENDER_API_KEY}`, Accept: "application/json" } });
     out.renderApi = r.status;
   } catch (e) { out.renderApi = String(e); }
+  return out;
+}
+
+/** Auto-renew follows the subscription: on while active (or within the 30-day hold after cancel), off after. */
+export function wantAutoRenew(subStatus: string | null, endedAt: Date | null, now = new Date()) {
+  if (["active", "trialing", "past_due"].includes(subStatus ?? "")) return true;
+  if (!endedAt) return false;
+  return now.getTime() - endedAt.getTime() < 30 * 86400_000;
+}
+
+export async function syncAutoRenew(pool: pg.Pool) {
+  if (!registrarReady()) return { skipped: "not configured" };
+  const rows = (await pool.query(`SELECT cd.id, cd.domain, cd.auto_renew, s.status AS st, s.updated_at AS ended
+    FROM customer_domains cd LEFT JOIN LATERAL (SELECT status, updated_at FROM subscriptions WHERE customer_id = cd.customer_id AND service = 'website' ORDER BY updated_at DESC LIMIT 1) s ON true
+    WHERE cd.registered_by_us AND cd.registered_at IS NOT NULL AND cd.status <> 'removed'`)).rows;
+  const out: Record<string, number> = { on: 0, off: 0, unchanged: 0, errors: 0 };
+  for (const r of rows) {
+    const want = wantAutoRenew(r.st, r.ended ? new Date(r.ended) : null);
+    if (r.auto_renew === want) { out.unchanged!++; continue; }
+    try {
+      await pb(`/domain/updateAutoRenew/${r.domain}`, { status: want ? "on" : "off" });
+      await pool.query(`UPDATE customer_domains SET auto_renew = $2 WHERE id = $1`, [r.id, want]);
+      out[want ? "on" : "off"]!++;
+    } catch (e) {
+      out.errors!++;
+      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('domain',$1,$2)`, [String(r.id), `auto-renew ${r.domain}: ${String(e).slice(0, 200)}`]);
+    }
+  }
+  // Renewals and new domains come out of prepaid credit. Flag a low balance; nothing is topped up automatically.
+  try {
+    const cents = Number((await pb("/account/balance")).balance ?? 0);
+    out.balanceCents = cents;
+    if (cents < Number(process.env.DOMAIN_LOW_BALANCE_CENTS ?? 2500))
+      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('system','porkbun',$1)`, [`Porkbun credit low: $${(cents / 100).toFixed(2)}. Add funds so renewals and new domains don't fail.`]);
+  } catch { /* key problems surface above */ }
   return out;
 }
