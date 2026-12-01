@@ -294,6 +294,18 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
           return done("Got it. We'll make the change and email you when it's done (usually a few minutes).");
         }
+        if (url.pathname === "/dashboard/addon" && req.method === "POST") {
+          if ((await form()).get("addon") === "sms") {
+            const dup = await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(cid)]);
+            if (!dup.rowCount) {
+              await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('customer',$1,'addon_interest','customer',$2)`, [String(cid), { addon: "sms" }]);
+              const n = (await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'addon_interest' AND detail->>'addon' = 'sms'`)).rows[0].n;
+              const { notifyOwner } = await import("../leads/email.js");
+              await notifyOwner(pool, `addon_sms_${cid}`, `a customer wants AI texting (${n} on the list)`, `Customer #${cid} joined the early-access list for AI missed-call texting ($200/mo). ${n} customer(s) are waiting.\n\nTexting goes live after the trade name filing and carrier (A2P) approval.`).catch(() => {});
+            }
+          }
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent("You're on the early-access list. We'll email you before texting turns on.") + "#addon" });
+        }
         if (url.pathname === "/dashboard/request/undo" && req.method === "POST") {
           const id = Number((await form()).get("id"));
           const E = await import("../edits/editor.js");

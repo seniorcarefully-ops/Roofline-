@@ -125,6 +125,10 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .chip img{width:100%;height:100%;object-fit:cover}.chip button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;cursor:pointer;line-height:1}
 .ideas{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.idea{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font:500 13px Inter,sans-serif;color:var(--ink2);cursor:pointer}
 .h3{font-size:16px;margin:18px 0 10px}.reqs{list-style:none;padding:0;margin:0;display:grid;gap:10px}.reqs li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.more{margin-top:10px}.more summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}.more .reqs{margin-top:6px}
+.addon .ptag{display:inline-block;background:#fff4e5;color:#9a5b00;border-radius:999px;padding:4px 10px;font:700 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.addon h3{font-size:22px;margin:10px 0 4px}.addon .amt{font:800 30px Inter,sans-serif;margin:6px 0}.addon .amt small{font-size:15px;color:var(--muted);font-weight:500}
+.addon ul{padding:0;list-style:none;display:grid;gap:8px;margin:12px 0 16px}.addon li{display:flex;gap:10px}.addon li::before{content:"✓";color:var(--accent,#e4572e);font-weight:800}
 .reqs .st{display:grid;gap:6px;justify-items:end}.undo{border:0;background:none;color:var(--ink2);text-decoration:underline;font:500 13px Inter,sans-serif;cursor:pointer;padding:0}
 .reqs .when{color:var(--muted);font-size:13px;margin-right:8px}.reqs .reply{margin-top:6px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--ink2)}
 @media (max-width:600px){.composer .hint{display:none}.composer .bar{justify-content:space-between}}
@@ -193,7 +197,9 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
 <span class="muted hint">Logo, job photos, team photos. Up to 8.</span><button class="btn" id="send" type="button">Send</button></div>
 <p class="muted" id="upmsg"></p></form>
 <div class="ideas">${["Add a 10-year workmanship warranty", "Add metal roofing to services", "We're open Saturdays 9–1", "Add GAF Certified Contractor", "Change our phone number"].map((x) => `<button type="button" class="idea">${esc(x)}</button>`).join("")}</div>
-${reqs.length ? `<h3 class="h3">Your requests</h3><ul class="reqs">${reqs.map((r) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><div class="st"><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : r.status === "undone" ? "Undone" : "In progress"}</span>${r.status === "done" && r.undoable && r.id === reqs.find((x) => x.status === "done" && x.undoable)?.id ? `<form method="post" action="/dashboard/request/undo" onsubmit="return confirm('Undo this change? Your site goes back to how it was before it.')"><input type="hidden" name="id" value="${r.id}"><button class="undo" type="submit">Undo</button></form>` : ""}</div></li>`).join("")}</ul>` : ""}
+${reqs.length ? (() => { const li = (r: any) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><div class="st"><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : r.status === "undone" ? "Undone" : "In progress"}</span>${r.status === "done" && r.undoable && r.id === reqs.find((x) => x.status === "done" && x.undoable)?.id ? `<form method="post" action="/dashboard/request/undo" onsubmit="return confirm('Undo this change? Your site goes back to how it was before it.')"><input type="hidden" name="id" value="${r.id}"><button class="undo" type="submit">Undo</button></form>` : ""}</div></li>`;
+  const first = reqs.slice(0, 3), rest = reqs.slice(3);
+  return `<h3 class="h3">Your updates</h3><ul class="reqs">${first.map(li).join("")}</ul>${rest.length ? `<details class="more"><summary>Show ${rest.length} earlier update${rest.length > 1 ? "s" : ""}</summary><ul class="reqs">${rest.map(li).join("")}</ul></details>` : ""}`; })() : ""}
 ${onSite.length ? `<h3 class="h3">Your photos on the site</h3><div class="grid6">${onSite.map((a) => { const [n] = String(a.caption ?? "").split("|"); return `<div class="thumb${a.kind === "logo" ? " logo" : ""}"><img src="/a/${esc(a.key)}" alt="">${del(a.key)}<span class="cap">${esc(kindLabel[a.kind] ?? "")}${a.kind === "team" && n ? ` · ${esc(n)}` : a.kind === "gallery" && a.caption ? ` · ${esc(a.caption)}` : ""}</span></div>`; }).join("")}</div>` : ""}
 </section>
 <script>(function(){
@@ -212,6 +218,19 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
     if(!r.ok){msg.textContent=r.error||"Something went wrong.";btn.disabled=false;btn.textContent="Send";return}
     location.href="/dashboard?m="+encodeURIComponent(r.message)+"#update"}catch(e){msg.textContent="Couldn't send. Check your connection and try again.";btn.disabled=false;btn.textContent="Send"}};
 })();</script>`;
+  // Add-on: AI missed-call texting. Not live yet (carrier registration pending), so customers can only join the early-access list. Nothing is charged.
+  const wantsSms = ((await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(customerId)])).rowCount ?? 0) > 0;
+  const addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on · coming soon</span>
+<h3>AI missed-call texting: never lose a job to voicemail.</h3>
+<p class="muted">You're on a roof and the phone rings. Most callers won't leave a message; they call the next roofer. This keeps that customer talking to you.</p>
+<div class="amt">$200<small> / month</small></div>
+<ul><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
+<li><span><b>Answers common questions</b> using your approved info</span></li>
+<li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
+<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>
+${wantsSms ? `<p><b>✓ You're on the early-access list.</b> We'll email you before it turns on. You won't be charged until you confirm.</p>`
+  : `<form method="post" action="/dashboard/addon"><input type="hidden" name="addon" value="sms"><button class="btn" type="submit">Get early access</button></form>
+<p class="muted" style="font-size:13px;margin-top:8px">Texting is finishing carrier approval. Join the list and we'll email you before it turns on. Nothing is charged now.</p>`}</section>`;
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
@@ -252,6 +271,7 @@ ${updateCard}
 <p class="bill">Your bill: <b>$${150 - Math.min(activeRefs, 6) * 25}/month</b>${activeRefs >= 6 ? " · Your website is free." : ` · ${6 - Math.min(activeRefs, 6)} more to $0`}</p>
 <input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
 ${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
+${addonCard}
 <section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
 </div></div></main>`);
 }
