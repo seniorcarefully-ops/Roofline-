@@ -181,6 +181,35 @@ export function renderEmailA(v: EmailAVars): { subject: string; body: string } {
   return { subject: LOCKED_A_SUBJECT, body };
 }
 
+/**
+ * LOCKED follow-ups to version A (approved by Micah 2026-12-01). Sent in the same thread;
+ * the sequence stops on any reply, "no", unsubscribe or bounce.
+ */
+export const LOCKED_FU1_BODY = `Hi [Greeting],
+
+Bumping this up in case it got buried. The new site's ready whenever you want a look. It has a tap-to-call button and an estimate form right at the top, so calls come straight to you.
+
+Want me to send it over?
+
+[Name]`;
+export const LOCKED_FU2_BODY = `Hi [Greeting],
+
+Last note from me. If the website isn't a priority right now, no worries at all.
+
+I'll hang on to the site I built for [Company] in case you want to see it later. Just reply "send it" anytime.
+
+[Name]`;
+
+export function renderFollowUps(v: { firstName: string | null; senderName: string; company: string }): { fu1: string; fu2: string } {
+  const first = v.firstName?.trim();
+  const greeting = first && /^[A-Za-z][A-Za-z'-]{1,20}$/.test(first) ? first[0]!.toUpperCase() + first.slice(1).toLowerCase() : "there";
+  if (!v.company.trim() || !v.senderName.trim()) throw new Error("missing company or sender");
+  const fill = (s: string) => s.replace("[Greeting]", greeting).replace("[Name]", v.senderName).replace("[Company]", v.company);
+  const out = { fu1: fill(LOCKED_FU1_BODY), fu2: fill(LOCKED_FU2_BODY) };
+  if (/\[[A-Z][^\]]*\]/.test(out.fu1 + out.fu2) || /https?:\/\//.test(out.fu1 + out.fu2)) throw new Error("unfilled placeholder or link in follow-up");
+  return out;
+}
+
 /** Footer for version A: identity, postal address, reply-based opt-out. No links. */
 export function emailFooterA(postalAddress: string | null): string {
   if (!postalAddress?.trim()) throw new Error("postal address missing: cannot send commercial email");

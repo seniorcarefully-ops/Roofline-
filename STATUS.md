@@ -109,3 +109,6 @@ Built: live site mode at /site/<token> (only for prospects with a customer row),
 
 ## Cloudflare proxy (2026-11-30)
 rooflinewebsites.com and www are proxied through Cloudflare (orange cloud), owner-approved. Verified pages, audit, preview, login and healthz return 200 through Cloudflare; no redirect loop. The Cloudflare API token can edit DNS only (cannot read/change SSL mode or WAF rules). Rate limits read CF-Connecting-IP. Rollback: set proxied=false on the two CNAME records.
+
+## Follow-ups (owner approved 2026-12-01)
+Two follow-ups to email version A, same thread, business days 3 and 8, stop on reply/no/unsubscribe/bounce. Locked text in src/outreach/template.ts (LOCKED_FU1_BODY, LOCKED_FU2_BODY). Roofing campaign c1b1e8bf (still draft) now has 3 steps.

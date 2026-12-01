@@ -359,3 +359,14 @@ describe("site editor", () => {
     expect(m.headline).toBe("Hi"); expect(m.facts!.highlights).toEqual(["New"]); expect(m.sources).toEqual(["g", "customer-request:1"]);
   });
 });
+
+import { renderFollowUps } from "../src/outreach/template.js";
+describe("approved follow-ups", () => {
+  it("fills name/company, never links, falls back to 'there'", () => {
+    const f = renderFollowUps({ firstName: "mike", senderName: "Cole", company: "Summit Ridge Roofing" });
+    expect(f.fu1).toContain("Hi Mike,"); expect(f.fu1).toContain("Want me to send it over?");
+    expect(f.fu2).toContain("the site I built for Summit Ridge Roofing"); expect(f.fu2).toContain('Just reply "send it" anytime.');
+    expect(f.fu1 + f.fu2).not.toMatch(/https?:/);
+    expect(renderFollowUps({ firstName: null, senderName: "Cole", company: "A Roofing" }).fu1).toContain("Hi there,");
+  });
+});

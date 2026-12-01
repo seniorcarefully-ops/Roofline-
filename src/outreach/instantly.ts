@@ -1,7 +1,8 @@
 import type pg from "pg";
 import { NicheConfig } from "../niches/schema.js";
 import { checkInitialEmailGate } from "./gate.js";
-import { emailFooter, emailFooterA, renderEmailA, renderNoWebsiteEmail } from "./template.js";
+import { emailFooter, emailFooterA, renderEmailA, renderFollowUps, renderNoWebsiteEmail } from "./template.js";
+import { displayName } from "../build/branding.js";
 import { APP_BASE_URL } from "../build/pipeline.js";
 import { words, PERSONA } from "../server/home.js";
 
@@ -24,16 +25,27 @@ export const SENDERS = ["cole@tryrooflinesites.com", "cole.b@tryrooflinesites.co
  * it only sends after the owner activates it. Each lead carries its fully
  * rendered subject/body, so Instantly only delivers what our gate approved.
  */
+/** First email + 2 approved follow-ups (business days 3 and 8). Empty subject = same thread. Stops on reply. */
+export const SEQUENCE = [{ steps: [
+  { type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }] },
+  { type: "email", delay: 5, variants: [{ subject: "", body: "{{fu1}}" }] },
+  { type: "email", delay: 0, variants: [{ subject: "", body: "{{fu2}}" }] },
+] }];
+
 export async function ensureCampaign(niche: string): Promise<string> {
   const name = CAMPAIGN_NAME(niche);
   const found = await api("GET", `/api/v2/campaigns?search=${encodeURIComponent(name)}&limit=10`);
   const hit = (found.items ?? []).find((c: any) => c.name === name);
-  if (hit) return hit.id;
+  if (hit) {
+    // Keep the sequence in sync with the approved emails (only while the campaign has not started sending).
+    if (hit.status === 0) await api("PATCH", `/api/v2/campaigns/${hit.id}`, { sequences: SEQUENCE });
+    return hit.id;
+  }
   const c = await api("POST", "/api/v2/campaigns", {
     name,
     campaign_schedule: { schedules: [{ name: "Weekdays 8-5 Pacific", timing: { from: "09:00", to: "18:00" },
       days: { "1": true, "2": true, "3": true, "4": true, "5": true }, timezone: "America/Boise" }] },
-    sequences: [{ steps: [{ type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }] }] }],
+    sequences: SEQUENCE,
     email_list: SENDERS,
     daily_limit: 40,
     stop_on_reply: true, stop_on_auto_reply: true,
@@ -73,11 +85,13 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
       : renderEmailA({ firstName: p.contact_first_name, senderName: PERSONA.first, findings: g.findings!, codes: g.codes!,
           reviewCount: p.google_review_count, rating: p.google_rating == null ? null : Number(p.google_rating) });
     const body = email.body + (g.template === "no_website" ? emailFooter(cfg.brand.postalAddress, unsubUrl) : emailFooterA(cfg.brand.postalAddress));
+    const fu = renderFollowUps({ firstName: p.contact_first_name, senderName: PERSONA.first, company: displayName(p.business_name) });
+    const footA = emailFooterA(cfg.brand.postalAddress);
     if (!campaigns.has(cfg.niche)) campaigns.set(cfg.niche, await ensureCampaign(cfg.niche));
     const lead = await api("POST", "/api/v2/leads", {
       campaign: campaigns.get(cfg.niche), email: p.contact_email, first_name: p.contact_first_name ?? undefined,
       company_name: p.business_name, website: p.website_url ?? undefined, skip_if_in_workspace: true,
-      custom_variables: { subject: email.subject, body, prospect_id: String(p.id) },
+      custom_variables: { subject: email.subject, body, fu1: fu.fu1 + footA, fu2: fu.fu2 + footA, prospect_id: String(p.id) },
     });
     // Idempotent record of the queued email; the send itself is reported back by Instantly.
     await pool.query(
