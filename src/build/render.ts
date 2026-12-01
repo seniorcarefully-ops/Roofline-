@@ -21,7 +21,8 @@ export interface RenderOptions {
   purchaseUrl: string;
   live?: LiveReviews | null; // live Google reviews, never stored
   niche?: string;            // selects wording + photo library (default roofing)
-  leadUrl?: string;          // LIVE site only: forms post here; omitted for previews (forms disabled)
+  leadUrl?: string;
+  collectText?: Record<string, string>; // filled with every editable text key -> current text          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
 
 /**
@@ -87,6 +88,12 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (cityShort) stats.push([cityShort, W.site.statLabel]);
 
   const secs = b.sections;
+  // Customer-editable wording: every keyed string can be replaced from the dashboard (plain text only).
+  const tx: Record<string, string> = (b as any).text ?? {};
+  const E = (key: string, defHtml: string, plain?: string) => {
+    if (opts.collectText) opts.collectText[key] = tx[key] ?? (plain ?? defHtml.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"'));
+    return key in tx ? esc(tx[key]!) : defHtml;
+  };
   const HL = b.facts?.highlights ?? [];
   const has247 = HL.some((h) => /24\s*\/\s*7|24 hours|emergency/i.test(h));
   const hasFinancing = HL.some((h) => /financ/i.test(h));
@@ -143,7 +150,7 @@ ${live ? consent : `<p class="qnote">Preview: this form becomes active when the 
     ["What happens after I reach out?", "We'll talk through what you're seeing, take a look, and give you a clear estimate before any work starts."],
   ];
 
-  return `<!doctype html>
+  return arrangeSections(`<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${live ? "" : `<meta name="robots" content="noindex, nofollow">`}
@@ -341,9 +348,9 @@ ${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class
 </div></header>
 <main id="top">
 <div class="hero">${img(hero, 1800, 1100, "", false)}<div class="wrap">
-<div><span class="kicker">${esc(T)}${cityShort ? ` · ${cityShort}` : ""}</span>
-<h1>${esc(b.headline ?? D.headline)}</h1>
-<p>${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.</p>
+<div><span class="kicker">${E("hero.kicker", `${esc(T)}${cityShort ? ` · ${cityShort}` : ""}`)}</span>
+<h1>${E("hero.headline", esc(b.headline ?? D.headline))}</h1>
+<p>${E("hero.intro", `${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.`)}</p>
 <div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}</div>
 ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div>
 ${quoteCard}
@@ -351,46 +358,47 @@ ${quoteCard}
 ${has247 && tel ? `<div class="storm"><div class="wrap">${PHONE}<span>Storm damage or a leak? <b>24/7 emergency service.</b></span><a href="${tel}">Call ${phone}</a></div></div>` : ""}
 ${stats.length ? `<div class="stats"><div class="wrap">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div></div>` : ""}
 <section id="services"><div class="wrap">
-<div class="head"><div><span class="kicker">Services</span><h2>What we do</h2></div><p>Something else on your mind? Call and ask. We'll tell you straight.</p></div>
+<div class="head"><div><span class="kicker">${E("services.kicker", "Services")}</span><h2>${E("services.title", "What we do")}</h2></div><p>${E("services.intro", "Something else on your mind? Call and ask. We'll tell you straight.")}</p></div>
 <div class="svc">${svc.map(({ s, p }) => `<article class="card">${img(p, 900, 1100)}<div><h3>${esc(s)}</h3></div></article>`).join("")}</div>
 </div></section>
 <section id="about" class="soft"><div class="wrap split">
 <div class="ph">${img(about, 1000, 1250)}</div>
-<div><span class="kicker">Why ${name}</span><h2>Local, accountable, easy to reach.</h2>
+<div><span class="kicker">${E("about.kicker", `Why ${name}`)}</span><h2>${E("about.title", "Local, accountable, easy to reach.")}</h2>${tx["about.text"] ? `<p>${esc(tx["about.text"])}</p>` : (E("about.text", ""), "")}
 <ul class="ticks">${why.map((w) => `<li>${CHECK}<span>${w}</span></li>`).join("")}</ul>
 ${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : `<a class="btn" href="#estimate">Request an estimate</a>`}</div>
 </div></section>
 ${secs?.story?.text ? `<section id="story"><div class="wrap story${secs.story.photo ? "" : " solo"}">${secs.story.photo ? `<div class="story-img"><img src="${esc(secs.story.photo)}?v=1" alt="" loading="lazy" decoding="async"></div>` : ""}
-<div><span class="kicker">Our story</span><h2>${esc(secs.story.title || "How we got started")}</h2>${secs.story.text.split(/\n{2,}|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x.trim())}</p>`).join("")}</div></div></section>` : ""}
-${secs?.team.length ? `<section id="team"><div class="wrap"><div class="head"><div><span class="kicker">Our team</span><h2>Meet the team</h2></div><p>The people who'll be on your roof.</p></div>
+<div><span class="kicker">${E("story.kicker", "Our story")}</span><h2>${esc(secs.story.title || "How we got started")}</h2>${secs.story.text.split(/\n{2,}|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x.trim())}</p>`).join("")}</div></div></section>` : ""}
+${secs?.team.length ? `<section id="team"><div class="wrap"><div class="head"><div><span class="kicker">${E("team.kicker", "Our team")}</span><h2>${E("team.title", "Meet the team")}</h2></div><p>${E("team.intro", "The people who'll be on your roof.")}</p></div>
 <div class="team">${secs.team.map((m) => `<figure><img src="${esc(m.photo)}" alt="${esc(m.name)}" loading="lazy"><figcaption><b>${esc(m.name)}</b>${m.role ? `<span>${esc(m.role)}</span>` : ""}</figcaption></figure>`).join("")}</div></div></section>` : ""}
-${secs?.gallery.length ? `<section id="work" class="soft"><div class="wrap"><div class="head"><div><span class="kicker">Our work</span><h2>Recent projects</h2></div></div>
+${secs?.gallery.length ? `<section id="work" class="soft"><div class="wrap"><div class="head"><div><span class="kicker">${E("work.kicker", "Our work")}</span><h2>${E("work.title", "Recent projects")}</h2></div></div>
 <div class="gallery">${secs.gallery.map((g) => `<figure><img src="${esc(g.photo)}" alt="${esc(g.caption || "Project photo")}" loading="lazy">${g.caption ? `<figcaption>${esc(g.caption)}</figcaption>` : ""}</figure>`).join("")}</div></div></section>` : ""}
-${secs && (secs.warranty || secs.financing || secs.certifications.length) ? `<section id="promise"><div class="wrap"><div class="head"><div><span class="kicker">Peace of mind</span><h2>What you can count on</h2></div></div>
+${secs && (secs.warranty || secs.financing || secs.certifications.length) ? `<section id="promise"><div class="wrap"><div class="head"><div><span class="kicker">${E("promise.kicker", "Peace of mind")}</span><h2>${E("promise.title", "What you can count on")}</h2></div></div>
 <div class="promise">${secs.warranty ? `<article><h3>Warranty</h3><p>${esc(secs.warranty)}</p></article>` : ""}${secs.financing ? `<article><h3>Financing</h3><p>${esc(secs.financing)}</p></article>` : ""}${secs.certifications.length ? `<article><h3>Certifications</h3><ul>${secs.certifications.map((c) => `<li>${CHECK}<span>${esc(c)}</span></li>`).join("")}</ul></article>` : ""}</div></div></section>` : ""}
 ${showReviews ? `<section id="reviews" class="dark"><div class="wrap">
 <div class="head"><div><span class="kicker">Reviews</span><h2>${rating!.toFixed(1)} stars from ${count} customers</h2></div><p>${stars(rating!)}<br>Real reviews from Google, shown as written.</p></div>
 ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
 <p class="attr">Reviews from Google${mapsUrl ? ` · <a href="${esc(mapsUrl)}" rel="noopener">Read all ${count} reviews on Google</a>` : ""}</p>
 </div></section>` : ""}
-<section><div class="wrap">
-<div class="head"><div><span class="kicker">How it works</span><h2>Three simple steps</h2></div></div>
+<section id="steps"><div class="wrap">
+<div class="head"><div><span class="kicker">${E("steps.kicker", "How it works")}</span><h2>${E("steps.title", "Three simple steps")}</h2></div></div>
 <ol class="steps">
-<li><h3>Reach out</h3><p>Call${tel ? ` ${phone}` : ""} or ${esc(W.site.reachOut)}</p></li>
-<li><h3>We take a look</h3><p>${esc(W.site.takeLook)}</p></li>
-<li><h3>Clear estimate</h3><p>You get a clear estimate before any work starts. No pressure.</p></li>
+<li><h3>${E("steps.1.title", "Reach out")}</h3><p>${E("steps.1.text", `Call${tel ? ` ${phone}` : ""} or ${esc(W.site.reachOut)}`)}</p></li>
+<li><h3>${E("steps.2.title", "We take a look")}</h3><p>${E("steps.2.text", esc(W.site.takeLook))}</p></li>
+<li><h3>${E("steps.3.title", "Clear estimate")}</h3><p>${E("steps.3.text", "You get a clear estimate before any work starts. No pressure.")}</p></li>
 </ol></div></section>
 <section id="area" class="soft"><div class="wrap">
-<div class="head"><div><span class="kicker">Service area</span><h2>${cityShort ? `Serving ${cityShort} & nearby` : "Where we work"}</h2></div><p>${area}</p></div>
+<div class="head"><div><span class="kicker">${E("area.kicker", "Service area")}</span><h2>${E("area.title", cityShort ? `Serving ${cityShort} & nearby` : "Where we work")}</h2></div><p>${area}</p></div>
 <div class="area"><iframe class="map" title="Map of ${name}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${mapQ}&amp;z=11&amp;output=embed"></iframe>
 <div class="panel">${hours ? `<h3>Hours</h3>${hours}` : ""}<h3>Talk to us</h3>${tel ? `<a class="btn" href="${tel}" style="width:100%">${PHONE}${phone}</a>` : `<a class="btn" href="#estimate" style="width:100%">Request an estimate</a>`}</div></div>
 </div></section>
 <section id="faq"><div class="wrap">
-<div class="head"><div><span class="kicker">FAQ</span><h2>Good questions</h2></div></div>
-<div class="faq">${faqs.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>
+<div class="head"><div><span class="kicker">${E("faq.kicker", "FAQ")}</span><h2>${E("faq.title", "Good questions")}</h2></div></div>
+<div class="faq">${[...faqs.map(([q, a], i) => [E(`faq.${i + 1}.q`, q), E(`faq.${i + 1}.a`, a)]),
+  ...((b as any).faqExtra ?? []).map((f: any) => [esc(f.q), esc(f.a)])].filter(([q, a]) => q && a).map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>
 </div></section>
 <section id="estimate" class="final">${img(ctaBg, 1800, 1000)}<div class="wrap">
-<div><span class="kicker" style="color:var(--accentl)">Free to ask</span><h2>${esc(W.site.ctaHeadline)}</h2><p>Send a few details and the best way to reach you.${tel ? ` Or call <a href="${tel}" style="color:#fff">${phone}</a>.` : ""}</p></div>
+<div><span class="kicker" style="color:var(--accentl)">${E("estimate.kicker", "Free to ask")}</span><h2>${E("estimate.title", esc(W.site.ctaHeadline))}</h2><p>${E("estimate.intro", "Send a few details and the best way to reach you.")}${tel ? ` Or call <a href="${tel}" style="color:#fff">${phone}</a>.` : ""}</p></div>
 <form ${live ? `data-lead="${esc(opts.leadUrl!)}"` : `data-preview="true" onsubmit="event.preventDefault();this.querySelector('.note').textContent='This is a preview, so the form is not active yet. Please call instead.'"`}>${trap}
 <h3>Request an estimate</h3>
 <input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
@@ -428,7 +436,7 @@ ${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div c
 <details><summary>Anything else available?</summary><p>Optional: AI missed-call texting for $200/month. When you miss a call, it texts the customer back for you. Completely separate; add it any time or never.</p></details>
 <a class="btn" href="${esc(opts.purchaseUrl)}" style="width:100%;margin-top:18px">Get this site</a>
 </dialog>`}
-</body></html>`;
+</body></html>`, (b as any).hidden ?? [], (b as any).order ?? []);
 }
 
 export async function writePreview(dir: string, html: string): Promise<{ path: string; hash: string }> {
@@ -436,4 +444,22 @@ export async function writePreview(dir: string, html: string): Promise<{ path: s
   const path = join(dir, "index.html");
   await writeFile(path, html);
   return { path, hash: createHash("sha256").update(html).digest("hex") };
+}
+
+/** Sections a customer can hide or reorder (the hero and the estimate form always stay). */
+export const MOVABLE_SECTIONS = ["services", "about", "story", "team", "work", "promise", "reviews", "steps", "area", "faq"] as const;
+
+/** Hide and reorder top-level sections by id. Pure, tested. */
+export function arrangeSections(html: string, hidden: string[], order: string[]) {
+  if (!hidden.length && !order.length) return html;
+  const re = (id: string) => new RegExp(`<section id="${id}"[\\s\\S]*?</section>\\n?`);
+  for (const id of hidden) if ((MOVABLE_SECTIONS as readonly string[]).includes(id)) html = html.replace(re(id), "");
+  const wanted = order.filter((id) => (MOVABLE_SECTIONS as readonly string[]).includes(id) && !hidden.includes(id) && re(id).test(html));
+  if (wanted.length < 2) return html;
+  // Slots: where the wanted sections sit now, in page order; refill them in the customer's order.
+  const found = wanted.map((id) => ({ id, m: html.match(re(id))! })).sort((a, b) => a.m.index! - b.m.index!);
+  const blocks = new Map(found.map((f) => [f.id, f.m[0]]));
+  let out = "", pos = 0;
+  found.forEach((f, k) => { out += html.slice(pos, f.m.index!) + blocks.get(wanted[k]!)!; pos = f.m.index! + f.m[0].length; });
+  return out + html.slice(pos);
 }

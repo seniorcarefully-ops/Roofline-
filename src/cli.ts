@@ -130,6 +130,7 @@ try {
   }
   else if (cmd === "domain-probe") console.log(JSON.stringify(await (await import("./domains/registrar.js")).probeRegistrar(args[0], args[1]), null, 1));
   else if (cmd === "speed-backfill") console.log(JSON.stringify(await (await import("./build/pipeline.js")).speedBackfill(pool, Number(args[0] ?? 40))));
+  else if (cmd === "edit-dryrun-site") console.log(JSON.stringify(await (await import("./edits/editor.js")).interpretForToken(pool, args[0]!, args.slice(1).join(" ")), null, 1));
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
   else if (cmd === "email-test") {
     const { sendEmail } = await import("./leads/email.js");

@@ -61,21 +61,21 @@ export async function handleMedia(pool: pg.Pool, customerId: number, text: strin
   if ((msg as any).stop_reason === "refusal") return { ok: false as const, error: "We couldn't use those images." };
   const d = JSON.parse(msg.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join(""));
 
-  const added: Record<string, number> = {}; const problems: string[] = [];
+  const added: Record<string, number> = {}; const problems: string[] = []; const keys: string[] = [];
   for (const it of d.images ?? []) {
     const img = imgs[it.index]; if (!img || it.use === "skip") { if (img) problems.push("one image wasn't something we can use on your site"); continue; }
     let kind: AssetKind = it.use; let caption: string | undefined;
     if (kind === "team") { if ((it.personName ?? "").trim().length < 2) kind = "photo"; else caption = `${it.personName}|${it.personRole ?? ""}`; }
     if (kind === "gallery") caption = it.caption;
     const r = await saveAsset(pool, customerId, kind, img.data, img.w, img.h, caption);
-    if (r.ok) added[kind] = (added[kind] ?? 0) + 1; else problems.push(r.error);
+    if (r.ok) { added[kind] = (added[kind] ?? 0) + 1; keys.push(r.key); } else problems.push(r.error);
   }
   let sections = 0;
   if (d.warranty) { await saveTextSection(pool, customerId, "warranty", d.warranty); sections++; }
   if (d.financing) { await saveTextSection(pool, customerId, "financing", d.financing); sections++; }
   if (d.certifications?.length) { await saveTextSection(pool, customerId, "certifications", d.certifications.join("\n")); sections++; }
   if (d.storyText) { const { saveStory } = await import("./assets.js"); await saveStory(pool, customerId, d.storyTitle, d.storyText); sections++; }
-  return { ok: true as const, added, sections, ask: String(d.askCustomer ?? "").trim(), problems: [...new Set(problems)], otherRequest: String(d.otherRequest ?? "").trim(), summary: String(d.summary ?? "").slice(0, 300) };
+  return { ok: true as const, added, keys, sections, ask: String(d.askCustomer ?? "").trim(), problems: [...new Set(problems)], otherRequest: String(d.otherRequest ?? "").trim(), summary: String(d.summary ?? "").slice(0, 300) };
 }
 
 /** Does this text ask for a section we handle here? (Routes text-only messages to the media handler.) */

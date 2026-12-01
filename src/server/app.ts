@@ -294,6 +294,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
           return done("Got it. We'll make the change and email you when it's done (usually a few minutes).");
         }
+        if (url.pathname === "/dashboard/request/undo" && req.method === "POST") {
+          const id = Number((await form()).get("id"));
+          const E = await import("../edits/editor.js");
+          const r = Number.isInteger(id) ? await E.undoRequest(pool, cid, id) : { ok: false, error: "That change can't be undone." };
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.ok ? "Undone. Your site is back the way it was." : r.error ?? "Done.") + "#update" });
+        }
         if (url.pathname === "/dashboard/upload" && req.method === "POST") {
           const A = await import("../edits/assets.js");
           let x: any = {}; try { x = JSON.parse(await readBody(req, 7_000_000)); } catch { /* bad body */ }

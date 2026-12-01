@@ -133,3 +133,28 @@ describe("customer story and hero photo", () => {
     expect(r.checks.filter((c: any) => !c.pass && !/broken images/.test(c.name)).map((c: any) => c.name)).toEqual([]);
   });
 });
+
+describe("customer edits: wording, sections, FAQ", () => {
+  it("replaces keyed text, hides and reorders sections, adds FAQs", async () => {
+    const { arrangeSections } = await import("../src/build/render.js");
+    const text: Record<string, string> = {};
+    renderRidge(brief as any, roofing.brand, { purchaseUrl: buy, collectText: text } as any);
+    expect(text["services.title"]).toBe("What we do"); expect(text["hero.intro"]).toContain("Acme");
+    const b = { ...brief, text: { "services.title": "Roofing done right", "faq.1.q": "" }, hidden: ["steps"], order: ["faq", "services"],
+      faqExtra: [{ q: "Do you do gutters?", a: "Yes, we install seamless gutters." }] } as any;
+    const html = renderRidge(b, roofing.brand, { purchaseUrl: buy });
+    expect(html).toContain("Roofing done right"); expect(html).not.toContain("What we do");
+    expect(html).not.toContain('id="steps"'); expect(html).toContain("Do you do gutters?");
+    expect(html.indexOf('id="faq"')).toBeLessThan(html.indexOf('id="services"'));
+    expect(arrangeSections('<section id="about">A</section>\n<section id="faq">F</section>\n', [], ["faq", "about"])).toBe('<section id="faq">F</section>\n<section id="about">A</section>\n');
+  });
+  it("validates edit ops", async () => {
+    const { applyOps } = await import("../src/edits/overrides.js");
+    const base = { services: ["Roof Repair"], serviceArea: [], textKeys: ["services.title"] };
+    expect(applyOps({}, [{ field: "text", key: "nope", value: "x" }], base, 1).ok).toBe(false);
+    expect(applyOps({}, [{ field: "hideSection", value: "estimate" }], base, 1).ok).toBe(false);
+    const r = applyOps({}, [{ field: "text", key: "services.title", value: "<b>Hi</b>" }, { field: "hideSection", value: "faq" }, { field: "addFaq", key: "Do you do gutters?", value: "Yes." }], base, 1);
+    expect(r.ok && r.overrides.text!["services.title"]).toBe("bHi/b");
+    expect(r.ok && r.overrides.hidden).toEqual(["faq"]); expect(r.ok && r.overrides.faqExtra!.length).toBe(1);
+  });
+});

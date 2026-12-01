@@ -1,3 +1,4 @@
+import { MOVABLE_SECTIONS } from "../build/render.js";
 import type { BuildBrief } from "../build/brief.js";
 
 /**
@@ -15,6 +16,10 @@ export interface Overrides {
   accent?: string;
   photos?: string[];       // customer-uploaded photo URLs (dashboard)
   heroPhoto?: string | null; // customer asked for this one as the top background
+  text?: Record<string, string>;      // wording by key (see render E())
+  hidden?: string[];                  // hidden section ids
+  order?: string[];                   // section order
+  faqExtra?: { q: string; a: string }[];
   logo?: string | null;    // customer-uploaded logo URL (dashboard)
   sections?: { team?: { name: string; role: string; photo: string }[]; gallery?: { photo: string; caption: string }[];
     warranty?: string | null; financing?: string | null; certifications?: string[];
@@ -30,7 +35,12 @@ export type Op =
   | { field: "serviceArea"; action: "set" | "add" | "remove"; value: string[] }
   | { field: "headline"; value: string }
   | { field: "highlight"; action: "add" | "remove"; value: string }
-  | { field: "accent"; value: string };
+  | { field: "accent"; value: string }
+  | { field: "text"; key: string; value: string }
+  | { field: "hideSection" | "showSection"; value: string }
+  | { field: "orderSections"; value: string[] }
+  | { field: "addFaq"; key: string; value: string }       // key = question, value = answer
+  | { field: "removeFaq"; key: string };
 
 const clean = (s: string, max: number) => String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 const DAY = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday): .{2,40}$/;
@@ -43,7 +53,7 @@ export function toE164(us: string): string | null {
 }
 
 /** Validate and apply ops to the current overrides. Returns new overrides or the first error. Pure, tested. */
-export function applyOps(cur: Overrides, ops: Op[], base: Pick<BuildBrief, "services" | "serviceArea">, requestId: number):
+export function applyOps(cur: Overrides, ops: Op[], base: Pick<BuildBrief, "services" | "serviceArea"> & { textKeys?: string[] }, requestId: number):
   { ok: true; overrides: Overrides } | { ok: false; error: string } {
   const o: Overrides = JSON.parse(JSON.stringify(cur ?? {}));
   const list = (curList: string[] | undefined, fallback: string[], action: "set" | "add" | "remove", vals: string[], max: number) => {
@@ -91,6 +101,30 @@ export function applyOps(cur: Overrides, ops: Op[], base: Pick<BuildBrief, "serv
         if (!/^#[0-9a-f]{6}$/i.test(op.value)) return { ok: false, error: "color must be a hex code like #1f4e79" };
         o.accent = op.value.toLowerCase();
         break;
+      case "text": {
+        if (base.textKeys && !base.textKeys.includes(op.key)) return { ok: false, error: `unknown text spot: ${op.key}` };
+        const v = String(op.value ?? "").replace(/[<>]/g, "").replace(/[ \t]+/g, " ").trim().slice(0, /\.(intro|text|a)$/.test(op.key) ? 600 : 120);
+        o.text = { ...(o.text ?? {}), [op.key]: v };   // "" removes that line (e.g. a FAQ answer) or empties an intro
+        break;
+      }
+      case "hideSection": case "showSection": {
+        if (!(MOVABLE_SECTIONS as readonly string[]).includes(op.value)) return { ok: false, error: `that section can't be hidden: ${op.value}` };
+        const h = new Set(o.hidden ?? []); op.field === "hideSection" ? h.add(op.value) : h.delete(op.value); o.hidden = [...h];
+        break;
+      }
+      case "orderSections": {
+        const ids = op.value.filter((x, i, a) => (MOVABLE_SECTIONS as readonly string[]).includes(x) && a.indexOf(x) === i);
+        if (ids.length < 2) return { ok: false, error: "section order needs at least two known sections" };
+        o.order = ids;
+        break;
+      }
+      case "addFaq": {
+        const q = clean(op.key, 140), a = clean(op.value, 600);
+        if (q.length < 5 || a.length < 2) return { ok: false, error: "FAQ needs a question and an answer" };
+        o.faqExtra = [...(o.faqExtra ?? []).filter((f) => f.q.toLowerCase() !== q.toLowerCase()), { q, a }].slice(-10);
+        break;
+      }
+      case "removeFaq": o.faqExtra = (o.faqExtra ?? []).filter((f) => f.q.toLowerCase() !== clean(op.key, 140).toLowerCase()); break;
       default: return { ok: false, error: "unsupported change" };
     }
   }
@@ -116,6 +150,10 @@ export function applyOverrides<T extends BuildBrief>(b: T, o: Overrides): T {
     branding: o.accent ? { accent: o.accent, logoDataUri: null } : b.branding,
     customPhotos: o.photos ?? (b as any).customPhotos ?? [],
     heroPhoto: o.heroPhoto !== undefined ? o.heroPhoto : (b as any).heroPhoto ?? null,
+    text: { ...((b as any).text ?? {}), ...(o.text ?? {}) },
+    hidden: o.hidden ?? (b as any).hidden ?? [],
+    order: o.order ?? (b as any).order ?? [],
+    faqExtra: o.faqExtra ?? (b as any).faqExtra ?? [],
     logoUrl: o.logo ?? (b as any).logoUrl ?? null,
     sections: o.sections ? { team: o.sections.team ?? [], gallery: o.sections.gallery ?? [], warranty: o.sections.warranty ?? null,
       financing: o.sections.financing ?? null, certifications: o.sections.certifications ?? [], story: o.sections.story ?? null } : (b as any).sections ?? null,

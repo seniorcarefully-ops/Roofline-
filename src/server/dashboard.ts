@@ -125,6 +125,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .chip img{width:100%;height:100%;object-fit:cover}.chip button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;cursor:pointer;line-height:1}
 .ideas{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.idea{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font:500 13px Inter,sans-serif;color:var(--ink2);cursor:pointer}
 .h3{font-size:16px;margin:18px 0 10px}.reqs{list-style:none;padding:0;margin:0;display:grid;gap:10px}.reqs li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.reqs .st{display:grid;gap:6px;justify-items:end}.undo{border:0;background:none;color:var(--ink2);text-decoration:underline;font:500 13px Inter,sans-serif;cursor:pointer;padding:0}
 .reqs .when{color:var(--muted);font-size:13px;margin-right:8px}.reqs .reply{margin-top:6px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--ink2)}
 @media (max-width:600px){.composer .hint{display:none}.composer .bar{justify-content:space-between}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px}.tabs button{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink2)}
@@ -167,7 +168,7 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
       (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS sub_status
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
   const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
-  const reqs = (await pool.query(`SELECT body, status, note, created_at FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
+  const reqs = (await pool.query(`SELECT id, body, status, note, created_at, before_overrides IS NOT NULL AS undoable FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
   const dom = (await pool.query(`SELECT domain, status, last_error FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [customerId])).rows[0];
   const { dnsInstructions } = await import("../domains/domains.js");
   let det: { provider: { name: string; url: string } | null; connectUrl: string | null } = { provider: null, connectUrl: null };
@@ -192,7 +193,7 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
 <span class="muted hint">Logo, job photos, team photos. Up to 8.</span><button class="btn" id="send" type="button">Send</button></div>
 <p class="muted" id="upmsg"></p></form>
 <div class="ideas">${["Add a 10-year workmanship warranty", "Add metal roofing to services", "We're open Saturdays 9–1", "Add GAF Certified Contractor", "Change our phone number"].map((x) => `<button type="button" class="idea">${esc(x)}</button>`).join("")}</div>
-${reqs.length ? `<h3 class="h3">Your requests</h3><ul class="reqs">${reqs.map((r) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : "In progress"}</span></li>`).join("")}</ul>` : ""}
+${reqs.length ? `<h3 class="h3">Your requests</h3><ul class="reqs">${reqs.map((r) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><div class="st"><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : r.status === "undone" ? "Undone" : "In progress"}</span>${r.status === "done" && r.undoable && r.id === reqs.find((x) => x.status === "done" && x.undoable)?.id ? `<form method="post" action="/dashboard/request/undo" onsubmit="return confirm('Undo this change? Your site goes back to how it was before it.')"><input type="hidden" name="id" value="${r.id}"><button class="undo" type="submit">Undo</button></form>` : ""}</div></li>`).join("")}</ul>` : ""}
 ${onSite.length ? `<h3 class="h3">Your photos on the site</h3><div class="grid6">${onSite.map((a) => { const [n] = String(a.caption ?? "").split("|"); return `<div class="thumb${a.kind === "logo" ? " logo" : ""}"><img src="/a/${esc(a.key)}" alt="">${del(a.key)}<span class="cap">${esc(kindLabel[a.kind] ?? "")}${a.kind === "team" && n ? ` · ${esc(n)}` : a.kind === "gallery" && a.caption ? ` · ${esc(a.caption)}` : ""}</span></div>`; }).join("")}</div>` : ""}
 </section>
 <script>(function(){

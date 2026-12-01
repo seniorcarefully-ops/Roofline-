@@ -28,7 +28,12 @@ export const BuildBrief = z.object({
   headline: z.string().max(80).nullable().default(null),
   // Customer-uploaded photos and logo (their own files, from the dashboard); used before stock photos.
   customPhotos: z.array(z.string().url()).default([]),
-  heroPhoto: z.string().url().nullable().default(null),   // only when the customer asked for it as the top background
+  heroPhoto: z.string().url().nullable().default(null),
+  // Customer edits from the dashboard: wording by key, hidden/reordered sections, extra FAQs.
+  text: z.record(z.string(), z.string()).default({}),
+  hidden: z.array(z.string()).default([]),
+  order: z.array(z.string()).default([]),
+  faqExtra: z.array(z.object({ q: z.string(), a: z.string() })).default([]),   // only when the customer asked for it as the top background
   logoUrl: z.string().url().nullable().default(null),
   // Optional sections the customer added in their dashboard (their own words and photos).
   sections: z.object({
