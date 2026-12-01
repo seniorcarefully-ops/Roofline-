@@ -94,6 +94,8 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
   const fail = async (msg: string, userMsg: string) => {
     await pool.query(`DELETE FROM customer_domains WHERE id = $1 AND registered_at IS NULL`, [id]);
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(customerId), `domain ${domain}: ${msg}`.slice(0, 300)]);
+    await (await import("../leads/email.js")).notifyOwner(pool, `domain_fail_${customerId}`, `couldn't register ${domain}`,
+      `A paying customer (#${customerId}) picked ${domain} but registration failed:\n${msg.slice(0, 300)}\n\nThey were told we'll finish it. Most likely cause: low Porkbun credit or the monthly API spend limit.`).catch(() => {});
     return { ok: false as const, error: userMsg };
   };
   try {
@@ -163,8 +165,13 @@ export async function syncAutoRenew(pool: pg.Pool) {
   try {
     const cents = Number((await pb("/account/balance")).balance ?? 0);
     out.balanceCents = cents;
-    if (cents < Number(process.env.DOMAIN_LOW_BALANCE_CENTS ?? 2500))
-      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('system','porkbun',$1)`, [`Porkbun credit low: $${(cents / 100).toFixed(2)}. Add funds so renewals and new domains don't fail.`]);
+    if (cents < Number(process.env.DOMAIN_LOW_BALANCE_CENTS ?? 2500)) {
+      const msg = `Porkbun credit is low: $${(cents / 100).toFixed(2)}. Add funds so customer domain renewals and new domains don't fail.\n\nAdd credit: https://porkbun.com/account/credit (or tell Claude "add $50").`;
+      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('system','porkbun',$1)`, [msg.split("\n")[0]]);
+      await (await import("../leads/email.js")).notifyOwner(pool, "porkbun_low", `Porkbun credit low ($${(cents / 100).toFixed(2)})`, msg).catch(() => {});
+    }
+    if (out.errors) await (await import("../leads/email.js")).notifyOwner(pool, "autorenew_errors", "domain auto-renew problem",
+      `${out.errors} customer domain(s) couldn't have auto-renew updated at Porkbun. Details are in the exceptions log; Claude can fix this.`).catch(() => {});
   } catch { /* key problems surface above */ }
   return out;
 }

@@ -128,3 +128,4 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Dashboard: detects the DNS provider from nameservers (guide + link), and shows "Connect automatically" only when the provider supports Domain Connect AND has onboarded our template. Today no provider has, so everyone sees the guide.
 - Submitted: https://github.com/Domain-Connect/Templates/pull/3587 (open, 2026-12-01). After merge, each DNS provider onboards it on its own schedule.
 - Auto-renew: turned on at registration; daily step domainRenewals keeps it on while the subscription is active/past_due and for 30 days after cancel, then off. Low Porkbun credit (<$25) logs an exception; top-ups are manual (Micah or Claude on request).
+- Owner alerts: notifyOwner emails OWNER_EMAIL (Render env, not yet set) at most once/day per alert: Porkbun credit low, domain registration failed, auto-renew errors.
