@@ -112,3 +112,6 @@ rooflinewebsites.com and www are proxied through Cloudflare (orange cloud), owne
 
 ## Follow-ups (owner approved 2026-12-01)
 Two follow-ups to email version A, same thread, business days 3 and 8, stop on reply/no/unsubscribe/bounce. Locked text in src/outreach/template.ts (LOCKED_FU1_BODY, LOCKED_FU2_BODY). Roofing campaign c1b1e8bf (still draft) now has 3 steps.
+
+## Domain connection + welcome email (2026-12-01)
+Built: dashboard "Your domain" (enter domain -> added as a Render custom domain -> DNS records shown -> auto-check every 10 min + Check now -> "live" email), host routing so a customer domain serves their live site with working lead forms, welcome email after checkout (once). Verified infra with demo-site.rooflinewebsites.com: Render verified + HTTPS issued within minutes. NOT yet: RENDER_API_KEY must be added to the Render web service env (owner) for the dashboard to add domains; apex A-record IP 216.24.57.1 is from memory (Render docs unreachable from here) and must be confirmed on the first real customer domain; full test with a real (sandbox) purchase pending.
