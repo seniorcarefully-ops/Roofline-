@@ -119,7 +119,7 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 ## Included free domain (built, not live)
 - `src/domains/registrar.ts`: name suggestions from business name + city, Porkbun bulk availability check (.com, non-premium, <= $15), one per paying live-mode customer, claim row first, dry run, then purchase with Idempotency-Key, DNS A/CNAME at Porkbun, Render custom domain. Failures delete the claim and log an exception.
 - Dashboard: "Pick your free domain" page. Terms: /terms#domains (customer owns it, transfer on request).
-- NOT live: needs PORKBUN_API_KEY/PORKBUN_SECRET and RENDER_API_KEY on Render, plus prepaid Porkbun credit. No real purchase has been made or tested. Sandbox customers are refused.
+- Keys on Render (2026-12-01). Server probe (no purchase): Porkbun balance $50.00, .com $11.81, dry-run wouldSucceed=true, monthly API limit $100, Render API 200. No real domain bought yet; first real purchase happens with the first paying customer.
 
 ## Domain Connect (one-click connect for existing domains)
 - Template `docs/domain-connect/rooflinewebsites.com.website.json`: 2 fixed records, signed, no variables. Passes the official JSON schema; logo URL serves 200.
