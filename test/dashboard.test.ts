@@ -185,3 +185,13 @@ describe("login straight from checkout", () => {
     expect((await sessionFromCheckout(pool, { ...cs, id: "cs_test_new", customer: "cus_unknown" })).pending).toBe(true);
   });
 });
+
+describe("dashboard scripts", () => {
+  it("every inline script on the dashboard parses", async () => {
+    const { dashboardPage } = await import("../src/server/dashboard.js");
+    const html = await dashboardPage(pool, 1, "http://x");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const s of scripts) expect(() => new Function(s)).not.toThrow();
+  });
+});
