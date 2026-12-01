@@ -370,6 +370,11 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (req.method === "GET" && m && !m[2]) {
         const pv = await approvedPreview(pool, m[1]!);
         if (!pv) return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This link isn't available.", "The preview may have been replaced with a newer version."));
+        // Purchased: the sales strip and "Get this site" no longer apply. Send visitors to the live site
+        // (their own domain once it's live, otherwise our hosted copy).
+        const owner = (await pool.query(`SELECT c.id, (SELECT domain FROM customer_domains d WHERE d.customer_id = c.id AND d.status = 'live' ORDER BY d.live_at DESC LIMIT 1) AS domain
+          FROM customers c WHERE c.prospect_id = $1`, [pv.prospect_id])).rows[0];
+        if (owner) return send(res, 302, "", "text/plain", { Location: owner.domain ? `https://${owner.domain}/` : `/site/${pv.token}`, "Cache-Control": "no-store" });
         const brief = BuildBrief.parse(pv.brief);
         const live = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
         const pc = NicheConfig.parse(pv.config);
