@@ -123,6 +123,7 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 
 ## Domain Connect (one-click connect for existing domains)
 - Template `docs/domain-connect/rooflinewebsites.com.website.json`: 2 fixed records, signed, no variables. Passes the official JSON schema; logo URL serves 200.
+- Official dc-template-linter: fast-track (-merge-or-fail), full check and logo check all pass (exit 0).
 - Signing key: private key stored only as Render env DC_PRIVATE_KEY; public key TXT published at `_dck1.dc.rooflinewebsites.com`.
 - Dashboard: detects the DNS provider from nameservers (guide + link), and shows "Connect automatically" only when the provider supports Domain Connect AND has onboarded our template. Today no provider has, so everyone sees the guide.
-- NOT submitted. Still needed: official linter run (install was blocked in this sandbox), Online Editor apex + subdomain test links, then the PR (`docs/domain-connect/PR.md`) to Domain-Connect/Templates, which requires Micah's OK and a GitHub account.
+- NOT submitted. Still needed: Online Editor apex + subdomain test links, then the PR (`docs/domain-connect/PR.md`) to Domain-Connect/Templates, which requires Micah's OK and a GitHub account.
