@@ -8,6 +8,7 @@ export async function placeDetails(placeId: string): Promise<any> {
     "X-Goog-FieldMask": "displayName,nationalPhoneNumber,internationalPhoneNumber,addressComponents,regularOpeningHours.weekdayDescriptions,googleMapsUri,rating,userRatingCount,websiteUri",
   };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  (await import("../costs/meter.js")).meter("google", (await import("../costs/meter.js")).RATES.placesDetails, "places details");
   const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, { headers });
   const body: any = await r.json();
   if (!r.ok) throw new Error(`Places details ${r.status}: ${body?.error?.message}`);

@@ -18,6 +18,7 @@ export async function twilio<T = any>(method: "GET" | "POST" | "DELETE", path: s
   });
   const body: any = res.status === 204 ? {} : await res.json();
   if (!res.ok) throw new Error(`Twilio ${res.status}: ${body?.message}`);
+  if (method === "POST" && path.endsWith("/Messages.json")) { const m = await import("../costs/meter.js"); m.meter("twilio", m.RATES.sms * Math.max(1, Number(body?.num_segments ?? 1)), "sms"); }
   return body as T;
 }
 

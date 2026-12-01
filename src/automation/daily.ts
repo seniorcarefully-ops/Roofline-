@@ -43,7 +43,12 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   // Next areas not yet searched for this niche.
   const done = new Set((await pool.query(`SELECT detail->>'area' AS a FROM events WHERE track='area_done' AND detail->>'niche' = $1`, [niche.config.niche])).rows.map((r) => r.a));
   const areas = AREAS.filter((a) => !done.has(a)).slice(0, limits.areas);
-  await step("discover", async () => {
+  // Growth-scaled budgets: prospecting (discretionary spend) pauses when a vendor is over this month's allowance.
+  const M = await import("../costs/meter.js");
+  const okGoogle = await M.withinBudget(pool, "google"), okClaude = await M.withinBudget(pool, "anthropic");
+  report.budget = { google: okGoogle, anthropic: okClaude };
+  const gated = (ok: boolean, name: string, fn: () => Promise<unknown>) => step(name, ok ? fn : async () => ({ skipped: "over this month's budget" }));
+  await gated(okGoogle, "discover", async () => {
     const out: Record<string, unknown> = {};
     for (const a of areas) {
       out[a] = await discover(pool, a);
@@ -52,12 +57,12 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
     return out;
   });
   await step("licenses", () => enrichLicenses(pool, 400));
-  await step("audit", () => auditProspects(pool, limits.audits));
+  await gated(okClaude && okGoogle, "audit", () => auditProspects(pool, limits.audits));
   await step("findEmails", () => findEmails(pool, limits.emailSearches, { niche: niche.config.niche }));
   await step("score1", () => scoreAll(pool));
   await step("guessEmails", () => guessEmails(pool, limits.guesses, niche.config.niche));
   await step("score2", () => scoreAll(pool));
-  await step("build", async () => {
+  await gated(okClaude && okGoogle, "build", async () => {
     // Only build for prospects that could actually be emailed: qualified/no-site, verified, good score.
     const ps = (await pool.query(`SELECT id FROM prospects WHERE website_state = 'none' AND contact_verified AND fit_score >= $1
       AND (prospect_state = 'qualified' OR (outreach_template = 'no_website' AND prospect_state IN ('discovered','qualified')))
@@ -81,6 +86,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   });
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
+  await step("budgets", () => M.checkBudgets(pool));
   await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));
   await step("domainRenewals", async () => (await import("../domains/registrar.js")).syncAutoRenew(pool));
   await step("edits", async () => (await import("../edits/editor.js")).processOpenRequests(pool));

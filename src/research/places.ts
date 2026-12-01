@@ -23,6 +23,7 @@ export async function searchPlaces(query: string, maxPages = 3): Promise<Place[]
   for (let i = 0; i < maxPages; i++) {
     const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": FIELDS };
     if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+    (await import("../costs/meter.js")).meter("google", (await import("../costs/meter.js")).RATES.placesSearch, "places search");
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST", headers, body: JSON.stringify({ textQuery: query, pageSize: 20, pageToken }),
     });

@@ -25,6 +25,7 @@ export function fetchLiveReviews(placeId: string): Promise<LiveReviews> {
 async function fetchLiveReviewsUncached(placeId: string): Promise<LiveReviews> {
   const headers: Record<string, string> = { "X-Goog-FieldMask": "rating,userRatingCount,googleMapsUri,reviews" };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  (await import("../costs/meter.js")).meter("google", (await import("../costs/meter.js")).RATES.placesDetails, "places details");
   const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, { headers });
   const d: any = await r.json();
   if (!r.ok) throw new Error(`Places reviews ${r.status}`);

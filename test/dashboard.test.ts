@@ -146,3 +146,19 @@ describe("domain funding", () => {
     expect(usedShare(7500, 10000)).toBe(0.75); expect(usedShare(100, null)).toBe(0);
   });
 });
+
+describe("cost budgets", () => {
+  it("scales allowances with revenue and prices Claude usage", async () => {
+    const { allowance, anthropicCents } = await import("../src/costs/meter.js");
+    expect(allowance("anthropic", 0)).toBe(5000);                    // $50 floor before revenue
+    expect(allowance("anthropic", 100 * 15000)).toBe(150000);        // 100 customers -> 10% of $15k = $1,500
+    expect(anthropicCents({ input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(600);   // $4 + $2
+  });
+  it("records costs and pauses prospecting when over budget", async () => {
+    const M = await import("../src/costs/meter.js");
+    M.setMeterPool(pool);
+    expect(await M.withinBudget(pool, "google")).toBe(true);
+    await pool.query(`INSERT INTO cost_ledger(vendor, cents, what) VALUES ('google', 2600, 'test')`);
+    expect(await M.withinBudget(pool, "google")).toBe(false);
+  });
+});
