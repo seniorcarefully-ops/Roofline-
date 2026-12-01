@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+import type pg from "pg";
+import { normalizeDomain, RENDER_APEX_IP, RENDER_TARGET, connectDomain } from "./domains.js";
+
+/**
+ * "Free domain, included": one .com per paying customer, registered at Porkbun from prepaid credit.
+ * Needs PORKBUN_API_KEY + PORKBUN_SECRET (key with purchase + dns permission). Nothing is ever simulated:
+ * without keys every call throws and the dashboard says the option isn't available yet.
+ */
+const API = "https://api.porkbun.com/api/json/v3";
+export const MAX_PRICE_CENTS = Number(process.env.DOMAIN_MAX_CENTS ?? 1500);
+
+export const registrarReady = () => !!(process.env.PORKBUN_API_KEY && process.env.PORKBUN_SECRET);
+
+async function pb(path: string, body: Record<string, unknown> = {}, idem?: string) {
+  if (!registrarReady()) throw new Error("registrar not configured");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (idem) headers["Idempotency-Key"] = idem;
+  const r = await fetch(`${API}${path}`, { method: "POST", headers,
+    body: JSON.stringify({ apikey: process.env.PORKBUN_API_KEY, secretapikey: process.env.PORKBUN_SECRET, ...body }) });
+  const d: any = await r.json().catch(() => ({}));
+  if (!r.ok || d.status !== "SUCCESS") throw new Error(`Porkbun ${r.status}: ${d.code ?? ""} ${d.message ?? ""}`.trim());
+  return d;
+}
+
+/** Candidate .com names from the business name and city. Pure, tested. */
+export function suggestDomains(name: string, city?: string | null, max = 20): string[] {
+  const words = String(name ?? "").toLowerCase().replace(/&/g, " and ")
+    .replace(/\b(llc|inc|co|corp|company|ltd|l\.l\.c)\b\.?/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const core = words.filter((w) => !["the", "and"].includes(w));
+  const base = core.join("");
+  const noTrade = core.filter((w) => !/^roof(ing|ers?|s)?$/.test(w)).join("");
+  const c = String(city ?? "").toLowerCase().split(",")[0]!.replace(/[^a-z]/g, "");
+  const out = [base, words.join(""), core.join("-"), `${base}${c}`, `${c}${base}`,
+    `${noTrade}roofing`, `${noTrade}roofingco`, `${base}co`, `${base}llc`, `${base}pros`, `get${base}`,
+    `${noTrade}roofing${c}`, `${c}${noTrade}roofing`, `${base}nw`, `${base}usa`];
+  return [...new Set(out.filter((s) => s && s.length >= 3 && s.length <= 40 && !/^-|-$/.test(s)))].map((s) => `${s}.com`)
+    .filter((d) => normalizeDomain(d) === d).slice(0, max);
+}
+
+/** "123 Main St, Spokane, WA 99201" -> "Spokane". */
+export const cityOf = (addr?: string | null) => { const parts = String(addr ?? "").split(",").map((x) => x.trim()); return parts.length >= 3 ? parts[parts.length - 2]! : ""; };
+
+export interface Offer { domain: string; cents: number }
+
+/** Bulk availability check (one call, ≤25 names). Only normal-priced, non-premium names under the cap. */
+export async function availableDomains(names: string[]): Promise<Offer[]> {
+  const d = await pb("/domain/checkDomain", { domains: names.slice(0, 25) });
+  const out: Offer[] = [];
+  for (const n of names) {
+    const v = d.domains?.[n]; if (!v) continue;
+    const avail = v.avail === true || v.avail === "yes";
+    const premium = v.premium === true || v.premium === "yes";
+    const cents = Math.round(Number(v.price) * 100);
+    if (avail && !premium && cents > 0 && cents <= MAX_PRICE_CENTS) out.push({ domain: n, cents });
+  }
+  return out;
+}
+
+export async function domainOptions(pool: pg.Pool, customerId: number) {
+  const p = (await pool.query(`SELECT p.business_name, p.address FROM customers c JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
+  if (!p) return [];
+  return availableDomains(suggestDomains(p.business_name, cityOf(p.address)));
+}
+
+/** Has this customer used their one included domain? */
+export async function includedDomainUsed(pool: pg.Pool, customerId: number) {
+  return ((await pool.query(`SELECT 1 FROM customer_domains WHERE customer_id = $1 AND registered_by_us`, [customerId])).rowCount ?? 0) > 0;
+}
+
+/**
+ * Register the picked name for a paying customer: re-check price, dry run, buy (idempotent),
+ * point DNS at our server, add it to Render. Each step leaves an honest status.
+ */
+export async function registerIncludedDomain(pool: pg.Pool, customerId: number, input: string) {
+  const domain = normalizeDomain(input);
+  if (!domain || !domain.endsWith(".com")) return { ok: false as const, error: "Pick one of the .com names from the list." };
+  const c = (await pool.query(`SELECT c.livemode, (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS st
+    FROM customers c WHERE c.id = $1`, [customerId])).rows[0];
+  // Test-mode (sandbox) customers never trigger a real purchase.
+  if (c && !c.livemode) return { ok: false as const, error: "Test accounts can't register real domains." };
+  if (!c || !["active", "trialing"].includes(c.st)) return { ok: false as const, error: "The free domain comes with an active plan." };
+  if (await includedDomainUsed(pool, customerId)) return { ok: false as const, error: "Your included domain is already set up. Ask us if you need a change." };
+
+  const [offer] = await availableDomains([domain]);
+  if (!offer) return { ok: false as const, error: "That name was just taken or isn't available at the normal price. Pick another." };
+  const idem = randomUUID();
+  // Claim first, so a double-click can't buy two.
+  const claim = await pool.query(`INSERT INTO customer_domains(customer_id, domain, status, registered_by_us, cost_cents, last_error)
+    VALUES ($1,$2,'pending',true,$3,'registering') ON CONFLICT DO NOTHING RETURNING id`, [customerId, domain, offer.cents]);
+  if (!claim.rowCount) return { ok: false as const, error: "That name is already in use here. Pick another." };
+  const id = Number(claim.rows[0].id);
+  const fail = async (msg: string, userMsg: string) => {
+    await pool.query(`DELETE FROM customer_domains WHERE id = $1 AND registered_at IS NULL`, [id]);
+    await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(customerId), `domain ${domain}: ${msg}`.slice(0, 300)]);
+    return { ok: false as const, error: userMsg };
+  };
+  try {
+    const dry = await pb(`/domain/create/${domain}`, { cost: offer.cents, agreeToTerms: "yes", dryRun: true });
+    if (dry.wouldSucceed === false || dry.sufficientFunds === false) return fail(`dry run refused ${JSON.stringify(dry).slice(0, 200)}`, "We couldn't register it right now. We've been notified and will finish it for you.");
+    await pb(`/domain/create/${domain}`, { cost: offer.cents, agreeToTerms: "yes" }, idem);
+  } catch (e) {
+    return fail(String(e), "We couldn't register it right now. We've been notified and will finish it for you.");
+  }
+  await pool.query(`UPDATE customer_domains SET registered_at = now(), last_error = 'setting up DNS' WHERE id = $1`, [id]);
+  try {
+    await pb(`/dns/create/${domain}`, { name: "", type: "A", content: RENDER_APEX_IP, ttl: 600 }, `${idem}-a`);
+    await pb(`/dns/create/${domain}`, { name: "www", type: "CNAME", content: RENDER_TARGET, ttl: 600 }, `${idem}-www`);
+  } catch (e) {
+    await pool.query(`UPDATE customer_domains SET last_error = $2 WHERE id = $1`, [id, `DNS: ${String(e).slice(0, 180)}`]);
+  }
+  const r = await connectDomain(pool, customerId, domain);      // adds to Render; checkPendingDomains marks it live
+  return r.ok ? { ok: true as const, domain } : { ok: true as const, domain, note: r.error };
+}

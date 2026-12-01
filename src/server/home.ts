@@ -246,6 +246,11 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <li>Consent to receive texts is not a condition of purchase.</li></ul>
 <h2>AI assistant</h2><p>Replies to our emails and texts are handled by ${n}'s AI assistant. It will tell you it is an AI if you ask.</p>
 <h2>Previews</h2><p>Website previews are built from publicly available information and are private, not indexed by search engines, and not live until you subscribe and approve.</p>
+<h2 id="domains">Included domain</h2><ul>
+<li>Each paying account may pick one .com domain from the available names we offer, at no extra charge, while the plan is active.</li>
+<li>We register it on your behalf and point it at your website. The domain is yours: on request we will transfer it to a registrar account you control, at any time, including after you cancel.</li>
+<li>If you cancel and don't ask for a transfer, we keep it registered for at least 30 days so you can claim it, then may let it lapse.</li>
+<li>Premium or higher-priced names aren't included. Domains you already own can be connected free.</li></ul>
 <h2 id="referrals">Referral program</h2><ul>
 <li><b>Credit:</b> for each business you refer that subscribes to the managed website using your referral link, pays its first invoice, and keeps an active subscription, you receive $25 off your monthly website bill.</li>
 <li><b>Maximum:</b> credit is capped at 6 active referrals ($150/month), which makes your website $0/month. Additional referrals do not create a balance, cash, or credit toward other services.</li>

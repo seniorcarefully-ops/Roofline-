@@ -74,7 +74,7 @@ export async function ensureReferralCode(pool: pg.Pool, customerId: number): Pro
   return (await pool.query(`SELECT referral_code FROM customers WHERE id = $1`, [customerId])).rows[0].referral_code;
 }
 
-const LAYOUT = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+export const LAYOUT = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)} · Roofline</title>
 <link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png"><meta name="theme-color" content="#1f2a37">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Roofline">
@@ -212,7 +212,7 @@ ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="no
 <form method="post" action="/dashboard/domain/check"><button class="btn ghost" type="submit">Check now</button></form>${dom.last_error && dom.last_error !== "waiting for DNS" ? `<p class="muted">Note: ${esc(dom.last_error)}</p>` : ""}`)
   : `<p class="muted">Already own a domain? Connect it and your new site goes live there.</p>
 <form method="post" action="/dashboard/domain"><input name="domain" placeholder="yourcompany.com" required autocapitalize="none" autocomplete="off"><button class="btn" type="submit">Connect domain</button></form>
-<p class="muted">Don't have one? <a href="/dashboard/request-domain-help" onclick="document.querySelector('[data-tab=t-change]').click();document.querySelector('#t-change textarea').value='Please help me get a domain for my website.';document.getElementById('update').scrollIntoView();return false">Ask us to help</a>.</p>`}</div></section>
+<p class="muted">Don't have one? <b>A .com is included free.</b> <a class="btn ghost" href="/dashboard/domain/free">Pick your free domain</a></p>`}</div></section>
 <section class="card"><h2>Where leads go</h2><form method="post" action="/dashboard/settings">
 <label class="muted">Email for new leads</label><input name="lead_email" type="email" value="${esc(c.lead_email ?? c.email ?? "")}" required>
 <label class="muted">Cell for text alerts (coming soon)</label><input name="lead_phone" type="tel" value="${esc(c.lead_phone ?? "")}" placeholder="(555) 555-0123">
@@ -226,4 +226,14 @@ ${updateCard}
 ${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
 <section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
 </div></div></main>`);
+}
+
+/** Pick-a-name page for the included domain. Prices are never shown to the customer; it's included. */
+export function freeDomainPage(offers: { domain: string }[], note?: string) {
+  const list = offers.length
+    ? `<form method="post" action="/dashboard/domain/free">${offers.map((o, i) => `<label style="display:block;padding:10px 0;border-bottom:1px solid #eee"><input type="radio" name="domain" value="${esc(o.domain)}" ${i === 0 ? "checked" : ""}> <b>${esc(o.domain)}</b></label>`).join("")}
+<p class="muted">The domain is registered in our account for you and stays yours: ask anytime and we'll transfer it to you. Included while your plan is active (one per account). <a href="/terms#domains">Terms</a></p>
+<button class="btn" type="submit" onclick="this.disabled=true;this.textContent='Setting it up…';this.form.submit()">Get this domain</button></form>`
+    : `<p class="muted">We couldn't find an available name right now. Ask us in "Update your site" and we'll find one with you.</p>`;
+  return LAYOUT("Your free domain", `<div class="card" style="max-width:560px;margin:24px auto"><h2>Pick your free domain</h2>${note ? `<p class="muted">${esc(note)}</p>` : ""}${list}<p><a href="/dashboard">Back to dashboard</a></p></div>`);
 }

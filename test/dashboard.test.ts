@@ -94,3 +94,17 @@ describe("customer domains", () => {
     expect(await siteForHost(pool, "unknown-roofer.test")).toBeNull();
   });
 });
+
+describe("included domain", () => {
+  it("suggests clean .com names and never buys without keys or for test accounts", async () => {
+    const R = await import("../src/domains/registrar.js");
+    const s = R.suggestDomains("Acme Roofing & Gutters LLC", "Spokane");
+    expect(s[0]).toBe("acmeroofinggutters.com");
+    expect(s).toContain("acmeroofingguttersspokane.com");
+    expect(s.every((d) => /^[a-z0-9-]+\.com$/.test(d))).toBe(true);
+    expect(R.cityOf("12 Main St, Spokane, WA 99201")).toBe("Spokane");
+    expect(R.registrarReady()).toBe(false);
+    const r = await R.registerIncludedDomain(pool, 1, "acmeroofing.com");
+    expect(r.ok).toBe(false);                                    // cus_test1 is a sandbox customer
+  });
+});

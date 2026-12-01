@@ -115,3 +115,8 @@ Two follow-ups to email version A, same thread, business days 3 and 8, stop on r
 
 ## Domain connection + welcome email (2026-12-01)
 Built: dashboard "Your domain" (enter domain -> added as a Render custom domain -> DNS records shown -> auto-check every 10 min + Check now -> "live" email), host routing so a customer domain serves their live site with working lead forms, welcome email after checkout (once). Verified infra with demo-site.rooflinewebsites.com: Render verified + HTTPS issued within minutes. NOT yet: RENDER_API_KEY must be added to the Render web service env (owner) for the dashboard to add domains; apex A-record IP 216.24.57.1 is from memory (Render docs unreachable from here) and must be confirmed on the first real customer domain; full test with a real (sandbox) purchase pending.
+
+## Included free domain (built, not live)
+- `src/domains/registrar.ts`: name suggestions from business name + city, Porkbun bulk availability check (.com, non-premium, <= $15), one per paying live-mode customer, claim row first, dry run, then purchase with Idempotency-Key, DNS A/CNAME at Porkbun, Render custom domain. Failures delete the claim and log an exception.
+- Dashboard: "Pick your free domain" page. Terms: /terms#domains (customer owns it, transfer on request).
+- NOT live: needs PORKBUN_API_KEY/PORKBUN_SECRET and RENDER_API_KEY on Render, plus prepaid Porkbun credit. No real purchase has been made or tested. Sandbox customers are refused.

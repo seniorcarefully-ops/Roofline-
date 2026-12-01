@@ -298,6 +298,21 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (!r.ok) await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `domain connect: ${r.error}`]);
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.ok ? `Great. Now add the 2 records shown for ${r.domain}.` : r.error) });
         }
+        if (url.pathname === "/dashboard/domain/free") {
+          const R = await import("../domains/registrar.js");
+          const back = (m: string) => send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(m) });
+          if (!R.registrarReady()) return back("Free domains are almost ready. Ask us in \"Update your site\" and we'll set yours up.");
+          if (req.method === "POST") {
+            const r = await R.registerIncludedDomain(pool, cid, (await form()).get("domain") ?? "");
+            return back(r.ok ? `${r.domain} is yours! Your site will be live there within the hour. We'll email you.` : r.error);
+          }
+          if (await R.includedDomainUsed(pool, cid)) return back("Your included domain is already set up.");
+          let offers: { domain: string }[] = [];
+          try { offers = await R.domainOptions(pool, cid); } catch (e) {
+            await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `domain options: ${String(e).slice(0, 200)}`]);
+          }
+          return send(res, 200, D.freeDomainPage(offers), undefined, { "Cache-Control": "no-store" });
+        }
         if (url.pathname === "/dashboard/domain/check" && req.method === "POST") {
           const { checkDomain } = await import("../domains/domains.js");
           const d = (await pool.query(`SELECT id FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [cid])).rows[0];
