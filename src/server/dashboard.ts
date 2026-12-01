@@ -116,6 +116,17 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .install{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:18px}
 .install[hidden]{display:none}.install img{width:48px;height:48px;border-radius:12px}.install div{flex:1;display:grid}.install span{color:var(--ink2);font-size:14px}
 .install .x2{background:none;border:0;font-size:24px;color:var(--muted);cursor:pointer}
+.composer{border:1.5px solid var(--line);border-radius:18px;padding:10px 12px;background:#fff;margin:10px 0 12px}.composer:focus-within{border-color:var(--ink2)}
+.composer textarea{border:0;outline:0;width:100%;resize:vertical;font:16px/1.5 Inter,system-ui,sans-serif;padding:6px 4px;margin:0;min-height:72px;background:transparent}
+.composer .bar{display:flex;align-items:center;gap:10px}.composer .hint{flex:1;font-size:13px}.composer .btn{padding:10px 20px}
+.clip{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:8px 12px;font:600 14px Inter,sans-serif;color:var(--ink2)}
+.clip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.att{display:flex;gap:8px;flex-wrap:wrap;padding:4px 2px 8px}.chip{position:relative;width:72px;height:72px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.chip img{width:100%;height:100%;object-fit:cover}.chip button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;cursor:pointer;line-height:1}
+.ideas{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.idea{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font:500 13px Inter,sans-serif;color:var(--ink2);cursor:pointer}
+.h3{font-size:16px;margin:18px 0 10px}.reqs{list-style:none;padding:0;margin:0;display:grid;gap:10px}.reqs li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.reqs .when{color:var(--muted);font-size:13px;margin-right:8px}.reqs .reply{margin-top:6px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--ink2)}
+@media (max-width:600px){.composer .hint{display:none}.composer .bar{justify-content:space-between}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px}.tabs button{font:600 14px Inter,sans-serif;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;color:var(--ink2)}
 .tabs button.on{background:var(--night);color:#fff;border-color:var(--night)}.tab{display:none}.tab.on{display:block}
 .secs{display:grid;grid-template-columns:1fr 1fr;gap:18px}.sec,.tsec{border:1px solid var(--line);border-radius:14px;padding:16px}.sec b,.tsec b{display:block;margin-bottom:8px}
@@ -170,42 +181,36 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
   const up = (kind: string, label: string, multiple = false, ghost = false) => `<label class="btn ${ghost ? "ghost " : ""}up">${label}<input type="file" accept="image/png,image/jpeg,image/webp" data-kind="${kind}"${multiple ? " multiple" : ""} hidden></label>`;
   const textSec = (type: string, title: string, hint: string, val: string) => `<form method="post" action="/dashboard/section" class="tsec"><input type="hidden" name="type" value="${type}"><b>${title}</b>
 <textarea name="text" rows="3" maxlength="400" placeholder="${esc(hint)}">${esc(val)}</textarea><button class="btn ghost" type="submit">Save</button></form>`;
+  const kindLabel: Record<string, string> = { logo: "Logo", photo: "Site photo", team: "Team", gallery: "Project" };
+  const onSite = [...(logo ? [logo] : []), ...photos, ...team, ...gallery];
   const updateCard = `<section class="card wide" id="update"><h2>Update your site</h2>
-<div class="tabs" role="tablist"><button type="button" data-tab="t-change" class="on">Request a change</button><button type="button" data-tab="t-media">Photos &amp; logo</button><button type="button" data-tab="t-sections">Add a section</button></div>
-<div class="tab on" id="t-change"><p class="muted">Unlimited small edits, included: services, hours, wording, phone, service areas. Bigger projects (new pages, a full redesign) are quoted first.</p>
-<form method="post" action="/dashboard/request"><textarea name="body" rows="4" required maxlength="3000" placeholder="e.g. Add metal roofing to services and update our Saturday hours to 9-1."></textarea><button class="btn" type="submit">Send request</button></form>
-${reqs.length ? `<table>${reqs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.body)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ""}</td><td><span class="pill ${r.status === "done" ? "done" : "open"}">${esc(r.status.replace("_", " "))}</span></td></tr>`).join("")}</table>` : ""}</div>
-<div class="tab" id="t-media"><p class="muted">Your own logo and job photos replace our stock photos (your first photo becomes the big one at the top). Up to 12 photos.</p>
-<div class="media"><div><b>Logo</b>${logo ? `<div class="thumb logo"><img src="/a/${esc(logo.key)}" alt="Your logo">${del(logo.key)}</div>` : `<div class="thumb empty">No logo yet<br><span class="muted">Your name is shown in clean type</span></div>`}
-${up("logo", logo ? "Replace logo" : "Upload logo", false, true)}</div>
-<div><b>Photos (${photos.length}/12)</b><div class="grid6">${photos.map((p) => `<div class="thumb"><img src="/a/${esc(p.key)}" alt="">${del(p.key)}</div>`).join("")}</div>${photos.length < 12 ? up("photo", "Upload photos", true) : ""}</div></div></div>
-<div class="tab" id="t-sections"><p class="muted">Add ready-made sections to your site, free. Fill one in and it goes live after a quick check.</p>
-<div class="secs">
-<div class="sec"><b>Meet the team (${team.length}/8)</b><div class="grid6">${team.map((t) => { const [n, r] = String(t.caption ?? "").split("|"); return `<div class="thumb"><img src="/a/${esc(t.key)}" alt="">${del(t.key)}<span class="cap">${esc(n ?? "")}${r ? ` · ${esc(r)}` : ""}</span></div>`; }).join("")}</div>
-${team.length < 8 ? `<div class="row"><input id="tm-name" placeholder="Name (e.g. Mike Smith)"><input id="tm-role" placeholder="Role (e.g. Owner)"></div>${up("team", "Add photo + person")}` : ""}</div>
-<div class="sec"><b>Project gallery (${gallery.length}/12)</b><div class="grid6">${gallery.map((g) => `<div class="thumb"><img src="/a/${esc(g.key)}" alt="">${del(g.key)}${g.caption ? `<span class="cap">${esc(g.caption)}</span>` : ""}</div>`).join("")}</div>
-${gallery.length < 12 ? `<input id="gl-cap" placeholder="Caption (optional, e.g. Full replacement in Tacoma)">${up("gallery", "Add project photos", true)}` : ""}</div>
-${textSec("warranty", "Warranty", "e.g. 10-year workmanship warranty on every full replacement.", secText.warranty ?? "")}
-${textSec("financing", "Financing", "e.g. Financing available through GreenSky. Ask us about monthly payments.", secText.financing ?? "")}
-${textSec("certifications", "Certifications (one per line)", "e.g. GAF Certified Contractor", (secText.certifications ?? []).join("\n"))}
-</div></div>
-<p class="muted" id="upmsg"></p></section>
-<script>
-document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll(".tabs button,.tab").forEach(function(x){x.classList.remove("on")});b.classList.add("on");document.getElementById(b.dataset.tab).classList.add("on");try{localStorage.setItem("rl_tab",b.dataset.tab)}catch(e){}})});
-try{var t=localStorage.getItem("rl_tab");if(t&&document.querySelector('[data-tab="'+t+'"]'))document.querySelector('[data-tab="'+t+'"]').click()}catch(e){}
-document.querySelectorAll("input[type=file][data-kind]").forEach(function(inp){inp.addEventListener("change",async function(){
-  var msg=document.getElementById("upmsg"),kind=inp.dataset.kind,files=[].slice.call(inp.files).slice(0,12),caption="";
-  if(kind==="team"){var n=document.getElementById("tm-name").value.trim(),r=document.getElementById("tm-role").value.trim();if(n.length<2){msg.textContent="Add the person's name first.";inp.value="";return}caption=n+"|"+r;files=files.slice(0,1)}
-  if(kind==="gallery")caption=document.getElementById("gl-cap").value.trim();
-  for(var i=0;i<files.length;i++){msg.textContent="Uploading "+(i+1)+" of "+files.length+"...";
-    try{var bmp=await createImageBitmap(files[i]);var max=kind==="logo"?800:1800,s=Math.min(1,max/Math.max(bmp.width,bmp.height));
-      var c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
-      var data=kind==="logo"?c.toDataURL("image/png"):c.toDataURL("image/jpeg",0.84);
-      var r2=await fetch("/dashboard/upload",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:kind,data:data,w:c.width,h:c.height,caption:caption})}).then(function(x){return x.json()});
-      if(!r2.ok){msg.textContent=r2.error||"Upload failed.";return}}catch(e){msg.textContent="That file couldn't be read. Try a JPEG or PNG.";return}}
-  location.href="/dashboard?m="+encodeURIComponent("Uploaded. Your site is updating (about a minute).")+"#update";
-})});
-</script>`;
+<p class="muted">Tell us what to change, like you'd ask an assistant. Attach your logo or photos and say what they're for. Unlimited small edits are included; bigger projects (new pages, a redesign) are quoted first.</p>
+<form id="composer" class="composer" onsubmit="return false">
+<div id="att" class="att" hidden></div>
+<textarea id="msg" rows="3" maxlength="3000" placeholder="e.g. Here's our logo. Add these 3 job photos to a project gallery, and add metal roofing to our services."></textarea>
+<div class="bar"><label class="clip" title="Attach photos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l9.2-9.2a3.7 3.7 0 015.2 5.2l-9.2 9.2a1.8 1.8 0 01-2.6-2.6l8.5-8.5"/></svg><span>Photos</span><input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+<span class="muted hint">Logo, job photos, team photos. Up to 8.</span><button class="btn" id="send" type="button">Send</button></div>
+<p class="muted" id="upmsg"></p></form>
+<div class="ideas">${["Add a 10-year workmanship warranty", "Add metal roofing to services", "We're open Saturdays 9–1", "Add GAF Certified Contractor", "Change our phone number"].map((x) => `<button type="button" class="idea">${esc(x)}</button>`).join("")}</div>
+${reqs.length ? `<h3 class="h3">Your requests</h3><ul class="reqs">${reqs.map((r) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : "In progress"}</span></li>`).join("")}</ul>` : ""}
+${onSite.length ? `<h3 class="h3">Your photos on the site</h3><div class="grid6">${onSite.map((a) => { const [n] = String(a.caption ?? "").split("|"); return `<div class="thumb${a.kind === "logo" ? " logo" : ""}"><img src="/a/${esc(a.key)}" alt="">${del(a.key)}<span class="cap">${esc(kindLabel[a.kind] ?? "")}${a.kind === "team" && n ? ` · ${esc(n)}` : a.kind === "gallery" && a.caption ? ` · ${esc(a.caption)}` : ""}</span></div>`; }).join("")}</div>` : ""}
+</section>
+<script>(function(){
+var files=[],att=document.getElementById("att"),msg=document.getElementById("upmsg"),ta=document.getElementById("msg"),btn=document.getElementById("send");
+function draw(){att.hidden=!files.length;att.innerHTML="";files.forEach(function(f,i){var d=document.createElement("div");d.className="chip";var im=document.createElement("img");im.src=f.url;var x=document.createElement("button");x.type="button";x.textContent="×";x.title="Remove";x.onclick=function(){files.splice(i,1);draw()};d.appendChild(im);d.appendChild(x);att.appendChild(d)})}
+async function shrink(file){var bmp=await createImageBitmap(file);var s=Math.min(1,1800/Math.max(bmp.width,bmp.height));var c=document.createElement("canvas");c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  var png=file.type==="image/png"&&Math.max(bmp.width,bmp.height)<=1200;return {data:png?c.toDataURL("image/png"):c.toDataURL("image/jpeg",0.84),w:c.width,h:c.height,url:URL.createObjectURL(file)}}
+async function add(list){for(var i=0;i<list.length&&files.length<8;i++){if(!/^image\//.test(list[i].type))continue;try{files.push(await shrink(list[i]))}catch(e){msg.textContent="That file couldn't be read. Try a JPEG or PNG."}}draw()}
+document.getElementById("files").addEventListener("change",function(e){add(e.target.files);e.target.value=""});
+ta.addEventListener("paste",function(e){var it=[].slice.call((e.clipboardData||{}).files||[]);if(it.length){e.preventDefault();add(it)}});
+var cp=document.getElementById("composer");["dragover","drop"].forEach(function(t){cp.addEventListener(t,function(e){e.preventDefault();if(t==="drop")add(e.dataTransfer.files)})});
+document.querySelectorAll(".idea").forEach(function(b){b.onclick=function(){ta.value=(ta.value?ta.value+" ":"")+b.textContent+".";ta.focus()}});
+btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){msg.textContent="Type a message or attach a photo.";return}
+  btn.disabled=true;btn.textContent="Sending…";msg.textContent="";
+  try{var r=await fetch("/dashboard/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({body:body,images:files.map(function(f){return{data:f.data,w:f.w,h:f.h}})})}).then(function(x){return x.json()});
+    if(!r.ok){msg.textContent=r.error||"Something went wrong.";btn.disabled=false;btn.textContent="Send";return}
+    location.href="/dashboard?m="+encodeURIComponent(r.message)+"#update"}catch(e){msg.textContent="Couldn't send. Check your connection and try again.";btn.disabled=false;btn.textContent="Send"}};
+})();</script>`;
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;

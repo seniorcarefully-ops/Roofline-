@@ -276,13 +276,23 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.+New+leads+go+to+" + encodeURIComponent(le) });
         }
         if (url.pathname === "/dashboard/request" && req.method === "POST") {
-          const body = ((await form()).get("body") ?? "").trim().slice(0, 3000);
-          if (body.length < 3) return send(res, 302, "", "text/plain", { Location: "/dashboard" });
-          const r = await pool.query(`INSERT INTO change_requests(customer_id, body) VALUES ($1,$2) RETURNING id`, [cid, body]);
+          // Message box: JSON {body, images:[{data,w,h}]} from the page script, or a plain form post.
+          const isJson = String(req.headers["content-type"] ?? "").includes("application/json");
+          let body = "", images: { data: string; w?: number; h?: number }[] = [];
+          if (isJson) {
+            let x: any = {}; try { x = JSON.parse(await readBody(req, 30_000_000)); } catch { /* bad body */ }
+            body = String(x.body ?? "").trim().slice(0, 3000);
+            images = (Array.isArray(x.images) ? x.images : []).slice(0, 8).map((i: any) => ({ data: String(i?.data ?? "").replace(/^data:[^,]+,/, ""), w: Number(i?.w) || undefined, h: Number(i?.h) || undefined }))
+              .filter((i: any) => i.data.length > 100 && i.data.length < 6_000_000);
+          } else body = ((await form()).get("body") ?? "").trim().slice(0, 3000);
+          const done = (m: string) => isJson ? send(res, 200, JSON.stringify({ ok: true, message: m }), "application/json") : send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(m) });
+          if (body.length < 3 && !images.length) return isJson ? send(res, 200, JSON.stringify({ ok: false, error: "Type a message or attach a photo." }), "application/json") : send(res, 302, "", "text/plain", { Location: "/dashboard" });
+          const label = images.length ? `${body}${body ? " " : ""}[${images.length} photo${images.length > 1 ? "s" : ""} attached]` : body;
+          const r = await pool.query(`INSERT INTO change_requests(customer_id, body) VALUES ($1,$2) RETURNING id`, [cid, label]);
           // The AI site editor works on it in the background; anything it can't do goes to the owner.
-          import("../edits/editor.js").then((E) => E.processChangeRequest(pool, Number(r.rows[0].id)))
+          import("../edits/editor.js").then((E) => E.processMessage(pool, Number(r.rows[0].id), images))
             .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
-          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Got+it.+We'll+make+the+change+and+email+you+when+it's+done." });
+          return done("Got it. We'll make the change and email you when it's done (usually a few minutes).");
         }
         if (url.pathname === "/dashboard/upload" && req.method === "POST") {
           const A = await import("../edits/assets.js");

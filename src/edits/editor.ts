@@ -34,7 +34,7 @@ Allowed edits (anything else: needsHuman=true and no ops):
 - highlight: action add/remove, value = short statement they make about their business (e.g. "Family-owned since 1998", "Veteran-owned", "Free estimates", "10-year workmanship warranty").
 - accent: value = hex color they asked for (convert a plain color name like "navy" to a hex code).
 
-needsHuman=true (do not guess) for: photos or logos (we can't receive files here yet), new pages, a redesign, prices/discounts, anything about another company, reviews/testimonials text, and claims about licenses, insurance or bonding. Also if the request is unclear.
+needsHuman=true (do not guess) for: photos or logos (those are handled separately), new pages, a redesign, prices/discounts, anything about another company, reviews/testimonials text, and claims about licenses, insurance or bonding. Also if the request is unclear.
 summary: one friendly sentence in plain words describing what will change, written to the customer (e.g. "Added Metal Roofing to your services and updated Saturday hours to 9 AM–1 PM.").
 
 Current site: services=${JSON.stringify(cur.services)}; serviceArea=${JSON.stringify(cur.serviceArea)}; hours=${JSON.stringify(cur.hours)}; highlights=${JSON.stringify(cur.highlights)}; headline=${JSON.stringify(cur.headline)}.`;
@@ -57,7 +57,7 @@ export function toOps(raw: any[]): Op[] {
 
 const RISKY_CLAIM = /licen[sc]|insur|bond/i;
 
-export async function processChangeRequest(pool: pg.Pool, requestId: number): Promise<{ status: string; note: string }> {
+export async function processChangeRequest(pool: pg.Pool, requestId: number, textOverride?: string, prefix = ""): Promise<{ status: string; note: string }> {
   const r = (await pool.query(`SELECT cr.*, c.prospect_id, COALESCE(c.email, c.lead_email) AS email FROM change_requests cr JOIN customers c ON c.id = cr.customer_id WHERE cr.id = $1`, [requestId])).rows[0];
   if (!r || r.status !== "open") return { status: "skipped", note: "not open" };
   const escalate = async (why: string) => {
@@ -73,14 +73,14 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number): Pr
     model: CONVERSATION_MODEL, max_tokens: 2000,
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
     system: SYSTEM({ services: brief.services ?? [], serviceArea: brief.serviceArea ?? [], hours: brief.hours ?? null, highlights: brief.facts?.highlights ?? [], headline: brief.headline ?? null }),
-    messages: [{ role: "user", content: `<change_request>\n${String(r.body).slice(0, 3000)}\n</change_request>` }],
+    messages: [{ role: "user", content: `<change_request>\n${String(textOverride ?? r.body).slice(0, 3000)}\n</change_request>` }],
   } as any);
   if ((msg as any).stop_reason === "refusal") return escalate("model refused");
   const d = JSON.parse(msg.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join(""));
   const ops = toOps(d.ops);
-  if ((d.needsHuman || !ops.length) && /photo|picture|image|logo/i.test(`${d.reason} ${r.body}`)) {
+  if ((d.needsHuman || !ops.length) && /photo|picture|image|logo/i.test(`${d.reason} ${textOverride ?? r.body}`)) {
     await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`,
-      [requestId, `You can add your logo and photos yourself under "Your photos & logo" in this dashboard. They go live on your site automatically.`]);
+      [requestId, `To add a photo or logo, attach it with the photo button in the message box and tell us what it's for. It goes live on your site automatically.`]);
     return { status: "redirected", note: "pointed to uploads" };
   }
   if (d.needsHuman || !ops.length) return escalate(d.reason || "outside automatic edits");
@@ -101,7 +101,7 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number): Pr
     await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [r.prospect_id, JSON.stringify(before)]); // undo
     return escalate(`rebuild not approved: ${JSON.stringify(out.checks?.filter((c: any) => !c.pass) ?? out.error).slice(0, 300)}`);
   }
-  const note = String(d.summary || "Your change is live.").slice(0, 300);
+  const note = `${prefix}${String(d.summary || "Your change is live.")}`.slice(0, 500);
   await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`, [requestId, note]);
   if (r.email) {
     const { sendEmail } = await import("../leads/email.js");
@@ -130,4 +130,34 @@ export async function interpret(text: string, cur = { services: ["Roof Repair", 
   const risky = ops.some((o) => o.field === "highlight" && RISKY_CLAIM.test(o.value));
   return { needsHuman: d.needsHuman || !ops.length || risky, reason: d.reason, summary: d.summary,
     check: d.needsHuman || !ops.length || risky ? null : applyOps({}, ops, { services: cur.services, serviceArea: cur.serviceArea }, 0) };
+}
+
+/** The dashboard message box: text plus optional images, handled like a chat with an AI assistant. */
+export async function processMessage(pool: pg.Pool, requestId: number, images: { data: string; w?: number; h?: number }[] = []) {
+  const r = (await pool.query(`SELECT cr.*, COALESCE(c.email, c.lead_email) AS email FROM change_requests cr JOIN customers c ON c.id = cr.customer_id WHERE cr.id = $1`, [requestId])).rows[0];
+  if (!r) return { status: "missing", note: "" };
+  const { mentionsSection, handleMedia } = await import("./media.js");
+  if (!images.length && !mentionsSection(r.body)) return processChangeRequest(pool, requestId);
+  const m = await handleMedia(pool, Number(r.customer_id), r.body, images);
+  if (!m.ok) return processChangeRequest(pool, requestId);
+  const did = Object.values(m.added).reduce((a, b) => a + b, 0) + m.sections;
+  const extra = m.problems.length ? ` (Note: ${m.problems.join("; ")}.)` : "";
+  if (did) {
+    const { applyAssetsToSite } = await import("./assets.js");
+    const out = await applyAssetsToSite(pool, Number(r.customer_id));
+    if (out.status !== "live") {
+      await pool.query(`UPDATE change_requests SET status = 'in_progress', note = $2, updated_at = now() WHERE id = $1`, [requestId, "We're on it. A team member will finish this one."]);
+      return { status: "escalated", note: "media rebuild not approved" };
+    }
+  }
+  if (m.otherRequest) return processChangeRequest(pool, requestId, m.otherRequest, did ? `${m.summary} ` : "");
+  const note = (did ? m.summary || "Your site is updated." : "We couldn't use those images on your site.") + extra;
+  await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`, [requestId, note.slice(0, 500)]);
+  if (did && r.email) {
+    const { sendEmail } = await import("../leads/email.js");
+    await sendEmail({ to: r.email, from: "Roofline Websites <hello@mail.rooflinewebsites.com>", subject: "Your website is updated",
+      text: `${note}\n\nSee it in your dashboard: https://rooflinewebsites.com/dashboard`,
+      html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>${note.replace(/[<>&]/g, "")}</p><p><a href="https://rooflinewebsites.com/dashboard">See it in your dashboard</a></p></div>` }).catch(() => {});
+  }
+  return { status: did ? "done" : "nothing", note };
 }

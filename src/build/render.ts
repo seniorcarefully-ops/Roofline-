@@ -263,6 +263,7 @@ input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transpar
 footer{padding:44px 0;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px}footer a{color:var(--ink2)}
 footer .cr{flex-basis:100%;font-size:12.5px}footer .cr a{color:var(--muted)}
+footer .owner{font-size:12.5px;color:var(--muted)}
 #rl-bar{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;background:rgba(11,15,23,.42);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:#e5e7eb;border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.28),inset 0 0 0 1px rgba(255,255,255,.16);overflow:hidden}
 #rl-fade{position:fixed;left:0;right:0;bottom:0;height:170px;z-index:49;pointer-events:none;background:linear-gradient(180deg,rgba(11,15,23,0),rgba(11,15,23,.35))}
 #rl-bar .t,#rl-bar .p{text-shadow:0 1px 2px rgba(0,0,0,.35)}
@@ -396,7 +397,7 @@ ${live ? consent.replace('class="qnote"', 'class="note"') : `<p class="note">Pre
 </form></div></section>
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${name}${lic ? ` · WA contractor license #${esc(lic.number)}` : ""}</span>${tel ? `<a href="${tel}">${phone}</a>` : ""}
-${credits.some((p) => p.author) ? `<span class="cr">Photos: ${credits.filter((p) => p.author).filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span>` : ""}</div></footer>
+${credits.some((p) => p.author) ? `<span class="cr">Photos: ${credits.filter((p) => p.author).filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span>` : ""}${live ? `<a class="owner" href="https://rooflinewebsites.com/login" rel="nofollow">Owner login</a>` : ""}</div></footer>
 ${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
 <script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
 new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}
