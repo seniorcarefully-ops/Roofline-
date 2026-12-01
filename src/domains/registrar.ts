@@ -12,7 +12,7 @@ export const MAX_PRICE_CENTS = Number(process.env.DOMAIN_MAX_CENTS ?? 1500);
 
 export const registrarReady = () => !!(process.env.PORKBUN_API_KEY && process.env.PORKBUN_SECRET);
 
-async function pb(path: string, body: Record<string, unknown> = {}, idem?: string) {
+export async function pb(path: string, body: Record<string, unknown> = {}, idem?: string) {
   if (!registrarReady()) throw new Error("registrar not configured");
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (idem) headers["Idempotency-Key"] = idem;
@@ -99,6 +99,8 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
     return { ok: false as const, error: userMsg };
   };
   try {
+    const f = await (await import("./funding.js")).ensureFunds(pool, offer.cents, `register-${domain}`);
+    if (!f.ok) return fail(`funding: ${(f as any).error}`, "We couldn't register it right now. We've been notified and will finish it for you.");
     const dry = await pb(`/domain/create/${domain}`, { cost: offer.cents, agreeToTerms: "yes", dryRun: true });
     if (dry.wouldSucceed === false || dry.sufficientFunds === false) return fail(`dry run refused ${JSON.stringify(dry).slice(0, 200)}`, "We couldn't register it right now. We've been notified and will finish it for you.");
     await pb(`/domain/create/${domain}`, { cost: offer.cents, agreeToTerms: "yes" }, idem);
@@ -121,6 +123,9 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
 export async function probeRegistrar(name = "Acme Roofing", city = "Spokane") {
   const out: Record<string, unknown> = { ready: registrarReady() };
   try { const b = await pb("/account/balance"); out.balance = b.balance ?? b.display ?? b; } catch (e) { out.balance = String(e); }
+  try { out.scopes = (await pb("/ping")).scopes; } catch (e) { out.scopes = String(e); }
+  try { const t = await pb("/account/autoTopup", { enabled: true, threshold: 3000, amount: 5000, dryRun: true }); out.autoTopupDry = { cardOnFile: t.paymentMethodOnFile, cards: (t.cards ?? []).length, wouldSucceed: t.wouldSucceed }; } catch (e) { out.autoTopupDry = String(e); }
+  try { const t = await pb("/account/topup", { amount: 500, dryRun: true }); out.topupDry = { wouldSucceed: t.wouldSucceed, chargesThisMonth: t.chargesThisMonth, message: t.message }; } catch (e) { out.topupDry = String(e); }
   try {
     const offers = await availableDomains(suggestDomains(name, city));
     out.offers = offers.slice(0, 5);
@@ -161,17 +166,7 @@ export async function syncAutoRenew(pool: pg.Pool) {
       await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('domain',$1,$2)`, [String(r.id), `auto-renew ${r.domain}: ${String(e).slice(0, 200)}`]);
     }
   }
-  // Renewals and new domains come out of prepaid credit. Flag a low balance; nothing is topped up automatically.
-  try {
-    const cents = Number((await pb("/account/balance")).balance ?? 0);
-    out.balanceCents = cents;
-    if (cents < Number(process.env.DOMAIN_LOW_BALANCE_CENTS ?? 2500)) {
-      const msg = `Porkbun credit is low: $${(cents / 100).toFixed(2)}. Add funds so customer domain renewals and new domains don't fail.\n\nAdd credit: https://porkbun.com/account/credit (or tell Claude "add $50").`;
-      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('system','porkbun',$1)`, [msg.split("\n")[0]]);
-      await (await import("../leads/email.js")).notifyOwner(pool, "porkbun_low", `Porkbun credit low ($${(cents / 100).toFixed(2)})`, msg).catch(() => {});
-    }
-    if (out.errors) await (await import("../leads/email.js")).notifyOwner(pool, "autorenew_errors", "domain auto-renew problem",
-      `${out.errors} customer domain(s) couldn't have auto-renew updated at Porkbun. Details are in the exceptions log; Claude can fix this.`).catch(() => {});
-  } catch { /* key problems surface above */ }
+  if (out.errors) await (await import("../leads/email.js")).notifyOwner(pool, "autorenew_errors", "domain auto-renew problem",
+    `${out.errors} customer domain(s) couldn't have auto-renew updated at Porkbun. Details are in the exceptions log.`).catch(() => {});
   return out;
 }

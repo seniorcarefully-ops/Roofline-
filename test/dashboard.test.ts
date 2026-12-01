@@ -134,3 +134,13 @@ describe("domain connect", () => {
     expect(pubKeyTxt("a".repeat(450))).toHaveLength(3);
   });
 });
+
+describe("domain funding", () => {
+  it("tops up before credit would drop under the floor", async () => {
+    const { topupNeeded } = await import("../src/domains/funding.js");
+    expect(topupNeeded(5000, 1181, 3000, 5000)).toBe(0);          // $50 - $11.81 still above $30
+    expect(topupNeeded(3500, 1181, 3000, 5000)).toBe(5000);       // would dip under: add $50
+    expect(topupNeeded(0, 20 * 1300, 3000, 5000)).toBe(29000);    // many renewals due: cover all
+    expect(topupNeeded(0, 10_000_00, 3000, 5000)).toBe(50000);    // capped at Porkbun's $500 max per top-up
+  });
+});

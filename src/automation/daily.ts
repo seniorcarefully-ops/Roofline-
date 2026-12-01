@@ -81,6 +81,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   });
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
+  await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));
   await step("domainRenewals", async () => (await import("../domains/registrar.js")).syncAutoRenew(pool));
   await step("edits", async () => (await import("../edits/editor.js")).processOpenRequests(pool));
   report.finishedAt = new Date().toISOString();
