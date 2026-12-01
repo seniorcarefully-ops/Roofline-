@@ -126,4 +126,4 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Official dc-template-linter: fast-track (-merge-or-fail), full check and logo check all pass (exit 0).
 - Signing key: private key stored only as Render env DC_PRIVATE_KEY; public key TXT published at `_dck1.dc.rooflinewebsites.com`.
 - Dashboard: detects the DNS provider from nameservers (guide + link), and shows "Connect automatically" only when the provider supports Domain Connect AND has onboarded our template. Today no provider has, so everyone sees the guide.
-- NOT submitted. Still needed: Online Editor apex + subdomain test links, then the PR (`docs/domain-connect/PR.md`) to Domain-Connect/Templates, which requires Micah's OK and a GitHub account.
+- Submitted: https://github.com/Domain-Connect/Templates/pull/3587 (open, 2026-12-01). After merge, each DNS provider onboards it on its own schedule.
