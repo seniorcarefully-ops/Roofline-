@@ -73,6 +73,22 @@ export function createApp(pool: pg.Pool) {
         if (limited(bucket, ip) || limited(bucket, "*") || (bucket !== "page" && limited("page", ip)))
           return send(res, 429, "Too many requests. Please wait a bit and try again.", "text/plain", { "Retry-After": "60" });
       }
+      // Customer's own domain: serve their live site (leads post to /l/<token>, images load from our domain).
+      if (req.headers.host && !/^(www\.)?rooflinewebsites\.com(:\d+)?$/i.test(req.headers.host)) {
+        const { siteForHost } = await import("../domains/domains.js");
+        const site = await siteForHost(pool, req.headers.host);
+        if (site && !/^\/(l|a)\//.test(url.pathname)) {
+          if (url.pathname === "/robots.txt") return send(res, 200, "User-agent: *\nAllow: /\n", "text/plain");
+          if (req.method !== "GET" || url.pathname !== "/") return send(res, 301, "", "text/plain", { Location: "/" });
+          const pv = await approvedPreview(pool, site.token);
+          if (!pv) return send(res, 503, "This site is being updated. Please check back in a minute.", "text/plain");
+          const brief = BuildBrief.parse(pv.brief);
+          const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
+          const pc = NicheConfig.parse(pv.config);
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}` }), undefined, { "Cache-Control": "no-store" });
+        }
+      }
+
       // Persona (Cole) polaroid per niche: /assets/persona/<niche>.jpg; old URL kept for roofing.
       const pm = url.pathname === "/assets/cole.jpg" ? ["", "roofing"] : url.pathname.match(/^\/assets\/persona\/([a-z_]{2,40})\.jpg$/);
       if (req.method === "GET" && pm) {
@@ -276,6 +292,18 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (r.ok) A.applyAssetsToSite(pool, cid).catch(() => {}); // rebuild + review in the background
           return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
         }
+        if (url.pathname === "/dashboard/domain" && req.method === "POST") {
+          const { connectDomain } = await import("../domains/domains.js");
+          const r = await connectDomain(pool, cid, (await form()).get("domain") ?? "");
+          if (!r.ok) await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `domain connect: ${r.error}`]);
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.ok ? `Great. Now add the 2 records shown for ${r.domain}.` : r.error) });
+        }
+        if (url.pathname === "/dashboard/domain/check" && req.method === "POST") {
+          const { checkDomain } = await import("../domains/domains.js");
+          const d = (await pool.query(`SELECT id FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [cid])).rows[0];
+          const r = d ? await checkDomain(pool, Number(d.id)) : { status: "missing" };
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.status === "live" ? "Your site is live on your domain!" : "Not connected yet. DNS changes can take a few hours. We'll keep checking and email you.") });
+        }
         if (url.pathname === "/dashboard/section" && req.method === "POST") {
           const A = await import("../edits/assets.js");
           const f = await form(); const type = f.get("type");
@@ -390,7 +418,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (!secret) return send(res, 503, "webhook not configured", "text/plain");
         const body = await readBody(req);
         if (!verifyWebhook(body, String(req.headers["stripe-signature"] ?? ""), secret)) return send(res, 400, "bad signature", "text/plain");
-        await handleEvent(pool, JSON.parse(body));
+        const ev = JSON.parse(body);
+        const fresh = await handleEvent(pool, ev);
+        if (fresh && ev.type === "checkout.session.completed" && ev.data?.object?.mode === "subscription") {
+          // Welcome email (once per customer), outside the billing transaction.
+          const cu = await pool.query(`SELECT id FROM customers WHERE stripe_customer_id = $1`, [ev.data.object.customer]);
+          if (cu.rowCount) (await import("../onboarding/welcome.js")).sendWelcome(pool, Number(cu.rows[0].id)).catch((e) => console.error("welcome email failed:", e.message));
+        }
         return send(res, 200, "ok", "text/plain");
       }
 

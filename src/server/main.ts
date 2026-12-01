@@ -6,3 +6,5 @@ const pool = createPool();
 await migrate(pool);
 const port = Number(process.env.PORT ?? 3000);
 createApp(pool).listen(port, () => console.log(`Roofline server on :${port}`));
+// Customers' domains: check pending DNS every 10 minutes so sites go live soon after they add the records.
+setInterval(() => { import("../domains/domains.js").then((D) => D.checkPendingDomains(pool)).catch((e) => console.error("domain check failed:", e.message)); }, 10 * 60_000).unref();

@@ -92,6 +92,7 @@ main{padding:28px 0 60px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18
 .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
 input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);margin:6px 0 10px}
 .muted{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:14.5px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.dom{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}.dom b{display:block}.dns{margin:8px 0}.dns code{font-size:13px;background:var(--soft);padding:2px 6px;border-radius:6px}
 .install{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:18px}
 .install[hidden]{display:none}.install img{width:48px;height:48px;border-radius:12px}.install div{flex:1;display:grid}.install span{color:var(--ink2);font-size:14px}
 .install .x2{background:none;border:0;font-size:24px;color:var(--muted);cursor:pointer}
@@ -136,6 +137,8 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
   const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
   const reqs = (await pool.query(`SELECT body, status, note, created_at FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
+  const dom = (await pool.query(`SELECT domain, status, last_error FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [customerId])).rows[0];
+  const { dnsInstructions } = await import("../domains/domains.js");
   const d = (x: any) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const assets = (await pool.query(`SELECT kind, key, caption FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
   const logo = assets.find((a) => a.kind === "logo"); const photos = assets.filter((a) => a.kind === "photo");
@@ -200,7 +203,16 @@ btn.onclick=function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden
 document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStorage.setItem("rl_inst_off","1")}catch(e){}};})();</script>
 <div class="grid">
 <section class="card"><h2>Your website</h2><p class="muted">Status: <b>${esc(c.sub_status ?? "setting up")}</b></p>
-${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}</section>
+${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}
+<div class="dom"><b>Your domain</b>${dom ? (dom.status === "live"
+  ? `<p>✅ Live at <a href="https://${esc(dom.domain)}" target="_blank" rel="noopener">${esc(dom.domain)}</a></p>`
+  : `<p class="muted">Connecting <b>${esc(dom.domain)}</b>. Add these 2 records where you bought your domain (GoDaddy, Namecheap, Google, etc.):</p>
+<table class="dns"><tr><th>Type</th><th>Host / Name</th><th>Value / Points to</th></tr>${dnsInstructions(dom.domain).map((r) => `<tr><td>${r.type}</td><td>${r.host}</td><td><code>${r.value}</code></td></tr>`).join("")}</table>
+<p class="muted">Delete any other A or CNAME records for @ and www first. Changes can take from a few minutes to a few hours. We check automatically and email you when it's live.</p>
+<form method="post" action="/dashboard/domain/check"><button class="btn ghost" type="submit">Check now</button></form>${dom.last_error && dom.last_error !== "waiting for DNS" ? `<p class="muted">Note: ${esc(dom.last_error)}</p>` : ""}`)
+  : `<p class="muted">Already own a domain? Connect it and your new site goes live there.</p>
+<form method="post" action="/dashboard/domain"><input name="domain" placeholder="yourcompany.com" required autocapitalize="none" autocomplete="off"><button class="btn" type="submit">Connect domain</button></form>
+<p class="muted">Don't have one? <a href="/dashboard/request-domain-help" onclick="document.querySelector('[data-tab=t-change]').click();document.querySelector('#t-change textarea').value='Please help me get a domain for my website.';document.getElementById('update').scrollIntoView();return false">Ask us to help</a>.</p>`}</div></section>
 <section class="card"><h2>Where leads go</h2><form method="post" action="/dashboard/settings">
 <label class="muted">Email for new leads</label><input name="lead_email" type="email" value="${esc(c.lead_email ?? c.email ?? "")}" required>
 <label class="muted">Cell for text alerts (coming soon)</label><input name="lead_phone" type="tel" value="${esc(c.lead_phone ?? "")}" placeholder="(555) 555-0123">

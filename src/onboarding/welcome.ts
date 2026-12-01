@@ -1,0 +1,36 @@
+import type pg from "pg";
+
+/** One-time welcome email after purchase: how to log in and the 3 first steps. */
+export async function sendWelcome(pool: pg.Pool, customerId: number) {
+  const c = (await pool.query(`UPDATE customers SET welcome_sent_at = now() WHERE id = $1 AND welcome_sent_at IS NULL
+    RETURNING COALESCE(email, lead_email) AS email`, [customerId])).rows[0];
+  if (!c?.email) return { sent: false };
+  const { sendEmail } = await import("../leads/email.js");
+  const dash = "https://rooflinewebsites.com/login";
+  const text = `Welcome to Roofline Websites! Your new website is yours.
+
+Here's how to get started (about 10 minutes):
+
+1. Log in to your dashboard: ${dash}
+   Enter this email address and we'll send you a 6-digit code. No password.
+
+2. Connect your domain (in "Your website"). If you already own one, we show you the 2 records to add. If not, just ask and we'll help.
+
+3. Make it yours (in "Update your site"): add your logo, job photos, your team, your warranty. Ask for any change in plain words.
+
+Every estimate request from your site goes straight to this email and into your dashboard.
+
+Tip: add the Roofline app to your phone's home screen from the dashboard.
+
+Questions? Ask in your dashboard anytime.
+Roofline Websites`;
+  const html = `<div style="font:16px/1.55 system-ui,sans-serif;color:#111827;max-width:540px"><h2 style="margin:0 0 10px">Welcome to Roofline Websites!</h2>
+<p>Your new website is yours. Here's how to get started (about 10 minutes):</p>
+<ol style="padding-left:20px"><li style="margin-bottom:10px"><b>Log in to your dashboard.</b> Enter this email address and we'll send you a 6-digit code. No password.<br><a href="${dash}" style="display:inline-block;margin-top:8px;background:#e4572e;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600">Open my dashboard</a></li>
+<li style="margin-bottom:10px"><b>Connect your domain</b> (under "Your website"). We show you the 2 records to add. No domain yet? Just ask and we'll help.</li>
+<li><b>Make it yours</b> (under "Update your site"): your logo, job photos, your team, your warranty. Ask for any change in plain words.</li></ol>
+<p>Every estimate request from your site goes straight to this email and into your dashboard.</p>
+<p style="color:#6b7280;font-size:14px">Tip: add the Roofline app to your phone's home screen from the dashboard.</p></div>`;
+  await sendEmail({ to: c.email, from: "Roofline Websites <hello@mail.rooflinewebsites.com>", subject: "Welcome! Here's how to get your new website live", text, html });
+  return { sent: true };
+}

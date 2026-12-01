@@ -78,3 +78,19 @@ describe("app + code login", () => {
     expect((await fetch(`${base}/app/icon-512.png`)).headers.get("content-type")).toBe("image/png");
   });
 });
+
+describe("customer domains", () => {
+  it("normalizes domains and refuses ours", async () => {
+    const { normalizeDomain, dnsInstructions } = await import("../src/domains/domains.js");
+    expect(normalizeDomain("https://WWW.Acme-Roofing.com/about?x=1")).toBe("acme-roofing.com");
+    expect(normalizeDomain("acme roofing")).toBeNull();
+    expect(normalizeDomain("rooflinewebsites.com")).toBeNull();
+    expect(normalizeDomain("foo.onrender.com")).toBeNull();
+    expect(dnsInstructions("acme.com").map((r) => r.type)).toEqual(["A", "CNAME"]);
+  });
+  it("routes a connected domain to the customer's site", async () => {
+    const { siteForHost } = await import("../src/domains/domains.js");
+    expect(await siteForHost(pool, "rooflinewebsites.com")).toBeNull();
+    expect(await siteForHost(pool, "unknown-roofer.test")).toBeNull();
+  });
+});
