@@ -120,3 +120,9 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - `src/domains/registrar.ts`: name suggestions from business name + city, Porkbun bulk availability check (.com, non-premium, <= $15), one per paying live-mode customer, claim row first, dry run, then purchase with Idempotency-Key, DNS A/CNAME at Porkbun, Render custom domain. Failures delete the claim and log an exception.
 - Dashboard: "Pick your free domain" page. Terms: /terms#domains (customer owns it, transfer on request).
 - NOT live: needs PORKBUN_API_KEY/PORKBUN_SECRET and RENDER_API_KEY on Render, plus prepaid Porkbun credit. No real purchase has been made or tested. Sandbox customers are refused.
+
+## Domain Connect (one-click connect for existing domains)
+- Template `docs/domain-connect/rooflinewebsites.com.website.json`: 2 fixed records, signed, no variables. Passes the official JSON schema; logo URL serves 200.
+- Signing key: private key stored only as Render env DC_PRIVATE_KEY; public key TXT published at `_dck1.dc.rooflinewebsites.com`.
+- Dashboard: detects the DNS provider from nameservers (guide + link), and shows "Connect automatically" only when the provider supports Domain Connect AND has onboarded our template. Today no provider has, so everyone sees the guide.
+- NOT submitted. Still needed: official linter run (install was blocked in this sandbox), Online Editor apex + subdomain test links, then the PR (`docs/domain-connect/PR.md`) to Domain-Connect/Templates, which requires Micah's OK and a GitHub account.

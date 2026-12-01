@@ -108,3 +108,18 @@ describe("included domain", () => {
     expect(r.ok).toBe(false);                                    // cus_test1 is a sandbox customer
   });
 });
+
+describe("domain connect", () => {
+  it("detects providers by nameserver and signs verifiably", async () => {
+    const { providerFromNs, signQuery, pubKeyTxt } = await import("../src/domains/domainconnect.js");
+    expect(providerFromNs(["ns51.domaincontrol.com."])?.name).toBe("GoDaddy");
+    expect(providerFromNs(["dns1.registrar-servers.com"])?.name).toBe("Namecheap");
+    expect(providerFromNs(["ns1.unknown.test"])).toBeNull();
+    const { generateKeyPairSync, createVerify } = await import("node:crypto");
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const q = "domain=acme.com&redirect_uri=x&state=d1";
+    const sig = signQuery(q, privateKey.export({ type: "pkcs8", format: "pem" }) as string);
+    expect(createVerify("RSA-SHA256").update(q).verify(publicKey, sig, "base64")).toBe(true);
+    expect(pubKeyTxt("a".repeat(450))).toHaveLength(3);
+  });
+});

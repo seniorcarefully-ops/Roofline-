@@ -139,6 +139,8 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
   const reqs = (await pool.query(`SELECT body, status, note, created_at FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
   const dom = (await pool.query(`SELECT domain, status, last_error FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [customerId])).rows[0];
   const { dnsInstructions } = await import("../domains/domains.js");
+  let det: { provider: { name: string; url: string } | null; connectUrl: string | null } = { provider: null, connectUrl: null };
+  if (dom && dom.status !== "live") det = await (await import("../domains/domainconnect.js")).detectDomain(dom.domain, `d${customerId}`).catch(() => det);
   const d = (x: any) => new Date(x).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const assets = (await pool.query(`SELECT kind, key, caption FROM customer_assets WHERE customer_id = $1 ORDER BY created_at`, [customerId])).rows;
   const logo = assets.find((a) => a.kind === "logo"); const photos = assets.filter((a) => a.kind === "photo");
@@ -206,7 +208,7 @@ document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStor
 ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}
 <div class="dom"><b>Your domain</b>${dom ? (dom.status === "live"
   ? `<p>✅ Live at <a href="https://${esc(dom.domain)}" target="_blank" rel="noopener">${esc(dom.domain)}</a></p>`
-  : `<p class="muted">Connecting <b>${esc(dom.domain)}</b>. Add these 2 records where you bought your domain (GoDaddy, Namecheap, Google, etc.):</p>
+  : `${det.connectUrl ? `<p><b>One click:</b> log in to ${esc(det.provider?.name ?? "your domain provider")} and approve. We never see your password.</p><a class="btn" href="${esc(det.connectUrl)}">Connect automatically</a><p class="muted">Or add the records yourself:</p>` : ""}<p class="muted">Connecting <b>${esc(dom.domain)}</b>. ${det.provider ? `Your domain is managed at <b>${esc(det.provider.name)}</b>${det.provider.url ? ` (<a href="${esc(det.provider.url)}" target="_blank" rel="noopener">open ${esc(det.provider.name)}</a>)` : ""}. Find its DNS settings and add` : "Add"} these 2 records${det.provider ? "" : " where you bought your domain (GoDaddy, Namecheap, etc.)"}. If a record with the same Type and Host already exists, edit it instead:</p>
 <table class="dns"><tr><th>Type</th><th>Host / Name</th><th>Value / Points to</th></tr>${dnsInstructions(dom.domain).map((r) => `<tr><td>${r.type}</td><td>${r.host}</td><td><code>${r.value}</code></td></tr>`).join("")}</table>
 <p class="muted">Delete any other A or CNAME records for @ and www first. Changes can take from a few minutes to a few hours. We check automatically and email you when it's live.</p>
 <form method="post" action="/dashboard/domain/check"><button class="btn ghost" type="submit">Check now</button></form>${dom.last_error && dom.last_error !== "waiting for DNS" ? `<p class="muted">Note: ${esc(dom.last_error)}</p>` : ""}`)

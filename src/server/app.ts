@@ -298,6 +298,10 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (!r.ok) await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(cid), `domain connect: ${r.error}`]);
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.ok ? `Great. Now add the 2 records shown for ${r.domain}.` : r.error) });
         }
+        if (url.pathname === "/dashboard/domain/connected") {
+          const ok = !url.searchParams.get("error");
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(ok ? "Approved! Your site will be live on your domain shortly. We'll email you." : "The connection wasn't approved. You can try again or add the 2 records yourself.") });
+        }
         if (url.pathname === "/dashboard/domain/free") {
           const R = await import("../domains/registrar.js");
           const back = (m: string) => send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(m) });
