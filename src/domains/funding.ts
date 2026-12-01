@@ -39,6 +39,29 @@ export async function ensureFunds(pool: pg.Pool, needCents: number, why: string)
   }
 }
 
+/** Share of a monthly limit used, 0..1+. Pure, tested. */
+export const usedShare = (spent: number, limit: number | null | undefined) => (limit && limit > 0 ? spent / limit : 0);
+
+/** Email Micah once 75% of either Porkbun monthly cap (purchases or top-ups) is used, so he can raise it in time. */
+export async function checkSpendLimits(pool: pg.Pool) {
+  const r = await fetch("https://api.porkbun.com/api/json/v3/account/apiSettings", {
+    headers: { "X-API-Key": process.env.PORKBUN_API_KEY ?? "", "X-Secret-API-Key": process.env.PORKBUN_SECRET ?? "" } });
+  const d: any = await r.json().catch(() => ({}));
+  if (d.status !== "SUCCESS") throw new Error(`Porkbun apiSettings: ${d.message ?? r.status}`);
+  const caps = [
+    { name: "purchases", spent: Number(d.spendLimit?.spent ?? d.monthlySpend ?? 0), limit: d.spendLimit?.limit },
+    { name: "top-ups", spent: Number(d.topupLimit?.added ?? 0), limit: d.topupLimit?.limit },
+  ];
+  const month = new Date().toISOString().slice(0, 7);
+  for (const c of caps) {
+    const share = usedShare(c.spent, c.limit);
+    if (share >= 0.75)
+      await alert(pool, `porkbun_limit_${c.name}_${month}`, `Porkbun ${c.name} limit ${Math.round(share * 100)}% used`,
+        `This month we've used $${(c.spent / 100).toFixed(2)} of the $${(Number(c.limit) / 100).toFixed(2)} Porkbun monthly ${c.name} limit.\n\nRaise it at https://porkbun.com/account/api so customer domains don't fail.`);
+  }
+  return caps;
+}
+
 /** Daily: keep Porkbun's own auto top-up on as a backstop, and pre-fund renewals due in the next 45 days. */
 export async function dailyFunding(pool: pg.Pool) {
   const out: Record<string, unknown> = {};
@@ -57,5 +80,6 @@ export async function dailyFunding(pool: pg.Pool) {
     AND registered_at + make_interval(years => extract(year from age(now(), registered_at))::int + 1) < now() + interval '45 days'`)).rows[0].n);
   out.renewalsDue = soon;
   out.funds = await ensureFunds(pool, soon * RENEW_EST_CENTS, "renewals");
+  try { out.limits = await checkSpendLimits(pool); } catch (e) { out.limits = String(e).slice(0, 200); }
   return out;
 }

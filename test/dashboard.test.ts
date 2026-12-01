@@ -142,5 +142,7 @@ describe("domain funding", () => {
     expect(topupNeeded(3500, 1181, 3000, 5000)).toBe(5000);       // would dip under: add $50
     expect(topupNeeded(0, 20 * 1300, 3000, 5000)).toBe(29000);    // many renewals due: cover all
     expect(topupNeeded(0, 10_000_00, 3000, 5000)).toBe(50000);    // capped at Porkbun's $500 max per top-up
+    const { usedShare } = await import("../src/domains/funding.js");
+    expect(usedShare(7500, 10000)).toBe(0.75); expect(usedShare(100, null)).toBe(0);
   });
 });

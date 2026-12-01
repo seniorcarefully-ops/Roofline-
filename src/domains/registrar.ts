@@ -108,6 +108,7 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
     return fail(String(e), "We couldn't register it right now. We've been notified and will finish it for you.");
   }
   await pool.query(`UPDATE customer_domains SET registered_at = now(), last_error = 'setting up DNS' WHERE id = $1`, [id]);
+  await (await import("./funding.js")).checkSpendLimits(pool).catch(() => {});
   try { await pb(`/domain/updateAutoRenew/${domain}`, { status: "on" }); await pool.query(`UPDATE customer_domains SET auto_renew = true WHERE id = $1`, [id]); } catch { /* daily sync retries */ }
   try {
     await pb(`/dns/create/${domain}`, { name: "", type: "A", content: RENDER_APEX_IP, ttl: 600 }, `${idem}-a`);
