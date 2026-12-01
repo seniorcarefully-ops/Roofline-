@@ -129,6 +129,7 @@ try {
     console.log("CHECKS " + JSON.stringify(r.rows[0]?.checks?.filter((c: any) => !c.pass)));
   }
   else if (cmd === "domain-probe") console.log(JSON.stringify(await (await import("./domains/registrar.js")).probeRegistrar(args[0], args[1]), null, 1));
+  else if (cmd === "speed-backfill") console.log(JSON.stringify(await (await import("./build/pipeline.js")).speedBackfill(pool, Number(args[0] ?? 40))));
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
   else if (cmd === "email-test") {
     const { sendEmail } = await import("./leads/email.js");

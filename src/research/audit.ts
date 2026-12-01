@@ -38,6 +38,7 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
       await pool.query(`DELETE FROM audit_findings WHERE prospect_id = $1`, [p.id]);
       if (r.ok && r.finalUrl) {
         const ps = await mobileSpeedScore(r.finalUrl);
+        await pool.query(`UPDATE prospects SET page_speed = $2 WHERE id = $1`, [p.id, ps ? JSON.stringify(ps) : null]);
         if (ps && ps.score < 50 && r.screenshot)
           r.findings.push({ code: "slow_mobile", detail: `Google's PageSpeed test scores this site's mobile performance ${ps.score}/100${ps.lcp ? ` (main content takes ${ps.lcp} to appear)` : ""}.`,
             sourceUrl: r.finalUrl, evidencePath: r.screenshot });

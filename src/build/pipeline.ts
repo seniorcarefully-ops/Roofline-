@@ -47,6 +47,7 @@ export async function buildAndReview(pool: pg.Pool, prospectIdIn: number | strin
     [pv.rows[0].id, r.verdict, JSON.stringify(r.checks)]);
   if (r.verdict === "approved") {
     await makeThumb(pool, pv.rows[0].id, out.path);
+    await speedForPreview(pool, pv.rows[0].id).catch(() => {});
     await transition(pool, prospectId, "website_state", "approved", "auto-reviewer");
     await transition(pool, prospectId, "website_state", "ready_to_send", "auto-reviewer");
   } else {
@@ -80,4 +81,28 @@ export async function rethumbAll(pool: pg.Pool) {
     JOIN reviews r ON r.preview_id = pv.id AND r.verdict = 'approved' ORDER BY pv.prospect_id, pv.version DESC`)).rows;
   for (const r of rows) await makeThumb(pool, r.id, previewUrlFor(r.token));
   return { rethumbed: rows.length };
+}
+
+/** Google's mobile speed test on our new site, shown next to theirs on the audit page. Needs the public URL. */
+export async function speedForPreview(pool: pg.Pool, previewId: number) {
+  const t = (await pool.query(`SELECT token FROM previews WHERE id = $1`, [previewId])).rows[0]?.token;
+  if (!t || !/^https:/.test(APP_BASE_URL)) return null;
+  const { mobileSpeedScore } = await import("../research/pagespeed.js");
+  const ps = await mobileSpeedScore(previewUrlFor(t));
+  if (ps) await pool.query(`UPDATE previews SET page_speed = $2 WHERE id = $1`, [previewId, JSON.stringify(ps)]);
+  return ps;
+}
+
+/** Fill in speed scores for approved previews (theirs + ours) that don't have them yet. */
+export async function speedBackfill(pool: pg.Pool, limit = 40) {
+  const rows = (await pool.query(`SELECT DISTINCT ON (pv.prospect_id) pv.id, pv.prospect_id, p.website_url, p.page_speed IS NULL AS need_theirs, pv.page_speed IS NULL AS need_ours
+    FROM previews pv JOIN prospects p ON p.id = pv.prospect_id JOIN reviews r ON r.preview_id = pv.id AND r.verdict = 'approved'
+    ORDER BY pv.prospect_id, pv.version DESC`)).rows.filter((r) => (r.need_theirs && r.website_url) || r.need_ours).slice(0, limit);
+  const { mobileSpeedScore } = await import("../research/pagespeed.js");
+  let theirs = 0, ours = 0;
+  for (const r of rows) {
+    if (r.need_theirs && r.website_url) { const ps = await mobileSpeedScore(r.website_url); if (ps) { theirs++; await pool.query(`UPDATE prospects SET page_speed = $2 WHERE id = $1`, [r.prospect_id, JSON.stringify(ps)]); } }
+    if (r.need_ours && await speedForPreview(pool, r.id)) ours++;
+  }
+  return { checked: rows.length, theirs, ours };
 }

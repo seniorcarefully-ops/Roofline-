@@ -162,3 +162,13 @@ describe("cost budgets", () => {
     expect(await M.withinBudget(pool, "google")).toBe(false);
   });
 });
+
+describe("speed meter", () => {
+  it("uses Google's bands and renders a gauge", async () => {
+    const { speedBand } = await import("../src/research/pagespeed.js");
+    expect([speedBand(23), speedBand(50), speedBand(89), speedBand(90)]).toEqual(["poor", "ok", "ok", "good"]);
+    const { speedGauge } = await import("../src/server/optin.js");
+    const g = speedGauge(31, "Your site today");
+    expect(g).toContain("poor"); expect(g).toContain(">31<"); expect(g).toContain("31 out of 100");
+  });
+});

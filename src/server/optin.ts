@@ -1,3 +1,4 @@
+import { speedBand, type SpeedResult } from "../research/pagespeed.js";
 import { displayName } from "../build/branding.js";
 import type pg from "pg";
 import type { NicheConfig } from "../niches/schema.js";
@@ -26,13 +27,39 @@ export interface OptinData {
   pagesChecked?: number;
   thumbV?: string;
   pageShots?: { url: string; key: string }[];
+  speed?: { theirs: SpeedResult | null; ours: SpeedResult | null };
+}
+
+/** Lighthouse-style circular score meter (the same colors and bands Google uses). */
+export function speedGauge(score: number, label: string, big = false) {
+  const band = speedBand(score), C = 2 * Math.PI * 52, on = (score / 100) * C;
+  return `<figure class="gauge ${band}${big ? " big" : ""}"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(label)}: ${score} out of 100">
+<circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="${on.toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>
+<text x="60" y="61" text-anchor="middle" dominant-baseline="middle">${score}</text></svg><figcaption>${esc(label)}</figcaption></figure>`;
+}
+
+function speedSection(d: OptinData, c: string) {
+  const t = d.speed?.theirs, o = d.speed?.ours;
+  if (!t) return "";
+  const verdict = t.score >= 90 ? "Your site is fast on phones. Nice work." : t.score >= 50
+    ? "Your site loads slower than it should on phones. Google uses mobile speed when it ranks local businesses."
+    : "Your site is slow on phones. Many visitors leave before it finishes loading, and Google uses mobile speed when it ranks local businesses.";
+  const rows = t.metrics.map((m) => `<tr><td>${esc(m.label)}</td><td class="${m.score == null ? "" : speedBand(m.score)}"><i></i>${esc(m.value)}</td></tr>`).join("");
+  return `<section class="speed"><div class="wrap">
+<span class="kicker">Google's speed test</span><h2>How fast ${c} loads on a phone</h2>
+<p class="sub">${verdict} This is Google's own PageSpeed test (mobile), not ours.</p>
+<div class="meters">${speedGauge(t.score, "Your site today", true)}${o ? `<div class="arrow" aria-hidden="true">→</div>${speedGauge(o.score, "Your new site", true)}` : ""}</div>
+<div class="legend"><span class="poor"><i></i>0–49 slow</span><span class="ok"><i></i>50–89 needs work</span><span class="good"><i></i>90–100 fast</span></div>
+${rows ? `<table class="metrics"><caption>Your site today, measured ${esc(new Date(t.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</caption>${rows}</table>` : ""}
+<p class="src">Run it yourself: <a href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(t.url)}&form_factor=mobile" target="_blank" rel="noopener">pagespeed.web.dev</a></p>
+</div></section>`;
 }
 
 /** Load everything the opt-in page shows, only for an approved preview. */
 export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData | null> {
   const r = await pool.query(
     `SELECT pv.id, pv.prospect_id, pv.thumb IS NOT NULL AS has_thumb, md5(pv.thumb) AS thumb_v, p.business_name, p.contact_first_name, p.outreach_template,
-            p.google_rating, p.google_review_count, p.prospect_state, v.config,
+            p.google_rating, p.google_review_count, p.prospect_state, v.config, p.page_speed AS speed_theirs, pv.page_speed AS speed_ours,
             (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) AS verdict,
             (SELECT e.detail->'pageShots' FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS shots,
             (SELECT jsonb_array_length(COALESCE(e.detail->'pages','[]'::jsonb)) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS pages
@@ -46,7 +73,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
   const f = (await pool.query(
     `SELECT f.code, f.detail, f.evidence_path, f.captured_at, EXISTS(SELECT 1 FROM evidence_images e WHERE e.prospect_id = f.prospect_id AND e.key = f.evidence_path) AS has_img
      FROM audit_findings f WHERE f.prospect_id = $1 AND f.verified`, [row.prospect_id])).rows
-    .filter((x) => order.has(x.code)).sort((a, b) => order.get(a.code)! - order.get(b.code)!).slice(0, 3);
+    .filter((x) => order.has(x.code) && x.code !== "slow_mobile").sort((a, b) => order.get(a.code)! - order.get(b.code)!).slice(0, 3);
   return {
     token, brand: cfg.brand, niche: cfg.niche, company: row.business_name, firstName: row.contact_first_name,
     template: row.outreach_template,
@@ -58,6 +85,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     hasThumb: row.has_thumb,
     pagesChecked: row.pages ?? undefined,
     pageShots: Array.isArray(row.shots) ? row.shots : undefined,
+    speed: { theirs: row.speed_theirs ?? null, ours: row.speed_ours ?? null },
     thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
@@ -139,6 +167,19 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .num{font:800 15px "Inter Tight",sans-serif;color:var(--bad);letter-spacing:.06em}
 .find h3{font-size:24px;margin:6px 0 8px}.find p{margin:0 0 8px;color:var(--ink2)}.find small{color:var(--muted)}
+.speed h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 10px}
+.meters{display:flex;align-items:center;justify-content:center;gap:34px;flex-wrap:nowrap;margin:8px 0 18px}
+@media (max-width:600px){.meters{gap:8px}.gauge.big svg{width:130px;height:130px}.meters .arrow{font-size:24px}.gauge figcaption{font-size:14px}}
+.gauge{margin:0;text-align:center}.gauge svg{width:150px;height:150px;display:block;margin:0 auto}.gauge.big svg{width:170px;height:170px}
+.gauge .bg{fill:var(--gfill);stroke:var(--gtrack);stroke-width:9}.gauge .fg{fill:none;stroke:var(--gc);stroke-width:9;stroke-linecap:round}
+.gauge text{font:800 40px "Inter Tight",Inter,sans-serif;fill:var(--gc)}.gauge figcaption{margin-top:10px;font-weight:600;color:var(--ink2)}
+.poor{--gc:#e5322d;--gfill:#fff1f0;--gtrack:#fcd9d7}.ok{--gc:#d97706;--gfill:#fff7e6;--gtrack:#fde7bf}.good{--gc:#0c8a4a;--gfill:#e9f9ef;--gtrack:#c6efd5}
+.legend{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--ink2);margin:0 0 26px}
+.legend i,.metrics i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--gc);margin-right:7px;vertical-align:1px}
+.metrics{width:100%;max-width:560px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.metrics caption{caption-side:top;text-align:left;font-size:14px;color:var(--muted);padding:0 0 8px}
+.metrics td{padding:12px 16px;border-top:1px solid var(--line)}.metrics tr:first-child td{border-top:0}.metrics td+td{text-align:right;font-weight:700;color:var(--gc,var(--ink));white-space:nowrap}
+.src{text-align:center;font-size:14px;color:var(--muted);margin-top:16px}.src a{color:var(--ink2)}
 .cta .wrap{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .cta h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 14px}.cta p{color:var(--ink2);font-size:18px}
 form{background:var(--night);color:#fff;border-radius:22px;padding:30px;display:grid;gap:14px}
@@ -164,6 +205,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 </div></div>
 ${compare}
 ${audit}
+${speedSection(d, c)}
 <section class="cta" id="get"><div class="wrap"><div>
 <span class="kicker">See your new site</span><h2>${smsLive ? "Get the preview on your phone." : "Your new site is ready."}</h2>
 <p>${smsLive ? "I'll text you the link in a few seconds. You can ask me anything about it by text. No obligation." : "Take a look. If you like it, it can go live on your domain. No obligation."}</p>
