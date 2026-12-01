@@ -113,3 +113,22 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
   const r = await connectDomain(pool, customerId, domain);      // adds to Render; checkPendingDomains marks it live
   return r.ok ? { ok: true as const, domain } : { ok: true as const, domain, note: r.error };
 }
+
+/** No-purchase health check: balance, availability for a sample name, dry-run registration, Render key. */
+export async function probeRegistrar(name = "Acme Roofing", city = "Spokane") {
+  const out: Record<string, unknown> = { ready: registrarReady() };
+  try { const b = await pb("/account/balance"); out.balance = b.balance ?? b.display ?? b; } catch (e) { out.balance = String(e); }
+  try {
+    const offers = await availableDomains(suggestDomains(name, city));
+    out.offers = offers.slice(0, 5);
+    if (offers[0]) {
+      const d = await pb(`/domain/create/${offers[0].domain}`, { cost: offers[0].cents, agreeToTerms: "yes", dryRun: true });
+      out.dryRun = { domain: offers[0].domain, wouldSucceed: d.wouldSucceed, cost: d.cost, balance: d.balance, sufficientFunds: d.sufficientFunds, monthlySpendLimit: d.monthlySpendLimit };
+    }
+  } catch (e) { out.check = String(e); }
+  try {
+    const r = await fetch(`https://api.render.com/v1/services/${process.env.RENDER_SERVICE_ID ?? "srv-dbuui156e07s73enuvk0"}/custom-domains?limit=5`, { headers: { Authorization: `Bearer ${process.env.RENDER_API_KEY}`, Accept: "application/json" } });
+    out.renderApi = r.status;
+  } catch (e) { out.renderApi = String(e); }
+  return out;
+}

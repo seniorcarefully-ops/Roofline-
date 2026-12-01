@@ -128,6 +128,7 @@ try {
     const r = await pool.query(`SELECT r.verdict, r.checks FROM reviews r JOIN previews pv ON pv.id = r.preview_id WHERE pv.prospect_id = $1 ORDER BY r.id DESC LIMIT 1`, [Number(args[0])]);
     console.log("CHECKS " + JSON.stringify(r.rows[0]?.checks?.filter((c: any) => !c.pass)));
   }
+  else if (cmd === "domain-probe") console.log(JSON.stringify(await (await import("./domains/registrar.js")).probeRegistrar(args[0], args[1]), null, 1));
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
   else if (cmd === "email-test") {
     const { sendEmail } = await import("./leads/email.js");
