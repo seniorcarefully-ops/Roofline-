@@ -126,6 +126,32 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .ideas{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.idea{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font:500 13px Inter,sans-serif;color:var(--ink2);cursor:pointer}
 .h3{font-size:16px;margin:18px 0 10px}.reqs{list-style:none;padding:0;margin:0;display:grid;gap:10px}.reqs li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .more{margin-top:10px}.more summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}.more .reqs{margin-top:6px}
+.sms-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.sms-top h2{margin:0 0 4px}
+.state{border-radius:999px;padding:6px 12px;font:600 13.5px Inter,sans-serif;white-space:nowrap}.state.wait{background:#fff7e6;color:#9a5b00}.state.on{background:#e9f9ef;color:#0c8a4a}
+.track{display:flex;list-style:none;padding:0;margin:16px 0 6px;gap:6px;counter-reset:t;flex-wrap:wrap}.track li{flex:1 1 110px;font:600 13px Inter,sans-serif;color:var(--muted);border-top:4px solid var(--line);padding-top:8px}
+.track li small{display:block;font-weight:400}.track li.done{color:#0c8a4a;border-color:#0c8a4a}.track li.now{color:#9a5b00;border-color:#f6b13b}
+.sms .sms-grid{grid-template-columns:minmax(280px,380px) 1fr;gap:34px;margin-top:18px}
+.phone2{border:10px solid #0b0f17;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 20px 50px rgba(15,22,33,.18)}
+.ph-head{background:var(--soft);text-align:center;padding:12px 10px 10px;border-bottom:1px solid var(--line)}.ph-head b{display:block;font-size:15px}.ph-head small{color:var(--muted);font-size:12px}
+.sms .chat{height:340px;border-radius:0;background:#fff}.chat .b{position:relative}.chat .typing{color:var(--muted)}
+.chat .fix{position:absolute;right:-6px;bottom:-14px;border:1px solid var(--line);background:#fff;border-radius:999px;font:600 11.5px Inter,sans-serif;padding:2px 9px;cursor:pointer;color:var(--ink2)}
+.chat .them{margin-bottom:6px}.tries{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-top:1px solid var(--line)}
+.tries button{flex:none;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:6px 11px;font:500 13px Inter,sans-serif;cursor:pointer}
+.sms .chatf{display:flex;gap:6px;padding:8px 10px 12px;margin:0}.sms .chatf input{border-radius:999px;margin:0;background:var(--soft)}
+.sms .chatf button{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#2563eb;color:#fff;font:700 18px Inter,sans-serif;cursor:pointer}
+.tip{font-size:13.5px;margin-top:10px}.set{padding:16px 0;border-bottom:1px solid var(--line)}.set:first-child{padding-top:0}
+.set label,.set .lbl{display:block;font-weight:600;margin-bottom:6px}.set .lbl small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.set input,.set textarea{margin:0}.small{font-size:13.5px;margin:8px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--soft);flex-wrap:wrap}.seg button{border:0;background:none;border-radius:999px;padding:8px 14px;font:600 14px Inter,sans-serif;cursor:pointer;color:var(--ink2)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}.seg+textarea{margin-top:10px}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:16px}.row2 .lbl{margin:0}
+.sw{flex:none;width:50px;height:30px;border-radius:999px;border:0;background:#d1d5db;position:relative;cursor:pointer;transition:background .2s}.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on{background:#0c8a4a}.sw.on i{left:23px}
+.rules{list-style:none;padding:0;margin:0 0 8px;display:grid;gap:6px}.rules li{display:flex;justify-content:space-between;gap:10px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px}
+.rules li.ans{background:#eef4ff}.rules li button{border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:var(--muted)}
+.addrule{display:flex;gap:6px}.addrule button{flex:none;border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 16px;font:600 14px Inter,sans-serif;cursor:pointer}
+.knows{padding:14px 0}.knows summary{cursor:pointer;font-weight:600;color:var(--ink2)}.saved{min-height:20px;font-size:13.5px;color:#0c8a4a;margin:6px 0 0}
+@media (max-width:760px){.sms .sms-grid{grid-template-columns:1fr}.phone-col{order:0}}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -136,7 +162,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 @media (max-width:760px){.sms-grid{grid-template-columns:1fr}}
 .addon .ptag{display:inline-block;background:#fff4e5;color:#9a5b00;border-radius:999px;padding:4px 10px;font:700 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase}
 .addon h3{font-size:22px;margin:10px 0 4px}.addon .amt{font:800 30px Inter,sans-serif;margin:6px 0}.addon .amt small{font-size:15px;color:var(--muted);font-weight:500}
-.addon ul{padding:0;list-style:none;display:grid;gap:8px;margin:12px 0 16px}.addon li{display:flex;gap:10px}.addon li::before{content:"✓";color:var(--accent,#e4572e);font-weight:800}
+.addon .perks{padding:0;list-style:none;display:grid;gap:8px;margin:12px 0 16px}.addon .perks li{display:flex;gap:10px}.addon .perks li::before{content:"✓";color:var(--accent,#e4572e);font-weight:800}
 .reqs .st{display:grid;gap:6px;justify-items:end}.undo{border:0;background:none;color:var(--ink2);text-decoration:underline;font:500 13px Inter,sans-serif;cursor:pointer;padding:0}
 .reqs .when{color:var(--muted);font-size:13px;margin-right:8px}.reqs .reply{margin-top:6px;background:var(--soft);border-radius:10px;padding:8px 10px;font-size:14px;color:var(--ink2)}
 @media (max-width:600px){.composer .hint{display:none}.composer .bar{justify-content:space-between}}
@@ -235,46 +261,63 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
   const pitch = `<h3>AI missed-call texting: never lose a job to voicemail.</h3>
 <p class="muted">You're on a roof and the phone rings. Most callers won't leave a message; they call the next roofer. This keeps that customer talking to you.</p>
 <div class="amt">$200<small> / month</small></div>
-<ul><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
+<ul class="perks"><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
 <li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>`;
   let addonCard: string;
   if (hasSms) {
-    const { knowledgeFor } = await import("../sms/agent.js");
+    const { knowledgeFor, firstText } = await import("../sms/agent.js");
     const k = await knowledgeFor(pool, customerId); const pr = k.profile;
-    const known = [["Services", k.services.join(", ")], ["Service area", k.serviceArea.join(", ")], ["Hours", (k.hours ?? []).join("; ")],
-      ["Highlights", k.highlights.join(", ")], ["Warranty", k.warranty ?? ""], ["Financing", k.financing ?? ""], ["Certifications", k.certifications.join(", ")],
-      ["Your FAQs", k.faq.map((f: any) => f.q).join(" · ")]].filter(([, v]) => v);
-    addonCard = `<section class="card wide addon" id="addon"><span class="ptag">${smsLive ? "AI texting · on" : "AI texting · setting up"}</span>
-<h3>Your AI texting assistant</h3>
-${smsLive ? "" : `<p class="status"><b>Not texting callers yet.</b> Business texting needs carrier approval first (usually 1–3 weeks). Set it up and test it below; we'll email you the moment it's on.</p>`}
-<div class="sms-grid"><div>
-<h4>1. How it should answer</h4>
-<form method="post" action="/dashboard/sms/profile" class="smsf">
-<label>Your first name (it says who will call back)<input name="ownerName" value="${esc(pr.ownerName)}" placeholder="e.g. Mike" maxlength="40"></label>
-<label><input type="radio" name="priceRule" value="never" ${pr.priceRule !== "ranges" ? "checked" : ""}> Never give prices (it says you'll give a clear estimate after a look)</label>
-<label><input type="radio" name="priceRule" value="ranges" ${pr.priceRule === "ranges" ? "checked" : ""}> Share typical price ranges I list:</label>
-<textarea name="priceRanges" rows="2" maxlength="800" placeholder="e.g. Repairs usually $300–$900. Full replacements usually $9,000–$18,000.">${esc(pr.priceRanges)}</textarea>
-<label><input type="checkbox" name="emergency" value="1" ${pr.emergency ? "checked" : ""}> We offer emergency help for active leaks</label>
-<label>Anything else it should know<textarea name="notes" rows="3" maxlength="1500" placeholder="e.g. We don't do commercial roofs. We're closed Sundays. Ask if they have photos of the damage.">${esc(pr.notes)}</textarea></label>
-<button class="btn" type="submit">Save</button></form>
-<h4>2. What it already knows (from your website)</h4>
-<dl class="known">${known.map(([a, v]) => `<dt>${esc(a)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-<p class="muted" style="font-size:13px">To change any of this, ask in "Update your site" above. Your site and your texting assistant always match. It never answers anything that isn't here; it says you'll cover it on the callback.</p>
-</div><div>
-<h4>3. Try it (practice, nothing is sent)</h4>
-<div class="chat" id="chat"><div class="b them">Hi, this is ${esc(k.business)}. Sorry we missed your call! We're probably up on a roof. What can we help with? Reply STOP to opt out.</div></div>
-<form class="chatf" onsubmit="return false"><input id="chatin" placeholder="Text as a homeowner, e.g. Do you fix leaks? How much is a new roof?" maxlength="500"><button class="btn" id="chatsend" type="button">Send</button></form>
-<p class="muted" style="font-size:13px">Pretend you're a homeowner who just called. This is exactly how it will reply once texting is on.</p>
-<h4>4. Going live</h4>
-<p class="muted">${smsLive ? "On. Missed calls to your business number get a text within a minute. Job details go to your email and your dashboard." : "After approval we give you a texting number and a 1-minute setup: tell your phone to forward missed calls to it. Job details from each conversation go to your email and your dashboard."}</p>
+    const who = pr.ownerName || "you";
+    const knows = [k.services.length ? `${k.services.length} services` : "", k.serviceArea.length ? "your service area" : "", k.hours ? "your hours" : "",
+      k.warranty ? "your warranty" : "", k.financing ? "financing" : "", k.faq.length ? `${k.faq.length} FAQ${k.faq.length > 1 ? "s" : ""}` : ""].filter(Boolean);
+    const cfg = JSON.stringify({ rules: pr.rules, answers: pr.answers }).replace(/</g, "\\u003c");
+    addonCard = `<section class="card wide addon sms" id="addon">
+<div class="sms-top"><div><h2>Your AI texting assistant</h2><p class="muted">When you miss a call, it texts the caller back, answers simple questions and gets the job details for you.</p></div>
+<span class="state ${smsLive ? "on" : "wait"}">${smsLive ? "● On" : "● Waiting on carrier approval"}</span></div>
+${smsLive ? "" : `<ol class="track"><li class="done">Added</li><li class="done">Set up</li><li class="now">Carrier approval<small>1–3 weeks</small></li><li>Forward missed calls<small>1 minute</small></li><li>On</li></ol>`}
+<div class="sms-grid">
+<div class="phone-col"><div class="phone2"><div class="ph-head"><b>${esc(k.business)}</b><small>Practice · nothing is sent</small></div>
+<div class="chat" id="chat"><div class="b them">${esc(firstText(k))}</div></div>
+<div class="tries" id="tries">${["Do you fix leaks?", "How much is a new roof?", "Are you insured?", "Can you come tomorrow?", "Do you work in my town?"].map((q) => `<button type="button">${esc(q)}</button>`).join("")}</div>
+<form class="chatf" onsubmit="return false"><input id="chatin" placeholder="Text like a homeowner…" maxlength="500" autocomplete="off"><button id="chatsend" type="button" aria-label="Send">↑</button></form></div>
+<p class="muted tip">Play a homeowner who just called. Don't like an answer? Tap <b>Fix</b> under it and type what it should say. It learns that answer.</p></div>
+<div class="set-col">
+<div class="set"><label for="own">Who calls them back?</label><input id="own" value="${esc(pr.ownerName)}" placeholder="Your first name, e.g. Mike" maxlength="40" data-save="ownerName"></div>
+<div class="set"><span class="lbl">If they ask about price</span>
+<div class="seg"><button type="button" data-price="never" class="${pr.priceRule !== "ranges" ? "on" : ""}">Don't give prices</button><button type="button" data-price="ranges" class="${pr.priceRule === "ranges" ? "on" : ""}">Share my usual ranges</button></div>
+<p class="muted small" id="p-never" ${pr.priceRule === "ranges" ? "hidden" : ""}>It says every roof is different and ${esc(who)} will give a clear estimate after a look.</p>
+<textarea id="ranges" rows="2" maxlength="800" placeholder="e.g. Repairs usually $300–$900. New roofs usually $9,000–$18,000." data-save="priceRanges" ${pr.priceRule === "ranges" ? "" : "hidden"}>${esc(pr.priceRanges)}</textarea></div>
+<div class="set row2"><span class="lbl">Emergency help for active leaks?<small>It tells them you're being alerted now.</small></span><button type="button" class="sw ${pr.emergency ? "on" : ""}" id="emg" role="switch" aria-checked="${pr.emergency}"><i></i></button></div>
+<div class="set"><span class="lbl">Things it should know</span>
+<ul class="rules" id="rules"></ul>
+<div class="addrule"><input id="rulein" placeholder="e.g. We don't do commercial roofs" maxlength="200"><button type="button" id="ruleadd">Add</button></div></div>
+<details class="knows"><summary>It also knows your website${knows.length ? `: ${esc(knows.join(", "))}` : ""}</summary>
+<p class="muted small">Services: ${esc(k.services.join(", ") || "none listed")}. Area: ${esc(k.serviceArea.join(", ") || "not listed")}.${k.warranty ? ` Warranty: ${esc(k.warranty)}` : ""}</p>
+<p class="muted small">Change your site in "Update your site" and the assistant updates with it. It never answers anything it doesn't know; it says ${esc(who)} will cover it on the callback.</p></details>
+<p class="saved" id="saved" aria-live="polite"></p>
 </div></div>
-<script>(function(){var h=[{role:"assistant",text:document.querySelector("#chat .b").textContent}],box=document.getElementById("chat"),inp=document.getElementById("chatin"),btn=document.getElementById("chatsend");
-function add(t,who){var d=document.createElement("div");d.className="b "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
-async function go(){var t=inp.value.trim();if(!t)return;inp.value="";add(t,"me");h.push({role:"user",text:t});var w=add("…","them");btn.disabled=true;
-try{var r=await fetch("/dashboard/sms/try",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({history:h})}).then(function(x){return x.json()});w.textContent=r.reply||r.error||"Try again.";if(r.reply)h.push({role:"assistant",text:r.reply})}catch(e){w.textContent="Couldn't reach the assistant. Try again."}btn.disabled=false;inp.focus()}
-btn.onclick=go;inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go()}})})();</script></section>`;
+<script>(function(){var C=${cfg};
+var saved=document.getElementById("saved"),tm;
+function save(patch,msg){clearTimeout(tm);saved.textContent="Saving…";fetch("/dashboard/sms/profile",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)}).then(function(r){return r.json()}).then(function(r){saved.textContent=r.ok?(msg||"Saved ✓"):"Couldn't save. Try again.";tm=setTimeout(function(){saved.textContent=""},2500)}).catch(function(){saved.textContent="Couldn't save. Check your connection."})}
+document.querySelectorAll("[data-save]").forEach(function(el){var t;el.addEventListener("input",function(){clearTimeout(t);t=setTimeout(function(){var p={};p[el.dataset.save]=el.value;save(p)},700)})});
+document.querySelectorAll("[data-price]").forEach(function(b){b.onclick=function(){document.querySelectorAll("[data-price]").forEach(function(x){x.classList.toggle("on",x===b)});var r=b.dataset.price==="ranges";document.getElementById("ranges").hidden=!r;document.getElementById("p-never").hidden=r;if(r)document.getElementById("ranges").focus();save({priceRule:b.dataset.price})}});
+var emg=document.getElementById("emg");emg.onclick=function(){var on=!emg.classList.contains("on");emg.classList.toggle("on",on);emg.setAttribute("aria-checked",on);save({emergency:on})};
+var ul=document.getElementById("rules"),ri=document.getElementById("rulein");
+function drawRules(){ul.innerHTML="";C.rules.forEach(function(r,i){var li=document.createElement("li");li.textContent=r;var x=document.createElement("button");x.type="button";x.textContent="×";x.title="Remove";x.onclick=function(){C.rules.splice(i,1);drawRules();save({rules:C.rules},"Removed ✓")};li.appendChild(x);ul.appendChild(li)});
+  C.answers.forEach(function(a,i){var li=document.createElement("li");li.className="ans";li.textContent="If asked “"+a.q+"”: "+a.a;var x=document.createElement("button");x.type="button";x.textContent="×";x.title="Remove";x.onclick=function(){C.answers.splice(i,1);drawRules();save({answers:C.answers},"Removed ✓")};li.appendChild(x);ul.appendChild(li)})}
+function addRule(){var v=ri.value.trim();if(v.length<3)return;C.rules.push(v);ri.value="";drawRules();save({rules:C.rules},"Got it ✓")}
+document.getElementById("ruleadd").onclick=addRule;ri.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addRule()}});drawRules();
+var h=[{role:"assistant",text:document.querySelector("#chat .b").textContent}],box=document.getElementById("chat"),inp=document.getElementById("chatin"),btn=document.getElementById("chatsend");
+function bubble(t,who){var d=document.createElement("div");d.className="b "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
+function fixable(d,q){var f=document.createElement("button");f.type="button";f.className="fix";f.textContent="Fix";f.onclick=function(){var a=window.prompt("What should it say when someone asks “"+q+"”?");if(a&&a.trim()){C.answers.push({q:q,a:a.trim()});drawRules();save({answers:C.answers},"Learned ✓ Ask again to see it.");f.remove()}};d.appendChild(f)}
+async function go(text){var t=(text||inp.value).trim();if(!t)return;inp.value="";bubble(t,"me");h.push({role:"user",text:t});var w=bubble("…","them typing");btn.disabled=true;
+  try{var r=await fetch("/dashboard/sms/try",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({history:h})}).then(function(x){return x.json()});
+    w.classList.remove("typing");w.textContent=r.reply||r.error||"Try again.";if(r.reply){h.push({role:"assistant",text:r.reply});fixable(w,t)}}catch(e){w.textContent="Couldn't reach the assistant. Try again."}btn.disabled=false;box.scrollTop=box.scrollHeight}
+btn.onclick=function(){go()};inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go()}});
+document.querySelectorAll("#tries button").forEach(function(b){b.onclick=function(){go(b.textContent)}});
+})();</script></section>`;
   } else if (salesOpen) {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on</span>${pitch}
 <form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">Add to my plan · $200/month</button></form>

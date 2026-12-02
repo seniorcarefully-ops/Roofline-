@@ -203,7 +203,7 @@ describe("AI texting add-on", () => {
     expect(before).toContain("/dashboard/addon/buy");                       // cus_test1 is a sandbox customer
     await pool.query(`INSERT INTO subscriptions(customer_id, stripe_subscription_id, service, status, livemode) VALUES (1,'sub_sms_test','sms','active',false)`);
     const after = await dashboardPage(pool, 1, "http://x");
-    expect(after).toContain("Not texting callers yet"); expect(after).toContain("/dashboard/sms/try"); expect(after).toContain("What it already knows");
+    expect(after).toContain("Waiting on carrier approval"); expect(after).toContain("/dashboard/sms/try"); expect(after).toContain("Things it should know");
     for (const s of [...after.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(s)).not.toThrow();
     const { saveProfile, knowledgeFor, systemFor } = await import("../src/sms/agent.js");
     await saveProfile(pool, 1, { ownerName: "Mike", priceRule: "never", notes: "No commercial roofs." });

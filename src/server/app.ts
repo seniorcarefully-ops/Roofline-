@@ -306,11 +306,22 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 303, "", "text/plain", { Location: co.url });
         }
         if (url.pathname === "/dashboard/sms/profile" && req.method === "POST") {
-          const f = await form();
           const { saveProfile } = await import("../sms/agent.js");
+          if (String(req.headers["content-type"] ?? "").includes("application/json")) {
+            let x: any = {}; try { x = JSON.parse(await readBody(req, 60_000)); } catch { /* bad body */ }
+            const patch: any = {};
+            for (const k of ["ownerName", "priceRanges", "notes"]) if (typeof x[k] === "string") patch[k] = x[k];
+            if (x.priceRule === "never" || x.priceRule === "ranges") patch.priceRule = x.priceRule;
+            if (typeof x.emergency === "boolean") patch.emergency = x.emergency;
+            if (Array.isArray(x.rules)) patch.rules = x.rules.map(String);
+            if (Array.isArray(x.answers)) patch.answers = x.answers.map((a: any) => ({ q: String(a?.q ?? ""), a: String(a?.a ?? "") }));
+            await saveProfile(pool, cid, patch);
+            return send(res, 200, JSON.stringify({ ok: true }), "application/json", { "Cache-Control": "no-store" });
+          }
+          const f = await form();
           await saveProfile(pool, cid, { ownerName: f.get("ownerName") ?? "", priceRule: f.get("priceRule") === "ranges" ? "ranges" : "never",
             priceRanges: f.get("priceRanges") ?? "", notes: f.get("notes") ?? "", emergency: f.get("emergency") === "1" });
-          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.+Try+it+in+the+practice+chat.#addon" });
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.#addon" });
         }
         if (url.pathname === "/dashboard/sms/try" && req.method === "POST") {
           const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
