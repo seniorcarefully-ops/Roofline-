@@ -23,7 +23,10 @@ export const AREAS = [
 ];
 
 export interface DailyLimits { areas: number; audits: number; emailSearches: number; guesses: number; builds: number; queue: number; minScore: number }
-export const DEFAULT_LIMITS: DailyLimits = { areas: 6, audits: 80, emailSearches: 80, guesses: 40, builds: 20, queue: 40, minScore: 60 };
+const envN = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d; };
+/** Daily volume. Raise with env (DAILY_AREAS, DAILY_AUDITS, DAILY_BUILDS, DAILY_QUEUE...) as budgets allow; the cost budgets still pause spend when over. */
+export const DEFAULT_LIMITS: DailyLimits = { areas: envN("DAILY_AREAS", 6), audits: envN("DAILY_AUDITS", 80), emailSearches: envN("DAILY_EMAIL_SEARCHES", 80),
+  guesses: envN("DAILY_GUESSES", 40), builds: envN("DAILY_BUILDS", 20), queue: envN("DAILY_QUEUE", 40), minScore: envN("DAILY_MIN_SCORE", 60) };
 
 /** One daily run for the live niche. Each step is isolated so one failure doesn't stop the rest. */
 export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMITS) {

@@ -239,3 +239,17 @@ describe("results strip", () => {
     expect(r).toEqual({ visits: 2, calls: 1 });
   });
 });
+
+describe("owner pipeline", () => {
+  it("splits prospects into email-ready and call-only per niche, and guards the page", async () => {
+    const { pipeline, callList } = await import("../src/owner/pipeline.js");
+    const nv = (await pool.query(`SELECT id FROM niche_versions LIMIT 1`)).rows[0].id;
+    await pool.query(`INSERT INTO prospects(business_name, niche_version_id, phone, prospect_state, website_state, contact_email, contact_verified, fit_score) VALUES
+      ('Email Roofing',$1,'(509) 555-0001','qualified','ready_to_send','a@e.test',true,80), ('Call Roofing',$1,'(509) 555-0002','qualified','ready_to_send',null,false,70)`, [nv]);
+    const r = (await pipeline(pool)).find((x: any) => x.niche === "roofing")!;
+    expect(r.email_ready).toBe(1); expect(r.call_ready).toBe(1);
+    expect((await callList(pool, "roofing")).map((c: any) => c.business_name)).toEqual(["Call Roofing"]);
+    const page = await (await fetch(`${base}/owner`)).text();
+    expect(page).toContain("Owner login"); expect(page).not.toContain("Call Roofing");
+  });
+});

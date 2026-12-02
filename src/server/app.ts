@@ -485,6 +485,25 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
 
+      if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) {
+        const O = await import("./owner.js");
+        const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
+        if (url.pathname === "/owner/login" && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL).catch(() => {});
+          return send(res, 200, O.ownerLoginPage(true), undefined, { "Cache-Control": "no-store" });
+        }
+        const lt = url.pathname.match(/^\/owner\/login\/([A-Za-z0-9_-]{20,64})$/);
+        if (lt && req.method === "GET") {
+          const sid = await O.ownerUseToken(pool, lt[1]!);
+          if (!sid) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store" });
+          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/owner; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+        }
+        if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        if (url.pathname === "/owner" && req.method === "GET")
+          return send(res, 200, await O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche")), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        return send(res, 404, "Not found", "text/plain");
+      }
       if (req.method === "GET" && url.pathname === "/purchase/enter") {
         const sid = url.searchParams.get("session_id") ?? "";
         const cs = /^cs_(test|live)_[A-Za-z0-9]+$/.test(sid) ? await stripe("GET", `/v1/checkout/sessions/${sid}`).catch(() => null) : null;
