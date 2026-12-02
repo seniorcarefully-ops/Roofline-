@@ -154,6 +154,19 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .knows{padding:14px 0}.knows summary{cursor:pointer;font-weight:600;color:var(--ink2)}.saved{min-height:20px;font-size:13.5px;color:#0c8a4a;margin:6px 0 0}
 @media (max-width:760px){.sms .sms-grid{grid-template-columns:1fr}.phone-col{order:0}}
 .payoff{background:#e9f9ef;border:1px solid #c6efd5;border-radius:12px;padding:10px 14px;font-size:14.5px;color:#14532d;margin:0 0 14px}
+.site-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.site-head h2{margin:0 0 4px}
+.site-grid{display:grid;grid-template-columns:300px 1fr;gap:30px;margin-top:14px;align-items:start}
+.pv-phone{position:relative;width:300px;height:560px;border:10px solid #0b0f17;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 20px 50px rgba(15,22,33,.16)}
+.pv-phone iframe{width:390px;height:728px;border:0;transform:scale(.719);transform-origin:0 0;pointer-events:auto}
+.pv-busy{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(17,24,39,.85);color:#fff;font:600 13px Inter,sans-serif;padding:6px 12px;border-radius:999px}
+.upd-line{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14.5px;color:var(--ink2);margin-top:6px}
+.linkbtn{border:0;background:none;color:var(--ink);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer;white-space:nowrap}
+.dlg{border:0;border-radius:20px;padding:0;width:min(680px,calc(100% - 24px));max-height:calc(100vh - 40px);box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.dlg::backdrop{background:rgba(11,15,23,.55)}.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}.dlg-h h3{margin:0;font-size:20px}
+.dlg-b{padding:16px 22px 22px}.setup-cta.first{margin:0 0 18px}.stack{display:grid;gap:18px}
+.srow{display:grid;grid-template-columns:140px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.srow:first-of-type{border-top:0}
+.sk{font-weight:600;color:var(--ink2)}.sv{font-size:15px;overflow-wrap:anywhere}.okb{color:#0c8a4a;font-weight:600}.btn.sm{padding:8px 14px;font-size:14px}
+@media (max-width:760px){.site-grid{grid-template-columns:1fr}.preview{display:flex;justify-content:center}.srow{grid-template-columns:1fr auto}.srow .sk{grid-column:1/-1;margin-bottom:-6px;font-size:13px}.dlg{width:100%;max-height:92vh}}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -224,7 +237,13 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
 <textarea name="text" rows="3" maxlength="400" placeholder="${esc(hint)}">${esc(val)}</textarea><button class="btn ghost" type="submit">Save</button></form>`;
   const kindLabel: Record<string, string> = { logo: "Logo", hero: "Top banner", story: "Our story", photo: "Site photo", team: "Team", gallery: "Project" };
   const onSite = [...(logo ? [logo] : []), ...assets.filter((a) => a.kind === "hero" || a.kind === "story"), ...photos, ...team, ...gallery];
-  const updateCard = `<section class="card wide" id="update"><h2>Update your site</h2>
+  const siteUrlEarly = c.token ? `${baseUrl}/site/${c.token}` : null;
+  const busy = reqs.some((r: any) => r.status === "open" || r.status === "in_progress");
+  const updateCard = `<section class="card wide" id="update"><div class="site-head"><div><h2>Your website</h2>
+<p class="muted">Status: <b>${esc(c.sub_status ?? "setting up")}</b>${dom?.status === "live" ? ` · <a href="https://${esc(dom.domain)}" target="_blank" rel="noopener">${esc(dom.domain)}</a>` : ""}</p></div>
+${siteUrlEarly ? `<a class="btn ghost" href="${esc(siteUrlEarly)}" target="_blank" rel="noopener">View your site ↗</a>` : ""}</div>
+<div class="site-grid"><div class="preview">${siteUrlEarly ? `<div class="pv-phone"><iframe src="${esc(siteUrlEarly)}" title="Your website" loading="lazy" tabindex="-1"></iframe>${busy ? `<span class="pv-busy">Updating…</span>` : ""}</div>` : `<p class="muted">Your site appears here once it's set up.</p>`}</div>
+<div class="edit"><h3 class="h3" style="margin-top:0">Update your site</h3>
 <p class="muted">Tell us what to change, like you'd ask an assistant. Attach your logo or photos and say what they're for. Unlimited small edits are included; bigger projects (new pages, a redesign) are quoted first.</p>
 <form id="composer" class="composer" onsubmit="return false">
 <div id="att" class="att" hidden></div>
@@ -233,9 +252,9 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
 <span class="muted hint">Logo, job photos, team photos. Up to 8.</span><button class="btn" id="send" type="button">Send</button></div>
 <p class="muted" id="upmsg"></p></form>
 <div class="ideas">${["Add a 10-year workmanship warranty", "Add metal roofing to services", "We're open Saturdays 9–1", "Add GAF Certified Contractor", "Change our phone number"].map((x) => `<button type="button" class="idea">${esc(x)}</button>`).join("")}</div>
-${reqs.length ? (() => { const li = (r: any) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><div class="st"><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : r.status === "undone" ? "Undone" : "In progress"}</span>${r.status === "done" && r.undoable && r.id === reqs.find((x) => x.status === "done" && x.undoable)?.id ? `<form method="post" action="/dashboard/request/undo" onsubmit="return confirm('Undo this change? Your site goes back to how it was before it.')"><input type="hidden" name="id" value="${r.id}"><button class="undo" type="submit">Undo</button></form>` : ""}</div></li>`;
-  const first = reqs.slice(0, 3), rest = reqs.slice(3);
-  return `<h3 class="h3">Your updates</h3><ul class="reqs">${first.map(li).join("")}</ul>${rest.length ? `<details class="more"><summary>Show ${rest.length} earlier update${rest.length > 1 ? "s" : ""}</summary><ul class="reqs">${rest.map(li).join("")}</ul></details>` : ""}`; })() : ""}
+${reqs.length ? `<div class="upd-line"><span>${busy ? "⏳ Working on your latest update" : `Latest: ${esc(String(reqs[0].body).slice(0, 70))}${String(reqs[0].body).length > 70 ? "…" : ""}`}</span><button type="button" class="linkbtn" data-dlg="dlg-updates">${reqs.length} update${reqs.length > 1 ? "s" : ""} · See all</button></div>
+<dialog class="dlg" id="dlg-updates"><div class="dlg-h"><h3>Your updates</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b"><ul class="reqs">${reqs.map((r: any) => `<li><div><span class="when">${d(r.created_at)}</span>${esc(r.body)}${r.note ? `<div class="reply">${esc(r.note)}</div>` : ""}</div><div class="st"><span class="pill ${r.status === "done" ? "done" : "open"}">${r.status === "done" ? "Done" : r.status === "open" ? "Working on it" : r.status === "undone" ? "Undone" : "In progress"}</span>${r.status === "done" && r.undoable && r.id === reqs.find((x) => x.status === "done" && x.undoable)?.id ? `<form method="post" action="/dashboard/request/undo" onsubmit="return confirm('Undo this change? Your site goes back to how it was before it.')"><input type="hidden" name="id" value="${r.id}"><button class="undo" type="submit">Undo</button></form>` : ""}</div></li>`).join("")}</ul></div></dialog>` : ""}
+</div></div>
 ${onSite.length ? `<h3 class="h3">Your photos on the site</h3><div class="grid6">${onSite.map((a) => { const [n] = String(a.caption ?? "").split("|"); return `<div class="thumb${a.kind === "logo" ? " logo" : ""}"><img src="/a/${esc(a.key)}" alt="">${del(a.key)}<span class="cap">${esc(kindLabel[a.kind] ?? "")}${a.kind === "team" && n ? ` · ${esc(n)}` : a.kind === "gallery" && a.caption ? ` · ${esc(a.caption)}` : ""}</span></div>`; }).join("")}</div>` : ""}
 </section>
 <script>(function(){
@@ -302,10 +321,18 @@ if(ios){t.innerHTML="On iPhone: tap the <b>Share</b> button, then <b>Add to Home
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;btn.hidden=false;b.hidden=false});
 btn.onclick=function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden=true})}};
 document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStorage.setItem("rl_inst_off","1")}catch(e){}};})();</script>
-<div class="grid">
-<section class="card"><h2>Your website</h2><p class="muted">Status: <b>${esc(c.sub_status ?? "setting up")}</b></p>
-${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">View your site</a>` : `<p class="muted">Your site link appears here once it's set up.</p>`}
-<div class="dom"><b>Your domain</b>${dom ? (dom.status === "live"
+<div class="stack">${dom?.status === "live" ? "" : `<div class="setup-cta first"><div><b>Finish setup: put your site on your own domain</b><span>${dom ? `Connecting ${esc(dom.domain)}…` : "Connect a domain you own, or pick a free .com (included)."}</span></div><button class="btn" type="button" data-dlg="dlg-domain">${dom ? "See status" : "Set up domain"}</button></div>`}
+${updateCard}
+<section class="card wide" id="leads"><h2>Leads from your website</h2>${leads.length ? `<table><tr><th>When</th><th>Name</th><th>Phone</th><th>Service</th><th>ZIP</th></tr>${leads.map((l) => `<tr><td>${d(l.created_at)}</td><td>${esc(l.name)}${l.message ? `<div class="muted">${esc(l.message)}</div>` : ""}</td><td><a href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a></td><td>${esc(l.service ?? "")}</td><td>${esc(l.zip ?? "")}</td></tr>`).join("")}</table>` : `<p class="muted">No leads yet. New ones show up here and in your email.</p>`}</section>
+${addonCard}
+<section class="card wide" id="settings"><h2>Settings</h2>
+<div class="srow"><span class="sk">Domain</span><span class="sv">${dom ? (dom.status === "live" ? `${esc(dom.domain)} <b class="okb">✓ Live</b>` : `${esc(dom.domain)} · connecting`) : "Not set up"}</span><button type="button" class="btn ghost sm" data-dlg="dlg-domain">${dom ? "Manage" : "Set up"}</button></div>
+<div class="srow"><span class="sk">Leads go to</span><span class="sv">${esc(c.lead_email ?? c.email ?? "")}${c.lead_phone ? ` · ${esc(c.lead_phone)}` : ""}</span><button type="button" class="btn ghost sm" data-dlg="dlg-leads">Edit</button></div>
+<div class="srow"><span class="sk">Referrals</span><span class="sv">${Math.min(activeRefs, 6)} of 6 · bill $${150 - Math.min(activeRefs, 6) * 25}/month</span><button type="button" class="btn ghost sm" data-dlg="dlg-refer">Open</button></div>
+<div class="srow"><span class="sk">Billing</span><span class="sv">Card, invoices, cancel anytime</span><form method="post" action="/dashboard/billing"><button class="btn ghost sm" type="submit">Manage</button></form></div>
+</section>
+</div>
+<dialog class="dlg" id="dlg-domain"><div class="dlg-h"><h3>Your domain</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b dom">${dom ? (dom.status === "live"
   ? `<p>✅ Live at <a href="https://${esc(dom.domain)}" target="_blank" rel="noopener">${esc(dom.domain)}</a></p>`
   : `${det.connectUrl ? `<p><b>One click:</b> log in to ${esc(det.provider?.name ?? "your domain provider")} and approve. We never see your password.</p><a class="btn" href="${esc(det.connectUrl)}">Connect automatically</a><p class="muted">Or add the records yourself:</p>` : ""}<p class="muted">Connecting <b>${esc(dom.domain)}</b>. ${det.provider ? `Your domain is managed at <b>${esc(det.provider.name)}</b>${det.provider.url ? ` (<a href="${esc(det.provider.url)}" target="_blank" rel="noopener">open ${esc(det.provider.name)}</a>)` : ""}. Find its DNS settings and add` : "Add"} these 2 records${det.provider ? "" : " where you bought your domain (GoDaddy, Namecheap, etc.)"}. If a record with the same Type and Host already exists, edit it instead:</p>
 <table class="dns"><tr><th>Type</th><th>Host / Name</th><th>Value / Points to</th></tr>${dnsInstructions(dom.domain).map((r) => `<tr><td>${r.type}</td><td>${r.host}</td><td><code>${r.value}</code></td></tr>`).join("")}</table>
@@ -313,20 +340,19 @@ ${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="no
 <form method="post" action="/dashboard/domain/check"><button class="btn ghost" type="submit">Check now</button></form>${dom.last_error && dom.last_error !== "waiting for DNS" ? `<p class="muted">Note: ${esc(dom.last_error)}</p>` : ""}`)
   : `<p class="muted">Already own a domain? Connect it and your new site goes live there.</p>
 <form method="post" action="/dashboard/domain"><input name="domain" placeholder="yourcompany.com" required autocapitalize="none" autocomplete="off"><button class="btn" type="submit">Connect domain</button></form>
-<p class="muted">Don't have one? <b>A .com is included free.</b> <a class="btn ghost" href="/dashboard/domain/free">Pick your free domain</a></p>`}</div></section>
-<section class="card"><h2>Where leads go</h2><form method="post" action="/dashboard/settings">
+<p class="muted">Don't have one? <b>A .com is included free.</b> <a class="btn ghost" href="/dashboard/domain/free">Pick your free domain</a></p>`}</div></dialog>
+<dialog class="dlg" id="dlg-leads"><div class="dlg-h"><h3>Where leads go</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b"><form method="post" action="/dashboard/settings">
 <label class="muted">Email for new leads</label><input name="lead_email" type="email" value="${esc(c.lead_email ?? c.email ?? "")}" required>
 <label class="muted">Cell for text alerts (coming soon)</label><input name="lead_phone" type="tel" value="${esc(c.lead_phone ?? "")}" placeholder="(555) 555-0123">
-<button class="btn" type="submit">Save</button></form></section>
-<section class="card wide"><h2>Leads from your website</h2>${leads.length ? `<table><tr><th>When</th><th>Name</th><th>Phone</th><th>Service</th><th>ZIP</th></tr>${leads.map((l) => `<tr><td>${d(l.created_at)}</td><td>${esc(l.name)}${l.message ? `<div class="muted">${esc(l.message)}</div>` : ""}</td><td><a href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a></td><td>${esc(l.service ?? "")}</td><td>${esc(l.zip ?? "")}</td></tr>`).join("")}</table>` : `<p class="muted">No leads yet. New ones show up here and in your email.</p>`}</section>
-${updateCard}
-<section class="card"><h2>Refer a business, save $25/month</h2><p class="muted">Know someone who needs a website? Send them your link. For every referral who signs up and stays, you get <b>$25 off your monthly bill</b>. Reach 6 active referrals and your site is <b>$0/month</b>. <a href="/terms#referrals">Terms and conditions apply.</a></p>
+<button class="btn" type="submit">Save</button></form></div></dialog>
+<dialog class="dlg" id="dlg-refer"><div class="dlg-h"><h3>Refer a business, save $25/month</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b"><p class="muted">Know someone who needs a website? Send them your link. For every referral who signs up and stays, you get <b>$25 off your monthly bill</b>. Reach 6 active referrals and your site is <b>$0/month</b>. <a href="/terms#referrals">Terms and conditions apply.</a></p>
 <div class="slots">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="slot${n <= activeRefs ? " on" : ""}"><i>${n <= activeRefs ? "✓" : n}</i><span>${n <= activeRefs ? "Active" : "Open"}</span></div>`).join("")}</div>
 <p class="bill">Your bill: <b>$${150 - Math.min(activeRefs, 6) * 25}/month</b>${activeRefs >= 6 ? " · Your website is free." : ` · ${6 - Math.min(activeRefs, 6)} more to $0`}</p>
 <input readonly value="${esc(`${baseUrl}/r/${code}`)}" onclick="this.select()">
-${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</section>
-${addonCard}
-<section class="card"><h2>Billing</h2><p class="muted">Update your card, see invoices, or cancel anytime.</p><form method="post" action="/dashboard/billing"><button class="btn ghost" type="submit">Manage billing</button></form></section>
+${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${esc(r.business_name ?? "A roofer")}</td><td><span class="pill ${r.status === "credited" ? "done" : "open"}">${r.status === "credited" ? "$25/mo off" : r.status === "canceled" ? "canceled" : "signed up · credit starts after their first payment"}</span></td></tr>`).join("")}</table>` : `<p class="muted">No referrals yet.</p>`}</div></dialog>
+<script>(function(){document.querySelectorAll("[data-dlg]").forEach(function(b){b.addEventListener("click",function(){var d=document.getElementById(b.dataset.dlg);if(d.showModal)d.showModal();else d.setAttribute("open","")})});
+document.querySelectorAll("dialog.dlg").forEach(function(d){d.addEventListener("click",function(e){if(e.target===d||e.target.hasAttribute("data-close"))d.close()})});
+if(location.hash==="#domain"){var x=document.getElementById("dlg-domain");if(x&&x.showModal)x.showModal()}})();</script>
 </div></div></main>`);
 }
 

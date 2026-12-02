@@ -146,3 +146,4 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Carrier registration details collected and validated (sms_registrations, status 'ready'); submission to Twilio for customers NOT built yet (waits on Roofline's own A2P approval). Micah emailed when a customer is ready.
 - Texting wording per trade in src/sms/niche.ts (roofing + generic fallback).
 - 'One saved job pays for it' line on the dashboard add-on pitch and homepage plan card.
+- Dashboard re-laid out by use: 'Finish setup' domain banner until live; Your website card (live phone preview of the site + update box, 'N updates · See all' pop-up, Updating… badge); Leads; AI texting; compact Settings (domain, leads go to, referrals, billing) with edit pop-ups.
