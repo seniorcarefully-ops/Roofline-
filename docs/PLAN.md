@@ -516,6 +516,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | November 20, 2026 | Owner decision: offer only the managed website ($150) and AI missed-call texting ($200). The $500 marketing / managed-ads service is shelved (not offered, not sold, not mentioned by agents); may be revisited later. |
 | November 20, 2026 | Lead-volume changes approved: national area list (Washington first), Google PageSpeed mobile score as an evidenced finding (score < 50), 2-finding email version (6.3), and catch-all addresses accepted only when published on the business's own site (flagged, max 20% of each day's queue). |
 | December 2, 2026 | $200 add-on becomes a bundle: AI missed-call texting + automated Google review requests. No automated follow-ups to the business's unresponsive homeowner leads. Value report = delivered counts only. |
+| December 2, 2026 | Scale model + worst-case plan added (email 0.2% / calls 1%; going broad across category families; cost model; 60-day pilot). |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |
@@ -544,6 +545,25 @@ Ramp (assumes ~1 sale per 500 emails, to be replaced by pilot data):
 - Feb: ~60 mailboxes, ~10 niches, ~40k emails, ~80 clients.
 - Mar-Apr: ~100 mailboxes, 15+ niches, ~60-70k emails/mo, ~120-140 clients/mo. ~$1.5-2.5k/mo.
 Free work now: niche templates, preview variety + client logo/colors, follow-ups (drafts need approval), inbox placement checks, customer onboarding (domain connect, change requests, dashboard).
+
+## Scale model and worst-case plan (2026-12-02, owner)
+Goal: 1,000 subscribers in 18 months. Plan for the worst case; anything better is upside.
+
+**Needed:** ~70-80 new customers/month (2-5% monthly churn).
+
+**Measured rates (roofing, 89 cities, 2,195 found):** 7% weak site worth contacting; 63% of those have a verified email. No-website businesses with 5+ reviews: 10% (phone only). Per 1,000 businesses found: ~45 email-ready, ~125 call-only. New WA contractor licenses: ~650/month, all with phone, none with email; ~42% sortable by trade from name/specialty, the rest go to a general home-services category.
+
+**Why email alone can't carry it:** at 0.2% close, 74/month needs 37,000 emailed/month (~666k over 18 months), i.e. ~15M businesses found. Not enough email-ready businesses exist. Calls are the main engine in the worst case.
+
+**Worst case (email 0.2%, calls 1%), going broad:** ~150 categories x ~20k findable = ~3M businesses over 18 months -> ~7,500 email-ready/month (~15 customers) + ~20,000 call-only/month (~200 possible; ~7,400 calls/month needed = ~6 callers). Pool is no longer the limit; caller capacity is.
+
+**Category families (order):** 1) Home services (~40, with sub-niche search terms to beat Google's ~60 results/search); 2) Auto; 3) Pets; 4) Personal care; 5) Events/creative; 6) Fitness/lessons. Avoid health, legal, finance (HIPAA, advertising rules). One template per family (e.g. "Book an appointment" vs "Get an estimate"); each category = a settings file drafted by AI and approved by Micah with a one-tap email. Non-roofing families likely need a neutral parent brand.
+
+**Cost model at full scale (worst case, estimates from list prices):** Google search ~$500-600/mo; Google details ~$750; Claude ~$800-1,200; audit compute ~$200-500; email finding ~$100-400; cold email (~25 mailboxes, ~8 domains, Instantly) ~$250; Resend ~$20-90; Render ~$100-300; calling software ~$300-900; Stripe ~3.2% of revenue. Tools ~$3-4k/mo. Callers: commission ~$100-150/sale (~$7.4-11k/mo at goal pace) or hourly ~$17k/mo. Acquisition cost ~$150-200 per customer (about one month's fee). Spend scales only after pilot data; budgets grow with revenue (Claude 10%, Google 5%).
+
+**Pilot (60 days):** weeks 1-2 roofing email at current volume + add HVAC, plumbing, general home services + all US cities over ~10k people; weeks 3-8 measure close rates per trade, optionally 1 caller; then re-run this model with real rates.
+
+**Persona:** "Cole" is not a real person. Do not generate new photos of him. Pending owner choice: Cole openly as an AI assistant with a non-photo avatar, a real named sender, or brand-only sending (California SB 1001 requires bot disclosure in sales conversations).
 
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.
