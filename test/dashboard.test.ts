@@ -273,3 +273,13 @@ describe("review requests", () => {
     expect(m.text).toContain("Hi Jane"); expect(m.text).toContain("writereview?placeid=abc"); expect(m.text).toContain("Unsubscribe");
   });
 });
+
+describe("google listing match", () => {
+  it("matches by phone, then exact name, never guesses", async () => {
+    const { matchListing } = await import("../src/reviews/gbp.js");
+    const places = [{ id: "a", name: "Summit Roofing", phone: "(509) 555-0100" }, { id: "b", name: "Summit Roofing LLC", phone: "(509) 555-0199" }];
+    expect(matchListing({ name: "Whatever", phone: "509-555-0199" }, places)).toBe("b");
+    expect(matchListing({ name: "Summit Roofing", phone: null }, places)).toBeNull();          // two exact-name matches: ambiguous
+    expect(matchListing({ name: "Peak Roofing", phone: "509 555 0000" }, places)).toBeNull();
+  });
+});

@@ -334,6 +334,11 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           }
           return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
         }
+        if (url.pathname === "/dashboard/gbp/check" && req.method === "POST") {
+          const { findListing } = await import("../reviews/gbp.js");
+          const r = await findListing(pool, cid).catch(() => ({ status: "error" }));
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.status === "found" ? "Found your Google listing. Review requests are on." : "We couldn't find it yet. New listings can take a few days to show up after verification; we'll keep checking daily.") + "#reviews" });
+        }
         if ((url.pathname === "/dashboard/reviews/import" || url.pathname === "/dashboard/reviews/ask") && req.method === "POST") {
           const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
           if (!has.rowCount) return send(res, 403, JSON.stringify({ ok: false, error: "Review requests come with AI texting." }), "application/json");

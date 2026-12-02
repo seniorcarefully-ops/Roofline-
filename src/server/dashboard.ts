@@ -173,6 +173,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .lh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.lh .when{margin-left:auto;color:var(--muted);font-size:13px}
 .src{font:600 12px Inter,sans-serif;border-radius:999px;padding:3px 9px;background:#eef4ff;color:#1e40af}.src.texting{background:#e9f9ef;color:#0c8a4a}
 .lb{display:flex;gap:10px;flex-wrap:wrap;color:var(--ink2);font-size:14px;margin-top:4px}.lead p{margin:6px 0 8px;color:var(--ink2);font-size:14.5px}
+.gbp{background:#fff7e6;border:1px solid #fde7bf;border-radius:14px;padding:14px 16px;margin:0 0 16px}.gbp ol{padding-left:20px;margin:8px 0}.gbp li{margin:4px 0}
 .rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.rv-ask{display:grid;gap:8px}.rv-ask input{margin:0}#reviews .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px}@media (max-width:760px){.rv-grid{grid-template-columns:1fr}}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
@@ -345,7 +346,7 @@ ${leads.length > 5 ? `<button type="button" class="linkbtn" data-dlg="dlg-leadsa
     const pl = (await pool.query(`SELECT p.place_id, p.google_review_count, p.google_rating FROM prospects p WHERE p.id = $1`, [c.pid])).rows[0];
     reviewsCard = `<section class="card wide" id="reviews"><h2>Google reviews</h2>
 <p class="muted">More 5-star reviews means more calls. We email your customers a friendly request with a one-tap link to your Google review page, plus one reminder a week later. Every customer is asked the same way; anyone can unsubscribe.</p>
-${pl?.place_id ? "" : `<p class="status">We need your Google Business listing to send requests. Ask in "Update your site" and we'll connect it.</p>`}
+${pl?.place_id ? "" : (await import("../reviews/gbp.js")).GBP_GUIDE}
 <div class="tiles">${[["Requests sent", st.sent], ["Waiting to send", st.queued], ["Reminders sent", st.reminded], ["Unsubscribed", st.opted_out]].map(([l, n]) => `<div class="tile"><b>${Number(n).toLocaleString("en-US")}</b><span>${l}</span></div>`).join("")}
 ${pl?.google_review_count ? `<div class="tile"><b>${Number(pl.google_review_count).toLocaleString("en-US")}</b><span>Google reviews${pl.google_rating ? ` · ${Number(pl.google_rating).toFixed(1)}★` : ""}</span></div>` : ""}</div>
 ${st.test_skipped ? `<p class="muted small">Test account: ${st.test_skipped} request${st.test_skipped > 1 ? "s were" : " was"} not sent. Only your own email gets real requests in test mode.</p>` : ""}
