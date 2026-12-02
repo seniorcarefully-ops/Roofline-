@@ -68,9 +68,10 @@ ${!opts.setupDone || regState === "needed" ? `<div class="setup-cta"><div><b>Fin
 <label>Your mobile<input id="r-phone" value="${v(r.contactPhone)}" type="tel" autocomplete="tel" maxlength="14"></label>
 <label class="full">Email<input id="r-email" value="${v(r.contactEmail || opts.email)}" type="email" autocomplete="email" maxlength="120"></label></div>
 <label class="agree"><input type="checkbox" id="r-agree" ${r.agreed ? "checked" : ""}> I'm authorized to register this business, and Roofline may register it with phone carriers to send texts to people who call us.</label>
-<p class="err" id="r-err" hidden></p></div>
+</div>
 <div class="wz-step" data-s="5"><h3>You're set up ✓</h3><p>Now try it: play a customer who just called and see how it answers. If an answer isn't right, tap <b>Fix</b> under it.</p>
 <p class="muted">We'll submit your business to the carriers and email you when texting is approved (usually 1–3 weeks). Then you'll forward missed calls to your new texting number, which takes about a minute.</p></div>
+<p class="err" id="r-err" role="alert" hidden></p>
 <div class="wz-foot"><button type="button" class="btn ghost" id="wzback">Back</button><button type="button" class="btn" id="wznext">Next</button></div>
 </dialog>
 
@@ -84,7 +85,7 @@ function redraw(){drawRules(document.getElementById("rules"),true);drawRules(doc
 /* setup pop-up */
 var wiz=document.getElementById("wiz"),steps=[].slice.call(wiz.querySelectorAll(".wz-step")),cur=0,dots=document.getElementById("dots"),next=document.getElementById("wznext"),back=document.getElementById("wzback");
 steps.forEach(function(){dots.appendChild(document.createElement("i"))});
-function show(i){cur=i;steps.forEach(function(s,j){s.hidden=j!==i});[].forEach.call(dots.children,function(d,j){d.className=j<=i?"on":""});back.style.visibility=i===0||i===steps.length-1?"hidden":"visible";next.textContent=i===steps.length-1?"Try it now":i===steps.length-2?"Finish":"Next";var f=steps[i].querySelector("input,textarea");if(f&&i<4)setTimeout(function(){f.focus()},50)}
+function show(i){document.getElementById("r-err").hidden=true;cur=i;steps.forEach(function(s,j){s.hidden=j!==i});[].forEach.call(dots.children,function(d,j){d.className=j<=i?"on":""});back.style.visibility=i===0||i===steps.length-1?"hidden":"visible";next.textContent=i===steps.length-1?"Try it now":i===steps.length-2?"Finish":"Next";var f=steps[i].querySelector("input,textarea");if(f&&i<4)setTimeout(function(){f.focus()},50)}
 function open(i){show(i||0);if(wiz.showModal)wiz.showModal();else wiz.setAttribute("open","")}
 document.querySelectorAll("[data-open]").forEach(function(b){b.onclick=function(){open(Number(b.dataset.open))}});
 document.getElementById("wzx").onclick=function(){wiz.close();location.reload()};
@@ -103,10 +104,10 @@ next.onclick=async function(){var err=document.getElementById("r-err");
   if(cur===1)prof({priceRule:price,priceRanges:g("w-ranges")});
   if(cur===2)prof({emergency:emg});
   if(cur===4){next.disabled=true;var r=await save("/dashboard/sms/register",{legalName:g("r-legal"),businessType:g("r-type"),ein:g("r-ein"),street:g("r-street"),city:g("r-city"),state:g("r-state"),zip:g("r-zip"),contactName:g("r-name"),contactPhone:g("r-phone"),contactEmail:g("r-email"),agreed:document.getElementById("r-agree").checked}).catch(function(){return{ok:false,error:"Couldn't save. Check your connection."}});
-    next.disabled=false;if(!r.ok){err.textContent=r.error;err.hidden=false;return}err.hidden=true;prof({setupDone:true})}
-  if(cur===steps.length-1){wiz.close();location.href="/dashboard#addon";location.reload();return}
+    next.disabled=false;if(!r||!r.ok){err.textContent=(r&&r.error)||"Couldn't save. Try again.";err.hidden=false;err.scrollIntoView({block:"nearest"});return}err.hidden=true;await prof({setupDone:true})}
+  if(cur===steps.length-1){wiz.close();location.replace("/dashboard?m="+encodeURIComponent("Setup saved. Try your assistant below.")+"#addon");return}
   show(cur+1)};
-if(C.autoOpen)open(0);
+
 /* practice chat */
 var h=[{role:"assistant",text:document.querySelector("#chat .b").textContent}],box=document.getElementById("chat"),inp=document.getElementById("chatin"),btn=document.getElementById("chatsend");
 function bubble(t,who){var d=document.createElement("div");d.className="b "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
@@ -133,6 +134,6 @@ export const SMS_CARD_CSS = `.setup-cta{display:flex;justify-content:space-betwe
 .ex{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}.ex button{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:7px 12px;font:500 13.5px Inter,sans-serif;cursor:pointer}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}.grid2 label{font-weight:600;font-size:14px}.grid2 .full{grid-column:1/-1}.grid2 .row{display:flex;gap:10px}.grid2 .row label{flex:1}
 .agree{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--ink2);margin-top:12px}.agree input{width:auto;margin:3px 0 0}
-.wiz .err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:8px 12px;font-size:14px;margin:10px 0 0}
+.wiz .err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 22px}
 .wz-foot{display:flex;justify-content:space-between;padding:14px 22px 20px}
 @media (max-width:600px){.grid2{grid-template-columns:1fr}.choices.two{grid-template-columns:1fr}.wiz{width:100%;max-height:100vh;border-radius:18px 18px 0 0;margin-bottom:0}}`;
