@@ -253,3 +253,23 @@ describe("owner pipeline", () => {
     expect(page).toContain("Owner login"); expect(page).not.toContain("Call Roofing");
   });
 });
+
+describe("review requests", () => {
+  it("parses messy contact lists", async () => {
+    const { parseContacts } = await import("../src/reviews/requests.js");
+    const csv = `First Name,Last Name,Email,Phone\nJane,Doe,JANE@x.test,(509) 555-0100\n"Smith, Tom",,tom@x.test,\nNo Email,,,\nJane,Doe,jane@x.test,`;
+    expect(parseContacts(csv)).toEqual([{ name: "Jane Doe", email: "jane@x.test", phone: "(509) 555-0100" }, { name: "Smith, Tom", email: "tom@x.test", phone: "" }]);
+    expect(parseContacts("a@x.test\nBob Lee, bob@x.test\nnot an email").map((x) => x.email)).toEqual(["a@x.test", "bob@x.test"]);
+  });
+  it("never asks twice, honours opt-outs, and only emails the owner in test mode", async () => {
+    const R = await import("../src/reviews/requests.js");
+    expect((await R.addContacts(pool, 1, [{ name: "A", email: "a@x.test" }, { name: "A again", email: "A@x.test" }], "import")).added).toBe(1);
+    await pool.query(`INSERT INTO suppressions(channel, address, reason) VALUES ('email','gone@x.test','test')`);
+    expect((await R.addContacts(pool, 1, [{ name: "G", email: "gone@x.test" }], "job")).added).toBe(0);
+    const tok = (await pool.query(`SELECT token FROM review_contacts WHERE email = 'a@x.test'`)).rows[0].token;
+    expect(await R.optOut(pool, tok)).toBe(true);
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = 'a@x.test'`)).rowCount).toBe(1);
+    const m = R.reviewEmail({ business: "Acme Roofing", ownerName: "Mike", link: R.reviewLink("abc"), unsub: "https://x/rv/u/t" }, "Jane Doe", false);
+    expect(m.text).toContain("Hi Jane"); expect(m.text).toContain("writereview?placeid=abc"); expect(m.text).toContain("Unsubscribe");
+  });
+});

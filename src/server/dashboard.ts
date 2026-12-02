@@ -173,6 +173,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .lh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.lh .when{margin-left:auto;color:var(--muted);font-size:13px}
 .src{font:600 12px Inter,sans-serif;border-radius:999px;padding:3px 9px;background:#eef4ff;color:#1e40af}.src.texting{background:#e9f9ef;color:#0c8a4a}
 .lb{display:flex;gap:10px;flex-wrap:wrap;color:var(--ink2);font-size:14px;margin-top:4px}.lead p{margin:6px 0 8px;color:var(--ink2);font-size:14.5px}
+.rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.rv-ask{display:grid;gap:8px}.rv-ask input{margin:0}#reviews .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px}@media (max-width:760px){.rv-grid{grid-template-columns:1fr}}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -285,13 +286,14 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
   const salesOpen = process.env.SMS_SALES_OPEN === "1" || c.livemode === false;
   const smsLive = process.env.SMS_LIVE === "1";
   const wantsSms = ((await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(customerId)])).rowCount ?? 0) > 0;
-  const pitch = `<h3>AI missed-call texting: never lose a job to voicemail.</h3>
+  const pitch = `<h3>Never lose a job to voicemail, and turn finished jobs into 5-star reviews.</h3>
 <p class="muted">You're on a roof and the phone rings. Most callers won't leave a message; they call the next roofer. This keeps that customer talking to you.</p>
 <div class="amt">$200<small> / month</small></div>
 <ul class="perks"><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
-<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>
+<li><span><b>Automatic Google review requests</b> to past and new customers, with one tap to your review page</span></li>
+<li><span><b>See the value:</b> a clear report of callers reached, job details captured and review requests sent</span></li></ul>
 <p class="payoff"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200, so catching just one caller a month who would have called the next roofer covers the cost, and the rest is profit.</p>`;
   let addonCard: string;
   if (hasSms) {
@@ -336,6 +338,27 @@ ${wantsSms ? `<p><b>✓ You're on the early-access list.</b> We'll email you bef
 ${leads.length > 5 ? `<button type="button" class="linkbtn" data-dlg="dlg-leadsall">See all ${leads.length} leads</button>
 <dialog class="dlg" id="dlg-leadsall"><div class="dlg-h"><h3>All leads</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b"><ul class="leads">${leads.map(leadRow).join("")}</ul></div></dialog>` : ""}`
   : `<p class="muted">No leads yet. Every estimate request goes straight to your email and shows up here.</p>`}</section>`;
+  let reviewsCard = "";
+  if (hasSms) {
+    const R = await import("../reviews/requests.js");
+    const st = await R.reviewStats(pool, customerId);
+    const pl = (await pool.query(`SELECT p.place_id, p.google_review_count, p.google_rating FROM prospects p WHERE p.id = $1`, [c.pid])).rows[0];
+    reviewsCard = `<section class="card wide" id="reviews"><h2>Google reviews</h2>
+<p class="muted">More 5-star reviews means more calls. We email your customers a friendly request with a one-tap link to your Google review page, plus one reminder a week later. Every customer is asked the same way; anyone can unsubscribe.</p>
+${pl?.place_id ? "" : `<p class="status">We need your Google Business listing to send requests. Ask in "Update your site" and we'll connect it.</p>`}
+<div class="tiles">${[["Requests sent", st.sent], ["Waiting to send", st.queued], ["Reminders sent", st.reminded], ["Unsubscribed", st.opted_out]].map(([l, n]) => `<div class="tile"><b>${Number(n).toLocaleString("en-US")}</b><span>${l}</span></div>`).join("")}
+${pl?.google_review_count ? `<div class="tile"><b>${Number(pl.google_review_count).toLocaleString("en-US")}</b><span>Google reviews${pl.google_rating ? ` · ${Number(pl.google_rating).toFixed(1)}★` : ""}</span></div>` : ""}</div>
+${st.test_skipped ? `<p class="muted small">Test account: ${st.test_skipped} request${st.test_skipped > 1 ? "s were" : " was"} not sent. Only your own email gets real requests in test mode.</p>` : ""}
+<div class="rv-grid"><div><h3 class="h3">Finished a job? Ask for a review</h3>
+<form method="post" action="/dashboard/reviews/ask" class="rv-ask"><input name="name" placeholder="Customer name" maxlength="80"><input name="email" type="email" placeholder="Customer email" required maxlength="160"><button class="btn" type="submit">Send request</button></form></div>
+<div><h3 class="h3">Ask past customers (one time)</h3><p class="muted small">Upload a CSV from your invoicing app, or paste emails (one per line). Each person is asked once, ever.</p>
+<label class="btn ghost up">Upload CSV<input type="file" id="rv-file" accept=".csv,text/csv,text/plain" hidden></label>
+<textarea id="rv-paste" rows="3" placeholder="jane@example.com&#10;Tom Reyes, tom@example.com"></textarea><button class="btn ghost" type="button" id="rv-go">Add these customers</button><p class="muted" id="rv-msg"></p></div></div>
+<script>(function(){var m=document.getElementById("rv-msg");function go(text){if(!text.trim()){m.textContent="Paste some emails or upload a file first.";return}m.textContent="Adding…";
+fetch("/dashboard/reviews/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:text})}).then(function(r){return r.json()}).then(function(r){m.textContent=r.ok?r.message:r.error;if(r.ok)setTimeout(function(){location.href="/dashboard#reviews";location.reload()},2500)}).catch(function(){m.textContent="Couldn't upload. Try again."})}
+document.getElementById("rv-go").onclick=function(){go(document.getElementById("rv-paste").value)};
+document.getElementById("rv-file").addEventListener("change",function(e){var f=e.target.files[0];if(!f)return;if(f.size>3000000){m.textContent="That file is too big (max 3 MB).";return}f.text().then(go)})})();</script></section>`;
+  }
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
@@ -357,6 +380,7 @@ document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStor
 ${updateCard}
 ${leadsCard}
 ${addonCard}
+${reviewsCard}
 <section class="card wide" id="settings"><h2>Settings</h2>
 <div class="srow"><span class="sk">Domain</span><span class="sv">${dom ? (dom.status === "live" ? `${esc(dom.domain)} <b class="okb">✓ Live</b>` : `${esc(dom.domain)} · connecting`) : "Not set up"}</span><button type="button" class="btn ghost sm" data-dlg="dlg-domain">${dom ? "Manage" : "Set up"}</button></div>
 <div class="srow"><span class="sk">Leads go to</span><span class="sv">${esc(c.lead_email ?? c.email ?? "")}${c.lead_phone ? ` · ${esc(c.lead_phone)}` : ""}</span><button type="button" class="btn ghost sm" data-dlg="dlg-leads">Edit</button></div>

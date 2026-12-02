@@ -334,6 +334,21 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           }
           return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
         }
+        if ((url.pathname === "/dashboard/reviews/import" || url.pathname === "/dashboard/reviews/ask") && req.method === "POST") {
+          const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
+          if (!has.rowCount) return send(res, 403, JSON.stringify({ ok: false, error: "Review requests come with AI texting." }), "application/json");
+          const R = await import("../reviews/requests.js");
+          if (url.pathname.endsWith("/import")) {
+            let x: any = {}; try { x = JSON.parse(await readBody(req, 3_000_000)); } catch { /* bad body */ }
+            const list = R.parseContacts(String(x.text ?? ""));
+            if (!list.length) return send(res, 200, JSON.stringify({ ok: false, error: "We couldn't find any email addresses in that list." }), "application/json");
+            const r = await R.addContacts(pool, cid, list, "import");
+            return send(res, 200, JSON.stringify({ ok: true, ...r, message: `${r.added} customer${r.added === 1 ? "" : "s"} added. Requests go out over the next few days.${r.skipped ? ` ${r.skipped} skipped (already asked, opted out, or no email).` : ""}` }), "application/json");
+          }
+          const f = await form();
+          const r = await R.addContacts(pool, cid, [{ name: (f.get("name") ?? "").trim().slice(0, 80), email: (f.get("email") ?? "").trim().toLowerCase(), phone: "" }], "job");
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent(r.added ? "Got it. We'll email them a review request within a day." : "That person was already asked, opted out, or the email isn't valid.") + "#reviews" });
+        }
         if (url.pathname === "/dashboard/sms/try" && req.method === "POST") {
           const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
           if (!has.rowCount) return send(res, 403, JSON.stringify({ error: "Add AI texting first." }), "application/json");
@@ -485,6 +500,14 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
 
+      const ru = url.pathname.match(/^\/rv\/u\/([A-Za-z0-9_-]{16,40})$/);
+      if (ru) {
+        const { optOut } = await import("../reviews/requests.js");
+        const ok = req.method === "POST" ? await optOut(pool, ru[1]!) : null;
+        const page = (body: string) => `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><body style="font:17px/1.5 system-ui,sans-serif;max-width:480px;margin:60px auto;padding:0 20px">${body}</body>`;
+        return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
+          : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
+      }
       if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) {
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";

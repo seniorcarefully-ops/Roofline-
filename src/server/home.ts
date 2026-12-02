@@ -163,7 +163,7 @@ ${navBar(brand)}
 </article>
 
 <article class="plan">
-<span class="ptag">AI missed-call texting</span>
+<span class="ptag">AI texting + reviews</span>
 <h3>Never lose a job to voicemail.</h3>
 <div class="amt">$200<small>&nbsp;/ month</small></div>
 <p class="why">You're on a roof and the phone rings. Most callers won't leave a message. They call the next ${esc(w.one)}. This keeps that customer talking to you.</p>
@@ -171,7 +171,8 @@ ${navBar(brand)}
 <li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
-<li><span><b>See the value</b>: a clear report of callers reached and jobs captured</span></li>
+<li><span><b>Automatic Google review requests</b> to past and new customers</span></li>
+<li><span><b>See the value</b>: a clear report of callers reached, job details captured and review requests sent</span></li>
 </ul>
 <p class="why"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200 a month.</p>
 <a class="btn ghost" href="#get">Start with a free preview</a>
@@ -235,7 +236,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>Security</h2><p>We use encryption in transit (HTTPS) and limit access to personal information.</p>
 <h2>Contact</h2><p>Reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
 <h1>Terms &amp; SMS Terms</h1><p>Last updated November 19, 2026.</p>
-<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($150/month) and AI missed-call texting ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
+<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($150/month) and AI missed-call texting with automated Google review requests ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
 <h2>SMS program</h2><ul>
 <li><b>Program:</b> ${n} website preview and customer messages.</li>
 <li><b>What you'll receive:</b> your website preview link, answers to your questions, follow-ups about your preview, and service and account messages if you become a customer.</li>

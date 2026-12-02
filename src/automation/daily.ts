@@ -92,6 +92,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   await step("budgets", () => M.checkBudgets(pool));
   await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));
   await step("domainRenewals", async () => (await import("../domains/registrar.js")).syncAutoRenew(pool));
+  await step("reviewRequests", async () => (await import("../reviews/requests.js")).sendDueReviewRequests(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"));
   await step("edits", async () => (await import("../edits/editor.js")).processOpenRequests(pool));
   report.finishedAt = new Date().toISOString();
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','daily','daily_run','daily',$1)`, [report]);
