@@ -126,6 +126,14 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .ideas{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.idea{border:1px dashed var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font:500 13px Inter,sans-serif;color:var(--ink2);cursor:pointer}
 .h3{font-size:16px;margin:18px 0 10px}.reqs{list-style:none;padding:0;margin:0;display:grid;gap:10px}.reqs li{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .more{margin-top:10px}.more summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}.more .reqs{margin-top:6px}
+.addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
+.sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
+.smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
+.known{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:0}.known dt{font-weight:600;color:var(--ink2)}.known dd{margin:0}
+.chat{background:var(--soft);border-radius:16px;padding:12px;height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.chat .b{max-width:85%;padding:8px 12px;border-radius:16px;font-size:15px;line-height:1.4}.chat .them{background:#fff;border:1px solid var(--line);align-self:flex-start}
+.chat .me{background:#2563eb;color:#fff;align-self:flex-end}.chatf{display:flex;gap:8px;margin-top:8px}.chatf input{flex:1;margin:0}
+@media (max-width:760px){.sms-grid{grid-template-columns:1fr}}
 .addon .ptag{display:inline-block;background:#fff4e5;color:#9a5b00;border-radius:999px;padding:4px 10px;font:700 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase}
 .addon h3{font-size:22px;margin:10px 0 4px}.addon .amt{font:800 30px Inter,sans-serif;margin:6px 0}.addon .amt small{font-size:15px;color:var(--muted);font-weight:500}
 .addon ul{padding:0;list-style:none;display:grid;gap:8px;margin:12px 0 16px}.addon li{display:flex;gap:10px}.addon li::before{content:"✓";color:var(--accent,#e4572e);font-weight:800}
@@ -218,19 +226,65 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
     if(!r.ok){msg.textContent=r.error||"Something went wrong.";btn.disabled=false;btn.textContent="Send";return}
     location.href="/dashboard?m="+encodeURIComponent(r.message)+"#update"}catch(e){msg.textContent="Couldn't send. Check your connection and try again.";btn.disabled=false;btn.textContent="Send"}};
 })();</script>`;
-  // Add-on: AI missed-call texting. Not live yet (carrier registration pending), so customers can only join the early-access list. Nothing is charged.
+  // Add-on: AI missed-call texting. Sales open only in test mode (or once SMS_SALES_OPEN=1 after carrier approval).
+  const smsSub = (await pool.query(`SELECT status FROM subscriptions WHERE customer_id = $1 AND service = 'sms' ORDER BY updated_at DESC LIMIT 1`, [customerId])).rows[0]?.status;
+  const hasSms = ["active", "trialing", "past_due"].includes(smsSub ?? "");
+  const salesOpen = process.env.SMS_SALES_OPEN === "1" || c.livemode === false;
+  const smsLive = process.env.SMS_LIVE === "1";
   const wantsSms = ((await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(customerId)])).rowCount ?? 0) > 0;
-  const addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on · coming soon</span>
-<h3>AI missed-call texting: never lose a job to voicemail.</h3>
+  const pitch = `<h3>AI missed-call texting: never lose a job to voicemail.</h3>
 <p class="muted">You're on a roof and the phone rings. Most callers won't leave a message; they call the next roofer. This keeps that customer talking to you.</p>
 <div class="amt">$200<small> / month</small></div>
 <ul><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
-<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>
+<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>`;
+  let addonCard: string;
+  if (hasSms) {
+    const { knowledgeFor } = await import("../sms/agent.js");
+    const k = await knowledgeFor(pool, customerId); const pr = k.profile;
+    const known = [["Services", k.services.join(", ")], ["Service area", k.serviceArea.join(", ")], ["Hours", (k.hours ?? []).join("; ")],
+      ["Highlights", k.highlights.join(", ")], ["Warranty", k.warranty ?? ""], ["Financing", k.financing ?? ""], ["Certifications", k.certifications.join(", ")],
+      ["Your FAQs", k.faq.map((f: any) => f.q).join(" · ")]].filter(([, v]) => v);
+    addonCard = `<section class="card wide addon" id="addon"><span class="ptag">${smsLive ? "AI texting · on" : "AI texting · setting up"}</span>
+<h3>Your AI texting assistant</h3>
+${smsLive ? "" : `<p class="status"><b>Not texting callers yet.</b> Business texting needs carrier approval first (usually 1–3 weeks). Set it up and test it below; we'll email you the moment it's on.</p>`}
+<div class="sms-grid"><div>
+<h4>1. How it should answer</h4>
+<form method="post" action="/dashboard/sms/profile" class="smsf">
+<label>Your first name (it says who will call back)<input name="ownerName" value="${esc(pr.ownerName)}" placeholder="e.g. Mike" maxlength="40"></label>
+<label><input type="radio" name="priceRule" value="never" ${pr.priceRule !== "ranges" ? "checked" : ""}> Never give prices (it says you'll give a clear estimate after a look)</label>
+<label><input type="radio" name="priceRule" value="ranges" ${pr.priceRule === "ranges" ? "checked" : ""}> Share typical price ranges I list:</label>
+<textarea name="priceRanges" rows="2" maxlength="800" placeholder="e.g. Repairs usually $300–$900. Full replacements usually $9,000–$18,000.">${esc(pr.priceRanges)}</textarea>
+<label><input type="checkbox" name="emergency" value="1" ${pr.emergency ? "checked" : ""}> We offer emergency help for active leaks</label>
+<label>Anything else it should know<textarea name="notes" rows="3" maxlength="1500" placeholder="e.g. We don't do commercial roofs. We're closed Sundays. Ask if they have photos of the damage.">${esc(pr.notes)}</textarea></label>
+<button class="btn" type="submit">Save</button></form>
+<h4>2. What it already knows (from your website)</h4>
+<dl class="known">${known.map(([a, v]) => `<dt>${esc(a)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+<p class="muted" style="font-size:13px">To change any of this, ask in "Update your site" above. Your site and your texting assistant always match. It never answers anything that isn't here; it says you'll cover it on the callback.</p>
+</div><div>
+<h4>3. Try it (practice, nothing is sent)</h4>
+<div class="chat" id="chat"><div class="b them">Hi, this is ${esc(k.business)}. Sorry we missed your call! We're probably up on a roof. What can we help with? Reply STOP to opt out.</div></div>
+<form class="chatf" onsubmit="return false"><input id="chatin" placeholder="Text as a homeowner, e.g. Do you fix leaks? How much is a new roof?" maxlength="500"><button class="btn" id="chatsend" type="button">Send</button></form>
+<p class="muted" style="font-size:13px">Pretend you're a homeowner who just called. This is exactly how it will reply once texting is on.</p>
+<h4>4. Going live</h4>
+<p class="muted">${smsLive ? "On. Missed calls to your business number get a text within a minute. Job details go to your email and your dashboard." : "After approval we give you a texting number and a 1-minute setup: tell your phone to forward missed calls to it. Job details from each conversation go to your email and your dashboard."}</p>
+</div></div>
+<script>(function(){var h=[{role:"assistant",text:document.querySelector("#chat .b").textContent}],box=document.getElementById("chat"),inp=document.getElementById("chatin"),btn=document.getElementById("chatsend");
+function add(t,who){var d=document.createElement("div");d.className="b "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
+async function go(){var t=inp.value.trim();if(!t)return;inp.value="";add(t,"me");h.push({role:"user",text:t});var w=add("…","them");btn.disabled=true;
+try{var r=await fetch("/dashboard/sms/try",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({history:h})}).then(function(x){return x.json()});w.textContent=r.reply||r.error||"Try again.";if(r.reply)h.push({role:"assistant",text:r.reply})}catch(e){w.textContent="Couldn't reach the assistant. Try again."}btn.disabled=false;inp.focus()}
+btn.onclick=go;inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go()}})})();</script></section>`;
+  } else if (salesOpen) {
+    addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on</span>${pitch}
+<form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">Add to my plan · $200/month</button></form>
+<p class="muted" style="font-size:13px;margin-top:8px">Separate monthly subscription, cancel anytime.${smsLive ? "" : " Texting turns on after carrier approval (usually 1–3 weeks); you can set it up and test it right away."}</p></section>`;
+  } else {
+    addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on · coming soon</span>${pitch}
 ${wantsSms ? `<p><b>✓ You're on the early-access list.</b> We'll email you before it turns on. You won't be charged until you confirm.</p>`
   : `<form method="post" action="/dashboard/addon"><input type="hidden" name="addon" value="sms"><button class="btn" type="submit">Get early access</button></form>
 <p class="muted" style="font-size:13px;margin-top:8px">Texting is finishing carrier approval. Join the list and we'll email you before it turns on. Nothing is charged now.</p>`}</section>`;
+  }
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;

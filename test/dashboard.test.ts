@@ -195,3 +195,20 @@ describe("dashboard scripts", () => {
     for (const s of scripts) expect(() => new Function(s)).not.toThrow();
   });
 });
+
+describe("AI texting add-on", () => {
+  it("test-mode customers can buy; after buying they get setup, knowledge and a practice chat", async () => {
+    const { dashboardPage } = await import("../src/server/dashboard.js");
+    const before = await dashboardPage(pool, 1, "http://x");
+    expect(before).toContain("/dashboard/addon/buy");                       // cus_test1 is a sandbox customer
+    await pool.query(`INSERT INTO subscriptions(customer_id, stripe_subscription_id, service, status, livemode) VALUES (1,'sub_sms_test','sms','active',false)`);
+    const after = await dashboardPage(pool, 1, "http://x");
+    expect(after).toContain("Not texting callers yet"); expect(after).toContain("/dashboard/sms/try"); expect(after).toContain("What it already knows");
+    for (const s of [...after.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(s)).not.toThrow();
+    const { saveProfile, knowledgeFor, systemFor } = await import("../src/sms/agent.js");
+    await saveProfile(pool, 1, { ownerName: "Mike", priceRule: "never", notes: "No commercial roofs." });
+    const sys = systemFor(await knowledgeFor(pool, 1));
+    expect(sys).toContain("never give prices"); expect(sys).toContain("No commercial roofs."); expect(sys).toContain("Mike");
+    await pool.query(`DELETE FROM subscriptions WHERE stripe_subscription_id = 'sub_sms_test'`);
+  });
+});

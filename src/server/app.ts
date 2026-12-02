@@ -294,6 +294,34 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             .catch((e) => pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(r.rows[0].id), `editor crashed: ${String(e).slice(0, 200)}`]).catch(() => {}));
           return done("Got it. We'll make the change and email you when it's done (usually a few minutes).");
         }
+        if (url.pathname === "/dashboard/addon/buy" && req.method === "POST") {
+          const cu = (await pool.query(`SELECT stripe_customer_id, livemode, prospect_id FROM customers WHERE id = $1`, [cid])).rows[0];
+          // Sales open in test mode, or in live mode once texting is approved (SMS_SALES_OPEN=1).
+          if (!cu || (cu.livemode && process.env.SMS_SALES_OPEN !== "1")) return send(res, 302, "", "text/plain", { Location: "/dashboard#addon" });
+          const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
+          if (has.rowCount) return send(res, 302, "", "text/plain", { Location: "/dashboard#addon" });
+          const { createCheckout } = await import("../billing/checkout.js");
+          const co = await createCheckout({ service: "sms", prospectId: Number(cu.prospect_id ?? 0), baseUrl: APP_BASE_URL, stripeCustomerId: cu.stripe_customer_id,
+            successUrl: `${APP_BASE_URL}/dashboard?m=${encodeURIComponent("AI texting added. Set it up and try it below.")}#addon`, cancelUrl: `${APP_BASE_URL}/dashboard#addon` });
+          return send(res, 303, "", "text/plain", { Location: co.url });
+        }
+        if (url.pathname === "/dashboard/sms/profile" && req.method === "POST") {
+          const f = await form();
+          const { saveProfile } = await import("../sms/agent.js");
+          await saveProfile(pool, cid, { ownerName: f.get("ownerName") ?? "", priceRule: f.get("priceRule") === "ranges" ? "ranges" : "never",
+            priceRanges: f.get("priceRanges") ?? "", notes: f.get("notes") ?? "", emergency: f.get("emergency") === "1" });
+          return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.+Try+it+in+the+practice+chat.#addon" });
+        }
+        if (url.pathname === "/dashboard/sms/try" && req.method === "POST") {
+          const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
+          if (!has.rowCount) return send(res, 403, JSON.stringify({ error: "Add AI texting first." }), "application/json");
+          let x: any = {}; try { x = JSON.parse(await readBody(req, 50_000)); } catch { /* bad body */ }
+          const history = (Array.isArray(x.history) ? x.history : []).slice(-20).map((m: any) => ({ role: m?.role === "assistant" ? "assistant" as const : "user" as const, text: String(m?.text ?? "").slice(0, 1000) }));
+          if (history.filter((m: any) => m.role === "user").length > 15) return send(res, 200, JSON.stringify({ error: "That's a long practice chat. Refresh the page to start a new one." }), "application/json");
+          const A = await import("../sms/agent.js");
+          const reply = await A.replyTo(await A.knowledgeFor(pool, cid), history).catch(() => null);
+          return send(res, 200, JSON.stringify(reply ? { reply } : { error: "Couldn't reach the assistant. Try again." }), "application/json", { "Cache-Control": "no-store" });
+        }
         if (url.pathname === "/dashboard/addon" && req.method === "POST") {
           if ((await form()).get("addon") === "sms") {
             const dup = await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(cid)]);
