@@ -283,3 +283,11 @@ describe("google listing match", () => {
     expect(matchListing({ name: "Peak Roofing", phone: "509 555 0000" }, places)).toBeNull();
   });
 });
+
+describe("owner business overview", () => {
+  it("renders money, spending, health and pipeline", async () => {
+    const { ownerPage } = await import("../src/server/owner.js");
+    const html = await ownerPage(pool, "http://x", null);
+    for (const t of ["website customers", "monthly revenue", "Spending this month", "AI (Claude)", "Daily run", "Pipeline", "Call list"]) expect(html).toContain(t);
+  });
+});

@@ -44,13 +44,47 @@ export const ownerLoginPage = (sent = false) => PAGE("Owner login", `<h1>Owner l
   ? `<p>If that's the owner email, a login link is on its way.</p>`
   : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a link</button></p></form>`}`);
 
+/** Business overview numbers. Live-mode only for money (test purchases never count). */
+export async function businessOverview(pool: pg.Pool) {
+  const one = async (sql: string, fallback: any) => { try { return (await pool.query(sql)).rows[0] ?? fallback; } catch { return fallback; } };
+  const subs = await one(`SELECT
+      count(*) FILTER (WHERE service='website' AND status IN ('active','past_due'))::int AS web,
+      count(*) FILTER (WHERE service='sms' AND status IN ('active','past_due'))::int AS sms,
+      count(*) FILTER (WHERE status = 'past_due')::int AS past_due,
+      count(*) FILTER (WHERE service='website' AND status = 'canceled' AND updated_at >= date_trunc('month', now()))::int AS canceled_month
+    FROM subscriptions WHERE livemode`, { web: 0, sms: 0, past_due: 0, canceled_month: 0 });
+  const fresh = await one(`SELECT count(*)::int AS n FROM customers c WHERE c.livemode AND c.created_at >= date_trunc('month', now())
+      AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website')`, { n: 0 });
+  const M = await import("../costs/meter.js");
+  const mrr = await M.monthlyRevenueCents(pool);
+  const spent = await M.spendThisMonth(pool);
+  const budgets = (["anthropic", "google", "twilio"] as const).map((v) => ({ v, spent: Math.round(spent[v] ?? 0), allow: M.allowance(v, mrr) }));
+  const daily = await one(`SELECT created_at, detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 1`, null);
+  const alerts = (await pool.query(`SELECT subject_type, subject_id, reason, created_at FROM exceptions WHERE created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 25`)).rows;
+  return { subs: { ...subs, new_month: fresh.n }, mrr, budgets, daily, alerts };
+}
+
 export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | null) {
   const rows = await pipeline(pool);
+  const ov = await businessOverview(pool);
   const tot = rows.reduce((a: any, r: any) => { for (const k of Object.keys(r)) if (k !== "niche") a[k] = (a[k] ?? 0) + r[k]; return a; }, {});
   const daily = (await pool.query(`SELECT created_at, detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 1`)).rows[0];
   const calls = await callList(pool, niche, 50);
   const cols: [string, string][] = [["found", "Found"], ["qualified", "Qualified"], ["site_built", "Site built"], ["email_ready", "Email-ready"], ["call_ready", "Call-only (ready)"], ["emailed", "Emailed"], ["interested", "Replied yes"], ["purchased", "Bought"]];
-  return PAGE("Pipeline", `<h1>Pipeline</h1><p class="muted">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
+  const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
+  const goalPace = 74;   // ~1,000 in 18 months at 3% monthly churn
+  const dd = ov.daily?.detail ?? {};
+  const label: Record<string, string> = { anthropic: "AI (Claude)", google: "Google", twilio: "Texting (Twilio)" };
+  const overview = `<h1>Business</h1><p class="muted">Live customers only (test purchases don't count).</p>
+<div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
+<div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
+<div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
+<h2>Spending this month</h2><div class="card"><table><tr><th>Service</th><th>Spent (est.)</th><th>Allowance</th><th>Used</th></tr>
+${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%</td></tr>`).join("")}</table>
+<p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
+<h2>Health</h2><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
+<p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div>`;
+  return PAGE("Business", overview + `<h1 style="margin-top:30px">Pipeline</h1><p class="muted">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
 <div class="goal"><div><b>${(tot.purchased ?? 0).toLocaleString()}</b>subscribers</div><div><b>${(tot.email_ready ?? 0).toLocaleString()}</b>ready to email</div><div><b>${(tot.call_ready ?? 0).toLocaleString()}</b>ready to call</div><div><b>${(tot.found ?? 0).toLocaleString()}</b>businesses found</div></div>
 <h2>By trade</h2><div class="card"><table><tr><th>Trade</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
 ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.niche)}">${esc(r.niche)}</a></td>${cols.map(([k]) => `<td class="n">${Number(r[k]).toLocaleString()}</td>`).join("")}</tr>`).join("")}
