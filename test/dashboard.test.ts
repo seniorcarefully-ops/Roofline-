@@ -203,12 +203,26 @@ describe("AI texting add-on", () => {
     expect(before).toContain("/dashboard/addon/buy");                       // cus_test1 is a sandbox customer
     await pool.query(`INSERT INTO subscriptions(customer_id, stripe_subscription_id, service, status, livemode) VALUES (1,'sub_sms_test','sms','active',false)`);
     const after = await dashboardPage(pool, 1, "http://x");
-    expect(after).toContain("Waiting on carrier approval"); expect(after).toContain("/dashboard/sms/try"); expect(after).toContain("Things it should know");
+    expect(after).toContain("Finish setup"); expect(after).toContain("/dashboard/sms/try"); expect(after).toContain("Business details for carrier approval");
     for (const s of [...after.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(s)).not.toThrow();
     const { saveProfile, knowledgeFor, systemFor } = await import("../src/sms/agent.js");
     await saveProfile(pool, 1, { ownerName: "Mike", priceRule: "never", notes: "No commercial roofs." });
     const sys = systemFor(await knowledgeFor(pool, 1));
     expect(sys).toContain("never give prices"); expect(sys).toContain("No commercial roofs."); expect(sys).toContain("Mike");
     await pool.query(`DELETE FROM subscriptions WHERE stripe_subscription_id = 'sub_sms_test'`);
+  });
+});
+
+describe("texting setup + carrier details", () => {
+  it("validates business details and uses trade wording", async () => {
+    const { checkDetails } = await import("../src/sms/registration.js");
+    const ok = { legalName: "Acme Roofing LLC", businessType: "llc", ein: "12-3456789", street: "1 Main St", city: "Spokane", state: "wa", zip: "99201",
+      contactName: "Mike Smith", contactEmail: "Mike@Acme.test", contactPhone: "(509) 555-0100", agreed: true };
+    const r = checkDetails(ok); expect(r.ok).toBe(true); expect(r.ok && r.d.state).toBe("WA");
+    expect(checkDetails({ ...ok, ein: "" }).ok).toBe(false);
+    expect(checkDetails({ ...ok, ein: "", businessType: "sole_proprietor" }).ok).toBe(true);
+    expect(checkDetails({ ...ok, agreed: false }).ok).toBe(false);
+    const { smsNiche } = await import("../src/sms/niche.js");
+    expect(smsNiche("roofing").busyLine).toContain("roof"); expect(smsNiche("hvac").trade).toBe("home services company");
   });
 });

@@ -173,6 +173,7 @@ ${navBar(brand)}
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
 <li><span><b>See the value</b>: a clear report of callers reached and jobs captured</span></li>
 </ul>
+<p class="why"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200 a month.</p>
 <a class="btn ghost" href="#get">Start with a free preview</a>
 </article>
 

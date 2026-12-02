@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type pg from "pg";
 import { sendEmail } from "../leads/email.js";
+import { SMS_CARD_CSS } from "./smscard.js";
 
 const esc = (s: string) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -152,6 +153,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .addrule{display:flex;gap:6px}.addrule button{flex:none;border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 16px;font:600 14px Inter,sans-serif;cursor:pointer}
 .knows{padding:14px 0}.knows summary{cursor:pointer;font-weight:600;color:var(--ink2)}.saved{min-height:20px;font-size:13.5px;color:#0c8a4a;margin:6px 0 0}
 @media (max-width:760px){.sms .sms-grid{grid-template-columns:1fr}.phone-col{order:0}}
+.payoff{background:#e9f9ef;border:1px solid #c6efd5;border-radius:12px;padding:10px 14px;font-size:14.5px;color:#14532d;margin:0 0 14px}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -185,7 +187,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .slot.on{border:1.5px solid #16a34a;background:#dcfce7;color:#166534}.bill{margin:0 0 12px}
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.done{background:#dcfce7}.pill.open{background:#fef3c7}
 .ok{background:#dcfce7;border-radius:12px;padding:10px 14px;margin-bottom:16px}
-@media (max-width:760px){.grid{grid-template-columns:1fr}}</style></head><body>${body}</body></html>`;
+@media (max-width:760px){.grid{grid-template-columns:1fr}}${SMS_CARD_CSS}</style></head><body>${body}</body></html>`;
 
 export function loginPage(state: { sent?: boolean; error?: string; email?: string } = {}) {
   return LAYOUT("Log in", `<div class="top"><div class="w"><b>Roofline</b></div></div><main><div class="w" style="max-width:440px"><div class="card">
@@ -264,60 +266,15 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
 <ul class="perks"><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
-<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>`;
+<li><span><b>See the value:</b> a clear report of callers reached and jobs captured</span></li></ul>
+<p class="payoff"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200, so catching just one caller a month who would have called the next roofer covers the cost, and the rest is profit.</p>`;
   let addonCard: string;
   if (hasSms) {
-    const { knowledgeFor, firstText } = await import("../sms/agent.js");
-    const k = await knowledgeFor(pool, customerId); const pr = k.profile;
-    const who = pr.ownerName || "you";
-    const knows = [k.services.length ? `${k.services.length} services` : "", k.serviceArea.length ? "your service area" : "", k.hours ? "your hours" : "",
-      k.warranty ? "your warranty" : "", k.financing ? "financing" : "", k.faq.length ? `${k.faq.length} FAQ${k.faq.length > 1 ? "s" : ""}` : ""].filter(Boolean);
-    const cfg = JSON.stringify({ rules: pr.rules, answers: pr.answers }).replace(/</g, "\\u003c");
-    addonCard = `<section class="card wide addon sms" id="addon">
-<div class="sms-top"><div><h2>Your AI texting assistant</h2><p class="muted">When you miss a call, it texts the caller back, answers simple questions and gets the job details for you.</p></div>
-<span class="state ${smsLive ? "on" : "wait"}">${smsLive ? "● On" : "● Waiting on carrier approval"}</span></div>
-${smsLive ? "" : `<ol class="track"><li class="done">Added</li><li class="done">Set up</li><li class="now">Carrier approval<small>1–3 weeks</small></li><li>Forward missed calls<small>1 minute</small></li><li>On</li></ol>`}
-<div class="sms-grid">
-<div class="phone-col"><div class="phone2"><div class="ph-head"><b>${esc(k.business)}</b><small>Practice · nothing is sent</small></div>
-<div class="chat" id="chat"><div class="b them">${esc(firstText(k))}</div></div>
-<div class="tries" id="tries">${["Do you fix leaks?", "How much is a new roof?", "Are you insured?", "Can you come tomorrow?", "Do you work in my town?"].map((q) => `<button type="button">${esc(q)}</button>`).join("")}</div>
-<form class="chatf" onsubmit="return false"><input id="chatin" placeholder="Text like a homeowner…" maxlength="500" autocomplete="off"><button id="chatsend" type="button" aria-label="Send">↑</button></form></div>
-<p class="muted tip">Play a homeowner who just called. Don't like an answer? Tap <b>Fix</b> under it and type what it should say. It learns that answer.</p></div>
-<div class="set-col">
-<div class="set"><label for="own">Who calls them back?</label><input id="own" value="${esc(pr.ownerName)}" placeholder="Your first name, e.g. Mike" maxlength="40" data-save="ownerName"></div>
-<div class="set"><span class="lbl">If they ask about price</span>
-<div class="seg"><button type="button" data-price="never" class="${pr.priceRule !== "ranges" ? "on" : ""}">Don't give prices</button><button type="button" data-price="ranges" class="${pr.priceRule === "ranges" ? "on" : ""}">Share my usual ranges</button></div>
-<p class="muted small" id="p-never" ${pr.priceRule === "ranges" ? "hidden" : ""}>It says every roof is different and ${esc(who)} will give a clear estimate after a look.</p>
-<textarea id="ranges" rows="2" maxlength="800" placeholder="e.g. Repairs usually $300–$900. New roofs usually $9,000–$18,000." data-save="priceRanges" ${pr.priceRule === "ranges" ? "" : "hidden"}>${esc(pr.priceRanges)}</textarea></div>
-<div class="set row2"><span class="lbl">Emergency help for active leaks?<small>It tells them you're being alerted now.</small></span><button type="button" class="sw ${pr.emergency ? "on" : ""}" id="emg" role="switch" aria-checked="${pr.emergency}"><i></i></button></div>
-<div class="set"><span class="lbl">Things it should know</span>
-<ul class="rules" id="rules"></ul>
-<div class="addrule"><input id="rulein" placeholder="e.g. We don't do commercial roofs" maxlength="200"><button type="button" id="ruleadd">Add</button></div></div>
-<details class="knows"><summary>It also knows your website${knows.length ? `: ${esc(knows.join(", "))}` : ""}</summary>
-<p class="muted small">Services: ${esc(k.services.join(", ") || "none listed")}. Area: ${esc(k.serviceArea.join(", ") || "not listed")}.${k.warranty ? ` Warranty: ${esc(k.warranty)}` : ""}</p>
-<p class="muted small">Change your site in "Update your site" and the assistant updates with it. It never answers anything it doesn't know; it says ${esc(who)} will cover it on the callback.</p></details>
-<p class="saved" id="saved" aria-live="polite"></p>
-</div></div>
-<script>(function(){var C=${cfg};
-var saved=document.getElementById("saved"),tm;
-function save(patch,msg){clearTimeout(tm);saved.textContent="Saving…";fetch("/dashboard/sms/profile",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)}).then(function(r){return r.json()}).then(function(r){saved.textContent=r.ok?(msg||"Saved ✓"):"Couldn't save. Try again.";tm=setTimeout(function(){saved.textContent=""},2500)}).catch(function(){saved.textContent="Couldn't save. Check your connection."})}
-document.querySelectorAll("[data-save]").forEach(function(el){var t;el.addEventListener("input",function(){clearTimeout(t);t=setTimeout(function(){var p={};p[el.dataset.save]=el.value;save(p)},700)})});
-document.querySelectorAll("[data-price]").forEach(function(b){b.onclick=function(){document.querySelectorAll("[data-price]").forEach(function(x){x.classList.toggle("on",x===b)});var r=b.dataset.price==="ranges";document.getElementById("ranges").hidden=!r;document.getElementById("p-never").hidden=r;if(r)document.getElementById("ranges").focus();save({priceRule:b.dataset.price})}});
-var emg=document.getElementById("emg");emg.onclick=function(){var on=!emg.classList.contains("on");emg.classList.toggle("on",on);emg.setAttribute("aria-checked",on);save({emergency:on})};
-var ul=document.getElementById("rules"),ri=document.getElementById("rulein");
-function drawRules(){ul.innerHTML="";C.rules.forEach(function(r,i){var li=document.createElement("li");li.textContent=r;var x=document.createElement("button");x.type="button";x.textContent="×";x.title="Remove";x.onclick=function(){C.rules.splice(i,1);drawRules();save({rules:C.rules},"Removed ✓")};li.appendChild(x);ul.appendChild(li)});
-  C.answers.forEach(function(a,i){var li=document.createElement("li");li.className="ans";li.textContent="If asked “"+a.q+"”: "+a.a;var x=document.createElement("button");x.type="button";x.textContent="×";x.title="Remove";x.onclick=function(){C.answers.splice(i,1);drawRules();save({answers:C.answers},"Removed ✓")};li.appendChild(x);ul.appendChild(li)})}
-function addRule(){var v=ri.value.trim();if(v.length<3)return;C.rules.push(v);ri.value="";drawRules();save({rules:C.rules},"Got it ✓")}
-document.getElementById("ruleadd").onclick=addRule;ri.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addRule()}});drawRules();
-var h=[{role:"assistant",text:document.querySelector("#chat .b").textContent}],box=document.getElementById("chat"),inp=document.getElementById("chatin"),btn=document.getElementById("chatsend");
-function bubble(t,who){var d=document.createElement("div");d.className="b "+who;d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
-function fixable(d,q){var f=document.createElement("button");f.type="button";f.className="fix";f.textContent="Fix";f.onclick=function(){var a=window.prompt("What should it say when someone asks “"+q+"”?");if(a&&a.trim()){C.answers.push({q:q,a:a.trim()});drawRules();save({answers:C.answers},"Learned ✓ Ask again to see it.");f.remove()}};d.appendChild(f)}
-async function go(text){var t=(text||inp.value).trim();if(!t)return;inp.value="";bubble(t,"me");h.push({role:"user",text:t});var w=bubble("…","them typing");btn.disabled=true;
-  try{var r=await fetch("/dashboard/sms/try",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({history:h})}).then(function(x){return x.json()});
-    w.classList.remove("typing");w.textContent=r.reply||r.error||"Try again.";if(r.reply){h.push({role:"assistant",text:r.reply});fixable(w,t)}}catch(e){w.textContent="Couldn't reach the assistant. Try again."}btn.disabled=false;box.scrollTop=box.scrollHeight}
-btn.onclick=function(){go()};inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go()}});
-document.querySelectorAll("#tries button").forEach(function(b){b.onclick=function(){go(b.textContent)}});
-})();</script></section>`;
+    const { knowledgeFor } = await import("../sms/agent.js");
+    const { getRegistration } = await import("../sms/registration.js");
+    const { smsCard } = await import("./smscard.js");
+    const k = await knowledgeFor(pool, customerId);
+    addonCard = smsCard(k, await getRegistration(pool, customerId), { live: smsLive, setupDone: !!(k.profile as any).setupDone, email: c.email ?? c.lead_email ?? "" });
   } else if (salesOpen) {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on</span>${pitch}
 <form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">Add to my plan · $200/month</button></form>

@@ -313,6 +313,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             for (const k of ["ownerName", "priceRanges", "notes"]) if (typeof x[k] === "string") patch[k] = x[k];
             if (x.priceRule === "never" || x.priceRule === "ranges") patch.priceRule = x.priceRule;
             if (typeof x.emergency === "boolean") patch.emergency = x.emergency;
+            if (x.setupDone === true) patch.setupDone = true;
             if (Array.isArray(x.rules)) patch.rules = x.rules.map(String);
             if (Array.isArray(x.answers)) patch.answers = x.answers.map((a: any) => ({ q: String(a?.q ?? ""), a: String(a?.a ?? "") }));
             await saveProfile(pool, cid, patch);
@@ -322,6 +323,16 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           await saveProfile(pool, cid, { ownerName: f.get("ownerName") ?? "", priceRule: f.get("priceRule") === "ranges" ? "ranges" : "never",
             priceRanges: f.get("priceRanges") ?? "", notes: f.get("notes") ?? "", emergency: f.get("emergency") === "1" });
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Saved.#addon" });
+        }
+        if (url.pathname === "/dashboard/sms/register" && req.method === "POST") {
+          let x: any = {}; try { x = JSON.parse(await readBody(req, 20_000)); } catch { /* bad body */ }
+          const { saveRegistration } = await import("../sms/registration.js");
+          const r = await saveRegistration(pool, cid, x);
+          if (r.ok) {
+            const { notifyOwner } = await import("../leads/email.js");
+            await notifyOwner(pool, `sms_reg_${cid}`, "texting customer ready for carrier registration", `Customer #${cid} finished texting setup and gave their business details. Carrier (A2P) submission for customers isn't automated yet; it's queued with status "ready".`).catch(() => {});
+          }
+          return send(res, 200, JSON.stringify(r), "application/json", { "Cache-Control": "no-store" });
         }
         if (url.pathname === "/dashboard/sms/try" && req.method === "POST") {
           const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
