@@ -525,12 +525,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (lt && req.method === "GET") {
           const sid = await O.ownerUseToken(pool, lt[1]!);
           if (!sid) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store" });
-          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/owner; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
-        if (url.pathname === "/owner" && req.method === "GET")
+        if ((url.pathname === "/owner" || url.pathname === "/owner/") && req.method === "GET")
           return send(res, 200, await O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche")), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
-        return send(res, 404, "Not found", "text/plain");
+        return send(res, 302, "", "text/plain", { Location: "/owner" });
       }
       if (req.method === "GET" && url.pathname === "/purchase/enter") {
         const sid = url.searchParams.get("session_id") ?? "";
