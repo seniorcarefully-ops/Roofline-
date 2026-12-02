@@ -517,6 +517,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | November 20, 2026 | Lead-volume changes approved: national area list (Washington first), Google PageSpeed mobile score as an evidenced finding (score < 50), 2-finding email version (6.3), and catch-all addresses accepted only when published on the business's own site (flagged, max 20% of each day's queue). |
 | December 2, 2026 | $200 add-on becomes a bundle: AI missed-call texting + automated Google review requests. No automated follow-ups to the business's unresponsive homeowner leads. Value report = delivered counts only. |
 | December 2, 2026 | Scale model + worst-case plan added (email 0.2% / calls 1%; going broad across category families; cost model; 60-day pilot). |
+| December 2, 2026 | Callers: offshore VAs, browser calling (Twilio, US caller ID), 50% first payment + 15% recurring while active (1,200+ calls/month); 2 inactive months or deactivation ends recurring. |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |
@@ -564,6 +565,14 @@ Goal: 1,000 subscribers in 18 months. Plan for the worst case; anything better i
 **Pilot (60 days):** weeks 1-2 roofing email at current volume + add HVAC, plumbing, general home services + all US cities over ~10k people; weeks 3-8 measure close rates per trade, optionally 1 caller; then re-run this model with real rates.
 
 **Persona:** "Cole" is not a real person. Do not generate new photos of him. Pending owner choice: Cole openly as an AI assistant with a non-photo avatar, a real named sender, or brand-only sending (California SB 1001 requires bot disclosure in sales conversations).
+
+## Callers and commission (2026-12-02, owner)
+Offshore virtual assistants call the call-only list from a browser dashboard (/caller) using Twilio with a US local caller ID; no recording; AI only assists (prep, logging, follow-ups), never places the calls (FCC 2024: AI voices are "artificial voice" under the TCPA).
+- Target: 60-100 calls/day. **Active month = 1,200+ logged calls** in that calendar month (setting, adjustable).
+- Commission: **50% of the first payment** on a sale credited to the caller (prospect they marked "Yes" buys through their preview link within 60 days), owed once Stripe confirms payment; reversed if refunded/charged back within 30 days.
+- **15% of every later payment** for each month the caller is active. A missed month pays no recurring for that month; 2 missed months in a row, or deactivation by Micah (quit / let go), ends recurring permanently. First-payment commissions already earned stay owed.
+- Payouts: monthly statement per caller; Micah pays via Wise/Payoneer/Deel (no automatic money movement). Written contractor agreement with these rules.
+- Compliance enforced in the dashboard: federal DNC + our suppressions, 8am-9pm in the prospect's time zone, identify Roofline Websites, max 3 attempts.
 
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.
