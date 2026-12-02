@@ -61,6 +61,9 @@ export function createApp(pool: pg.Pool) {
       const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{16,64})(\/buy)?\/?$/);
 
       if (req.method === "GET" && url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
+      // Phones often capitalize typed addresses ("/Owner"): send fixed page names to their lowercase form.
+      if (req.method === "GET" && /^\/(owner|dashboard|login|caller|terms)\/?$/i.test(url.pathname) && url.pathname !== url.pathname.toLowerCase())
+        return send(res, 301, "", "text/plain", { Location: url.pathname.toLowerCase().replace(/\/$/, "") + url.search });
 
       // Rate limits (webhooks excluded: they are signature-checked and the senders retry).
       if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname)) {
