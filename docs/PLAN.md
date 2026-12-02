@@ -66,6 +66,12 @@ An independent service that can work with the customer's existing website. Throu
 
 Use approved customer-specific knowledge. Do not invent availability, prices, quotes, or appointments. Escalate uncertainty and requests requiring a person. Define usage allowance, number setup, supported phone systems, escalation rules, and messaging consent before activation.
 
+Included in the same $200/month bundle (owner decision, December 2, 2026): **automated Google review requests**. Past clients: the business uploads a contact list once and each person gets one review-request email and one reminder. New clients: one step per finished job (an "Ask for a review" button in the dashboard, or forwarding the invoice email). Rules: email by default (texts only with recorded consent), ask every customer (no review gating), no incentives, honour opt-outs, never ask the same person twice. Delivered counts only (requests sent, new Google reviews); nothing the business has to report back.
+
+Not offered (owner decision, December 2, 2026): automated follow-up messages to the business's homeowner leads who don't reply. We deliver leads to the business and do not contact those homeowners on its behalf beyond the missed-call conversation itself.
+
+Setup facts (December 2, 2026): each texting customer gets a dedicated local number (about $1.15/month plus usage) and its own carrier (A2P) registration under their business; their existing business number is unchanged and forwards unanswered calls to it. Texting from an existing landline/VoIP number (hosted SMS) may be offered later. The monthly value report uses delivered counts only (missed callers texted, conversations, job details captured, review requests sent); no business-confirmed bookings.
+
 ### 4.3 "Get More Calls" marketing — SHELVED November 20, 2026 (not offered; kept for reference)
 
 One coordinated service focused on where homeowners look when they need a pro (Google), not on social posting:
@@ -509,6 +515,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | November 16, 2026 | Original roofing checklist created around the earlier $120 website offer. |
 | November 20, 2026 | Owner decision: offer only the managed website ($150) and AI missed-call texting ($200). The $500 marketing / managed-ads service is shelved (not offered, not sold, not mentioned by agents); may be revisited later. |
 | November 20, 2026 | Lead-volume changes approved: national area list (Washington first), Google PageSpeed mobile score as an evidenced finding (score < 50), 2-finding email version (6.3), and catch-all addresses accepted only when published on the business's own site (flagged, max 20% of each day's queue). |
+| December 2, 2026 | $200 add-on becomes a bundle: AI missed-call texting + automated Google review requests. No automated follow-ups to the business's unresponsive homeowner leads. Value report = delivered counts only. |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |
