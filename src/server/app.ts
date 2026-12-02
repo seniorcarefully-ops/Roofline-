@@ -77,7 +77,7 @@ export function createApp(pool: pg.Pool) {
       if (req.headers.host && !/^(www\.)?rooflinewebsites\.com(:\d+)?$/i.test(req.headers.host)) {
         const { siteForHost } = await import("../domains/domains.js");
         const site = await siteForHost(pool, req.headers.host);
-        if (site && !/^\/(l|a)\//.test(url.pathname)) {
+        if (site && !/^\/(l|a|t)\//.test(url.pathname)) {
           if (url.pathname === "/robots.txt") return send(res, 200, "User-agent: *\nAllow: /\n", "text/plain");
           if (req.method !== "GET" || url.pathname !== "/") return send(res, 301, "", "text/plain", { Location: "/" });
           const pv = await approvedPreview(pool, site.token);
@@ -425,7 +425,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       }
 
       // Live customer site (paid only) and its lead endpoint. Custom domains will map to the same handler.
-      const lm = url.pathname.match(/^\/(site|l)\/([A-Za-z0-9_-]{16,64})\/?$/);
+      const lm = url.pathname.match(/^\/(site|l|t)\/([A-Za-z0-9_-]{16,64})\/?$/);
       if (lm) {
         const pv = await approvedPreview(pool, lm[2]!);
         const paid = pv ? (await pool.query(`SELECT 1 FROM customers WHERE prospect_id = $1`, [pv.prospect_id])).rowCount : 0;
@@ -435,6 +435,15 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
           return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}` }), undefined, { "Cache-Control": "no-store" });
+        }
+        if (lm[1] === "t" && req.method === "POST") {
+          // Visit / phone-tap counter for the owner's dashboard. Bots and crawlers don't run the beacon script.
+          const e = url.searchParams.get("e");
+          if ((e === "v" || e === "c") && !/bot|crawl|spider|preview|lighthouse/i.test(String(req.headers["user-agent"] ?? "")))
+            await pool.query(`INSERT INTO site_stats(prospect_id, day, visits, calls) VALUES ($1, current_date, $2, $3)
+              ON CONFLICT (prospect_id, day) DO UPDATE SET visits = site_stats.visits + EXCLUDED.visits, calls = site_stats.calls + EXCLUDED.calls`,
+              [pv.prospect_id, e === "v" ? 1 : 0, e === "c" ? 1 : 0]);
+          return send(res, 204, "", "text/plain", { "Cache-Control": "no-store" });
         }
         if (lm[1] === "l" && req.method === "POST") {
           let x: any = {}; try { x = JSON.parse(await readBody(req, 20_000)); } catch { /* empty */ }

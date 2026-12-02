@@ -167,6 +167,12 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .srow{display:grid;grid-template-columns:140px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.srow:first-of-type{border-top:0}
 .sk{font-weight:600;color:var(--ink2)}.sv{font-size:15px;overflow-wrap:anywhere}.okb{color:#0c8a4a;font-weight:600}.btn.sm{padding:8px 14px;font-size:14px}
 @media (max-width:760px){.site-grid{grid-template-columns:1fr}.preview{display:flex;justify-content:center}.srow{grid-template-columns:1fr auto}.srow .sk{grid-column:1/-1;margin-bottom:-6px;font-size:13px}.dlg{width:100%;max-height:92vh}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:10px 0 6px}.tile{background:var(--soft);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font:800 30px Inter,sans-serif;line-height:1.1}.tile span{display:block;font-weight:600;color:var(--ink2);font-size:14px;margin-top:4px}.tile small{color:var(--muted);font-size:12.5px}
+.leads{list-style:none;padding:0;margin:0;display:grid;gap:10px}.lead{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.lh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.lh .when{margin-left:auto;color:var(--muted);font-size:13px}
+.src{font:600 12px Inter,sans-serif;border-radius:999px;padding:3px 9px;background:#eef4ff;color:#1e40af}.src.texting{background:#e9f9ef;color:#0c8a4a}
+.lb{display:flex;gap:10px;flex-wrap:wrap;color:var(--ink2);font-size:14px;margin-top:4px}.lead p{margin:6px 0 8px;color:var(--ink2);font-size:14.5px}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -220,7 +226,7 @@ export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: 
       (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1) AS token,
       (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS sub_status
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
-  const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`, [customerId])).rows;
+  const leads = (await pool.query(`SELECT name, phone, service, zip, message, created_at, email_status, source FROM leads WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 200`, [customerId])).rows;
   const reqs = (await pool.query(`SELECT id, body, status, note, created_at, before_overrides IS NOT NULL AS undoable FROM change_requests WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 20`, [customerId])).rows;
   const dom = (await pool.query(`SELECT domain, status, last_error FROM customer_domains WHERE customer_id = $1 AND status <> 'removed' ORDER BY id DESC LIMIT 1`, [customerId])).rows[0];
   const { dnsInstructions } = await import("../domains/domains.js");
@@ -304,6 +310,32 @@ ${wantsSms ? `<p><b>✓ You're on the early-access list.</b> We'll email you bef
   : `<form method="post" action="/dashboard/addon"><input type="hidden" name="addon" value="sms"><button class="btn" type="submit">Get early access</button></form>
 <p class="muted" style="font-size:13px;margin-top:8px">Texting is finishing carrier approval. Join the list and we'll email you before it turns on. Nothing is charged now.</p>`}</section>`;
   }
+  // Results strip: only things we see ourselves (no reporting back by the business).
+  const stat = c.pid ? (await pool.query(`SELECT
+      COALESCE(SUM(visits) FILTER (WHERE day >= date_trunc('month', current_date)),0)::int AS v1, COALESCE(SUM(calls) FILTER (WHERE day >= date_trunc('month', current_date)),0)::int AS c1,
+      COALESCE(SUM(visits) FILTER (WHERE day >= date_trunc('month', current_date) - interval '1 month' AND day < date_trunc('month', current_date)),0)::int AS v0,
+      COALESCE(SUM(calls) FILTER (WHERE day >= date_trunc('month', current_date) - interval '1 month' AND day < date_trunc('month', current_date)),0)::int AS c0
+    FROM site_stats WHERE prospect_id = $1`, [c.pid])).rows[0] : { v1: 0, c1: 0, v0: 0, c0: 0 };
+  const lc = (await pool.query(`SELECT count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS l1,
+      count(*) FILTER (WHERE created_at >= date_trunc('month', now()) - interval '1 month' AND created_at < date_trunc('month', now()))::int AS l0,
+      count(*) FILTER (WHERE source = 'texting' AND created_at >= date_trunc('month', now()))::int AS t1,
+      count(*) FILTER (WHERE source = 'texting' AND created_at >= date_trunc('month', now()) - interval '1 month' AND created_at < date_trunc('month', now()))::int AS t0
+    FROM leads WHERE customer_id = $1`, [customerId])).rows[0];
+  const month = new Date().toLocaleDateString("en-US", { month: "long" });
+  const tile = (label: string, now: number, prev: number, tip: string) => `<div class="tile" title="${esc(tip)}"><b>${now.toLocaleString("en-US")}</b><span>${esc(label)}</span><small>${prev ? `${prev.toLocaleString("en-US")} last month` : "&nbsp;"}</small></div>`;
+  const tiles = [tile("Website visitors", stat.v1, stat.v0, "People who opened your site"), tile("Taps to call you", stat.c1, stat.c0, "Taps on your phone number on your site"),
+    tile("Estimate requests", lc.l1 - lc.t1, lc.l0 - lc.t0, "Requests sent from your website form"),
+    ...(hasSms ? [tile("Missed callers texted", lc.t1, lc.t0, "Callers your texting assistant followed up with")] : [])];
+  const srcLabel: Record<string, string> = { website: "Website form", texting: "Texting" };
+  const leadRow = (l: any) => `<li class="lead"><div class="lh"><b>${esc(l.name)}</b><span class="src ${esc(l.source)}">${esc(srcLabel[l.source] ?? l.source)}</span><span class="when">${d(l.created_at)}</span></div>
+<div class="lb">${l.service ? `<span>${esc(l.service)}</span>` : ""}${l.zip ? `<span>ZIP ${esc(l.zip)}</span>` : ""}</div>${l.message ? `<p>${esc(l.message)}</p>` : ""}
+<a class="btn sm" href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">Call ${esc(l.phone)}</a></li>`;
+  const leadsCard = `<section class="card wide" id="leads"><h2>Results &amp; leads</h2><p class="muted">${esc(month)} so far</p>
+<div class="tiles">${tiles.join("")}</div>
+<h3 class="h3">Your leads</h3>${leads.length ? `<ul class="leads">${leads.slice(0, 5).map(leadRow).join("")}</ul>
+${leads.length > 5 ? `<button type="button" class="linkbtn" data-dlg="dlg-leadsall">See all ${leads.length} leads</button>
+<dialog class="dlg" id="dlg-leadsall"><div class="dlg-h"><h3>All leads</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b"><ul class="leads">${leads.map(leadRow).join("")}</ul></div></dialog>` : ""}`
+  : `<p class="muted">No leads yet. Every estimate request goes straight to your email and shows up here.</p>`}</section>`;
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
@@ -323,7 +355,7 @@ btn.onclick=function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden
 document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStorage.setItem("rl_inst_off","1")}catch(e){}};})();</script>
 <div class="stack">${dom?.status === "live" ? "" : `<div class="setup-cta first"><div><b>Finish setup: put your site on your own domain</b><span>${dom ? `Connecting ${esc(dom.domain)}…` : "Connect a domain you own, or pick a free .com (included)."}</span></div><button class="btn" type="button" data-dlg="dlg-domain">${dom ? "See status" : "Set up domain"}</button></div>`}
 ${updateCard}
-<section class="card wide" id="leads"><h2>Leads from your website</h2>${leads.length ? `<table><tr><th>When</th><th>Name</th><th>Phone</th><th>Service</th><th>ZIP</th></tr>${leads.map((l) => `<tr><td>${d(l.created_at)}</td><td>${esc(l.name)}${l.message ? `<div class="muted">${esc(l.message)}</div>` : ""}</td><td><a href="tel:${esc(String(l.phone).replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a></td><td>${esc(l.service ?? "")}</td><td>${esc(l.zip ?? "")}</td></tr>`).join("")}</table>` : `<p class="muted">No leads yet. New ones show up here and in your email.</p>`}</section>
+${leadsCard}
 ${addonCard}
 <section class="card wide" id="settings"><h2>Settings</h2>
 <div class="srow"><span class="sk">Domain</span><span class="sv">${dom ? (dom.status === "live" ? `${esc(dom.domain)} <b class="okb">✓ Live</b>` : `${esc(dom.domain)} · connecting`) : "Not set up"}</span><button type="button" class="btn ghost sm" data-dlg="dlg-domain">${dom ? "Manage" : "Set up"}</button></div>

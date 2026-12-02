@@ -5,7 +5,7 @@ import { sendEmail } from "./email.js";
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export const leadConsent = (business: string) =>
-  `By sending this, you agree that ${business} may call or text you about your request. We don't share your information.`;
+  `By sending this, you agree that ${business} may call or text you about your request and your job, including one request to review ${business} after the work is done. Reply STOP to opt out of texts. We don't share your information.`;
 
 export interface LeadInput { service?: string; name?: string; phone?: string; zip?: string; message?: string; company?: string; ts?: string; page?: string }
 

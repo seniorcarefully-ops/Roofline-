@@ -30,7 +30,7 @@ describe("dashboard", () => {
     const ck = r.headers.get("set-cookie")!.split(";")[0]!;
     expect(await useLoginToken(pool, "tok_aaaaaaaaaaaaaaaaaaaaaaaa")).toBeNull();        // single use
     const page = await (await fetch(`${base}/dashboard`, { headers: { cookie: ck } })).text();
-    expect(page).toContain("Leads from your website"); expect(page).toContain("save $25/month"); expect(page).toContain("6 more to $0");
+    expect(page).toContain("Results &amp; leads"); expect(page).toContain("save $25/month"); expect(page).toContain("6 more to $0");
     const s = await fetch(`${base}/dashboard/settings`, { method: "POST", redirect: "manual", headers: { cookie: ck, "content-type": "application/x-www-form-urlencoded" }, body: "lead_email=Leads%40Roofer.test&lead_phone=" });
     expect(s.status).toBe(302);
     expect((await pool.query(`SELECT lead_email FROM customers WHERE id=1`)).rows[0].lead_email).toBe("leads@roofer.test");
@@ -224,5 +224,18 @@ describe("texting setup + carrier details", () => {
     expect(checkDetails({ ...ok, agreed: false }).ok).toBe(false);
     const { smsNiche } = await import("../src/sms/niche.js");
     expect(smsNiche("roofing").busyLine).toContain("roof"); expect(smsNiche("hvac").trade).toBe("home services company");
+  });
+});
+
+describe("results strip", () => {
+  it("counts visits and phone taps per day without personal data", async () => {
+    const { publishNicheVersion } = await import("../src/niches/registry.js"); const { roofing } = await import("../src/niches/roofing.js");
+    await publishNicheVersion(pool, roofing).catch(() => {});
+    const nv = (await pool.query(`SELECT id FROM niche_versions LIMIT 1`)).rows[0].id;
+    const pid = (await pool.query(`INSERT INTO prospects(business_name, niche_version_id) VALUES ('Stats Roofing', $1) RETURNING id`, [nv])).rows[0].id;
+    for (const [v, c] of [[1, 0], [1, 0], [0, 1]]) await pool.query(`INSERT INTO site_stats(prospect_id, day, visits, calls) VALUES ($1, current_date, $2, $3)
+      ON CONFLICT (prospect_id, day) DO UPDATE SET visits = site_stats.visits + EXCLUDED.visits, calls = site_stats.calls + EXCLUDED.calls`, [pid, v, c]);
+    const r = (await pool.query(`SELECT visits, calls FROM site_stats WHERE prospect_id = $1 AND day = current_date`, [pid])).rows[0];
+    expect(r).toEqual({ visits: 2, calls: 1 });
   });
 });

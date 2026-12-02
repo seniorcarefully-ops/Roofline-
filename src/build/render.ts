@@ -111,7 +111,8 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const formAttrs = (noteSel: string) => live ? `data-lead="${esc(opts.leadUrl!)}"`
     : `data-preview="true" onsubmit="event.preventDefault();this.querySelector('${noteSel}').textContent='Preview: this form becomes active when the site goes live. Please call for now.'"`;
   const trap = live ? `<input name="company" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"><input type="hidden" name="ts" value="">` : "";
-  const consent = live ? `<p class="qnote">By sending this, you agree that ${name} may call or text you about your request. We don't share your information.</p>` : "";
+  // Same wording as leadConsent() (stored with each lead as proof of what the person agreed to).
+  const consent = live ? `<p class="qnote">By sending this, you agree that ${name} may call or text you about your request and your job, including one request to review ${name} after the work is done. Reply STOP to opt out of texts. We don't share your information.</p>` : "";
   const quoteCard = `<form id="quote" class="quote" ${formAttrs(".qnote")}>${trap}
 <h3>${freeEst ? "Get a free estimate" : "Request an estimate"}</h3><p class="qs">What do you need?</p>
 <div class="opts">${quoteSvcs.map((x, i) => `<label><input type="radio" name="service" value="${esc(x)}"${i === 0 ? " checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div>
@@ -414,6 +415,9 @@ ${credits.some((p) => p.author) ? `<span class="cr">Photos: ${credits.filter((p)
 ${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
 <script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
 new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}
+${live ? `<script>(function(){var u=${JSON.stringify(opts.leadUrl!.replace("/l/", "/t/"))};if(window.self!==window.top||!navigator.sendBeacon)return;
+try{if(!sessionStorage.getItem("rl_v")){sessionStorage.setItem("rl_v","1");navigator.sendBeacon(u+"?e=v")}}catch(e){navigator.sendBeacon(u+"?e=v")}
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="tel:"]');if(a)navigator.sendBeacon(u+"?e=c")})})();</script>` : ""}
 ${live ? `<script>(function(){var t=Date.now();document.querySelectorAll("form[data-lead]").forEach(function(f){var ts=f.querySelector("[name=ts]");if(ts)ts.value=t;
 f.addEventListener("submit",function(e){e.preventDefault();var b=f.querySelector("button[type=submit]"),n=f.querySelector(".qnote,.note");var d={};new FormData(f).forEach(function(v,k){d[k]=v});d.page=location.href;b.disabled=true;
 fetch(f.getAttribute("data-lead"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){return r.json()}).then(function(r){

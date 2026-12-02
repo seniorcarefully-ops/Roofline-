@@ -147,3 +147,5 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Texting wording per trade in src/sms/niche.ts (roofing + generic fallback).
 - 'One saved job pays for it' line on the dashboard add-on pitch and homepage plan card.
 - Dashboard re-laid out by use: 'Finish setup' domain banner until live; Your website card (live phone preview of the site + update box, 'N updates · See all' pop-up, Updating… badge); Leads; AI texting; compact Settings (domain, leads go to, referrals, billing) with edit pop-ups.
+- Estimate form consent now covers job texts and one review request (approved by Micah 2026-12-02); exact wording stored with each lead (leadConsent).
+- Dashboard 'Results & leads': visitors, taps to call, estimate requests (+ missed callers texted with the add-on), this month vs last; counted by a cookieless beacon on live sites (site_stats; skipped in iframes/bots). Leads list newest first with source badge and tap-to-call; 'See all' pop-up after 5.
