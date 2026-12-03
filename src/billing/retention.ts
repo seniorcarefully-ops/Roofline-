@@ -55,6 +55,8 @@ export async function acceptOffer(pool: pg.Pool, customerId: number, reason: Rea
     await stripe("POST", `/v1/customers/${ctx.sub.customer}/balance_transactions`, { amount: "-10000", currency: "usd", description: "Thank-you credit for staying" });
   } else return { ok: false as const, error: "No offer available." };
   await log(pool, customerId, "save_offer_accepted", { reason, offer });
+  // "Not enough leads": the promised free tune-up runs right away (AI wording pass + Google profile tips).
+  if (reason === "leads") import("../edits/tuneup.js").then((T) => T.runTuneUp(pool, customerId)).catch((e) => console.error("tune-up failed:", e?.message));
   const { notifyOwner } = await import("../leads/email.js");
   await notifyOwner(pool, `save_${customerId}`, `Customer stayed (${offer === "free3" ? "3 months free" : "$100 credit"})`,
     `Customer #${customerId} started to cancel (${REASONS[reason]}) and accepted the ${offer === "free3" ? "3 months free" : "$100 credit"} offer.`).catch(() => {});

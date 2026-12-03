@@ -458,7 +458,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             if (!ctx) return json({ ok: false, error: "No active plan found." });
             const offer = R.offerFor(reason, ctx.paid, ctx.used);
             await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('customer',$1,'cancel_started','customer',$2)`, [String(cid), { reason, offer }]);
-            const tip: Record<string, string> = { leads: "We'll also do a free tune-up of your site and Google profile within 48 hours.", site: "Not loving the look? Ask for any change in Update your site, free.", season: "Your site stays live the whole time, so you keep showing up on Google." };
+            const tip: Record<string, string> = { leads: "We'll also give your site a free tune-up right away to turn more visitors into calls, and email you tips for your Google profile.", site: "Not loving the look? Ask for any change in Update your site, free.", season: "Your site stays live the whole time, so you keep showing up on Google." };
             const html = offer === "free3" ? `<h4>Stay, and your next 3 months are free.</h4><p>Your site stays live, nothing changes, and billing picks back up after 3 months. ${tip[reason] ?? ""}</p>`
               : offer === "credit100" ? `<h4>Stay, and take $100 off your next bills.</h4><p>A thank-you credit, applied automatically. ${tip[reason] ?? ""}</p>` : "";
             return json({ ok: true, offer, html });

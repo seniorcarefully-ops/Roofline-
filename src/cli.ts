@@ -143,6 +143,7 @@ try {
       FROM prospects p WHERE p.business_name ILIKE $1 LIMIT 5`, [`%${args.join(" ")}%`]);
     console.log("FIND " + JSON.stringify(r.rows));
   }
+  else if (cmd === "tuneup-dryrun") console.log("TUNEUP " + JSON.stringify(await (await import("./edits/tuneup.js")).tuneUpDryRun(pool, args[0]!)));
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
   else if (cmd === "email-test") {
     const { sendEmail } = await import("./leads/email.js");
