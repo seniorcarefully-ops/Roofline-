@@ -7,6 +7,7 @@
 **Purpose:** One editable source of truth for the business, offers, acquisition workflow, agent responsibilities, requirements, decisions, and implementation roadmap.
 
 ## Owner direction (Micah edits this; role agents read it every run)
+- Prospecting is turned down to about a quarter while outreach is paused (saves ~$50-100/month); turn it back up (25/200/150/40) the day sending starts.
 - Current focus: launch the WA roofing pilot; reply rate and first customers. Nothing new gets built for other trades until roofing proves out.
 - Role agents: COO (daily operations report) and CMO (weekly growth report). They report and propose; Micah approves. See `docs/agents/RUNBOOK.md`.
 
