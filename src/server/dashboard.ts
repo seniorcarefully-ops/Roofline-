@@ -176,6 +176,8 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .lb{display:flex;gap:10px;flex-wrap:wrap;color:var(--ink2);font-size:14px;margin-top:4px}.lead p{margin:6px 0 8px;color:var(--ink2);font-size:14.5px}
 .gbp{background:#fff7e6;border:1px solid #fde7bf;border-radius:14px;padding:14px 16px;margin:0 0 16px}.gbp ol{padding-left:20px;margin:8px 0}.gbp li{margin:4px 0}
 .rv-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}.rv-ask{display:grid;gap:8px}.rv-ask input{margin:0}#reviews .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px}@media (max-width:760px){.rv-grid{grid-template-columns:1fr}}
+.cx-offer{background:#e9f9ef;border:1px solid #c6efd5;border-radius:14px;padding:16px;margin:0 0 14px}.cx-offer h4{margin:0 0 6px;font-size:19px}.cx-btns{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#dlg-cancel .choices button{padding:12px 14px;font-weight:600}#dlg-cancel textarea{width:100%;margin-top:10px}
 .addon .status{background:#fff7e6;border:1px solid #fde7bf;border-radius:12px;padding:10px 14px;font-size:15px}
 .sms-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:10px}.addon h4{font-size:16px;margin:18px 0 8px}
 .smsf{display:grid;gap:10px}.smsf label{display:block;font-size:14.5px}.smsf input[type=text],.smsf input:not([type]),.smsf textarea{width:100%;margin-top:4px}
@@ -362,6 +364,8 @@ fetch("/dashboard/reviews/import",{method:"POST",headers:{"Content-Type":"applic
 document.getElementById("rv-go").onclick=function(){go(document.getElementById("rv-paste").value)};
 document.getElementById("rv-file").addEventListener("change",function(e){var f=e.target.files[0];if(!f)return;if(f.size>3000000){m.textContent="That file is too big (max 3 MB).";return}f.text().then(go)})})();</script></section>`;
   }
+  const wsub = (await pool.query(`SELECT cancel_at_period_end, current_period_end FROM subscriptions WHERE customer_id = $1 AND service = 'website' AND status IN ('active','trialing','past_due') ORDER BY updated_at DESC LIMIT 1`, [customerId])).rows[0];
+  const endsAt = wsub?.cancel_at_period_end ? (wsub.current_period_end ? new Date(wsub.current_period_end).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "at the end of this month") : null;
   const code = await ensureReferralCode(pool, customerId);
   const refs = (await pool.query(`SELECT r.status, r.created_at, p.business_name FROM referrals r JOIN customers c2 ON c2.id = r.referred_customer_id
     LEFT JOIN prospects p ON p.id = c2.prospect_id WHERE r.referrer_customer_id = $1 ORDER BY r.created_at DESC`, [customerId])).rows;
@@ -388,9 +392,27 @@ ${reviewsCard}
 <div class="srow"><span class="sk">Domain</span><span class="sv">${dom ? (dom.status === "live" ? `${esc(dom.domain)} <b class="okb">✓ Live</b>` : `${esc(dom.domain)} · connecting`) : "Not set up"}</span><button type="button" class="btn ghost sm" data-dlg="dlg-domain">${dom ? "Manage" : "Set up"}</button></div>
 <div class="srow"><span class="sk">Leads go to</span><span class="sv">${esc(c.lead_email ?? c.email ?? "")}${c.lead_phone ? ` · ${esc(c.lead_phone)}` : ""}</span><button type="button" class="btn ghost sm" data-dlg="dlg-leads">Edit</button></div>
 <div class="srow"><span class="sk">Referrals</span><span class="sv">${Math.min(activeRefs, 6)} of 6 · bill $${150 - Math.min(activeRefs, 6) * 25}/month</span><button type="button" class="btn ghost sm" data-dlg="dlg-refer">Open</button></div>
-<div class="srow"><span class="sk">Billing</span><span class="sv">Card, invoices, cancel anytime</span><form method="post" action="/dashboard/billing"><button class="btn ghost sm" type="submit">Manage</button></form></div>
+<div class="srow"><span class="sk">Billing</span><span class="sv">Card and invoices</span><form method="post" action="/dashboard/billing"><button class="btn ghost sm" type="submit">Manage</button></form></div>
+<div class="srow"><span class="sk">Your website files</span><span class="sv">Yours to keep: one file that works on any web host</span><a class="btn ghost sm" href="/dashboard/export">Download</a></div>
+<div class="srow"><span class="sk">Plan</span><span class="sv">${endsAt ? `Ends ${esc(endsAt)}` : "Active · cancel anytime"}</span>${endsAt ? `<form method="post" action="/dashboard/cancel/undo"><button class="btn sm" type="submit">Keep my plan</button></form>` : `<button type="button" class="btn ghost sm" data-dlg="dlg-cancel">Cancel plan</button>`}</div>
 </section>
 </div>
+<dialog class="dlg" id="dlg-cancel"><div class="dlg-h"><h3 id="cx-title">Sorry to see you go</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b">
+<div id="cx-1"><p>Mind telling us why? It helps us get better.</p><div class="choices" id="cx-reasons">${Object.entries((await import("../billing/retention.js")).REASONS).map(([k, v]) => `<button type="button" data-r="${k}">${esc(v)}</button>`).join("")}</div>
+<textarea id="cx-note" rows="2" maxlength="500" placeholder="Anything you'd like to add? (optional)"></textarea></div>
+<div id="cx-2" hidden><div class="cx-offer" id="cx-offer"></div><div class="cx-btns"><button class="btn" type="button" id="cx-stay">Yes, keep my plan</button><button class="linkbtn" type="button" id="cx-go">No thanks, cancel</button></div></div>
+<div id="cx-3" hidden><p id="cx-done"></p><p class="muted small">Want your website files? <a href="/dashboard/export">Download them anytime</a>. Your domain stays yours, and we'll transfer it on request.</p></div>
+<p class="err" id="cx-err" hidden></p></div></dialog>
+<script>(function(){var reason=null,err=document.getElementById("cx-err");
+function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function show(n){[1,2,3].forEach(function(i){document.getElementById("cx-"+i).hidden=i!==n})}
+function fail(m){err.textContent=m||"Something went wrong. Try again.";err.hidden=false}
+function cancel(){post("/dashboard/cancel/confirm",{reason:reason,note:document.getElementById("cx-note").value}).then(function(r){if(!r.ok)return fail(r.error);document.getElementById("cx-title").textContent="Your plan is canceled";document.getElementById("cx-done").textContent="Your site stays live until "+r.endsAt+". Changed your mind? Tap Keep my plan in Settings before then.";show(3)}).catch(function(){fail()})}
+document.querySelectorAll("#cx-reasons [data-r]").forEach(function(b){b.onclick=function(){reason=b.dataset.r;err.hidden=true;post("/dashboard/cancel/offer",{reason:reason}).then(function(r){
+  if(!r.ok)return fail(r.error);if(r.offer==="none"){document.getElementById("cx-title").textContent="Thanks for trusting us";cancel();return}
+  document.getElementById("cx-offer").innerHTML=r.html;show(2)}).catch(function(){fail()})}});
+document.getElementById("cx-stay").onclick=function(){post("/dashboard/cancel/accept",{reason:reason}).then(function(r){if(!r.ok)return fail(r.error);location.href="/dashboard?m="+encodeURIComponent(r.message)}).catch(function(){fail()})};
+document.getElementById("cx-go").onclick=cancel;})();</script>
 <dialog class="dlg" id="dlg-domain"><div class="dlg-h"><h3>Your domain</h3><button type="button" class="wz-x" data-close>×</button></div><div class="dlg-b dom">${dom ? (dom.status === "live"
   ? `<p>✅ Live at <a href="https://${esc(dom.domain)}" target="_blank" rel="noopener">${esc(dom.domain)}</a></p>`
   : `${det.connectUrl ? `<p><b>One click:</b> log in to ${esc(det.provider?.name ?? "your domain provider")} and approve. We never see your password.</p><a class="btn" href="${esc(det.connectUrl)}">Connect automatically</a><p class="muted">Or add the records yourself:</p>` : ""}<p class="muted">Connecting <b>${esc(dom.domain)}</b>. ${det.provider ? `Your domain is managed at <b>${esc(det.provider.name)}</b>${det.provider.url ? ` (<a href="${esc(det.provider.url)}" target="_blank" rel="noopener">open ${esc(det.provider.name)}</a>)` : ""}. Find its DNS settings and add` : "Add"} these 2 records${det.provider ? "" : " where you bought your domain (GoDaddy, Namecheap, etc.)"}. If a record with the same Type and Host already exists, edit it instead:</p>

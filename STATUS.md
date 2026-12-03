@@ -167,3 +167,6 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Audit page: Cole's headshot next to his name.
 - Audit page: each finding shows 'What I found' + 'Why it matters' + a close-up of the NEW site section that fixes it ('✓ Fixed in your new site'; crops made with the thumbnail: hero, reviews, estimate, services, area, footer). Pages-checked gallery removed. Desktop CTA shows the new site in a phone frame.
 - Speed section adds Google's SEO / accessibility / best-practices gauges and HTTPS (same free PageSpeed call). New 'How <business> compares in <city>' Google review bars vs the top same-trade businesses in our data (shown only when 2+ have more reviews).
+- Cancel flow + retention offers (src/billing/retention.ts), 'Keep my plan' undo, owner emails for every attempt and save. Stripe portal cancel disabled (sandbox config; repeat for live).
+- Website download (src/edits/export.ts): single self-contained HTML, images embedded, forms become mailto to the lead email. Terms #ownership added.
+- Audit FAQ: 6 straight answers (new company; your site instead of references; ownership; costs incl. free month when shown; take it with you; edits).

@@ -218,6 +218,9 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .revs{max-width:620px;margin:0 auto}.rv{display:grid;grid-template-columns:minmax(120px,38%) 1fr 70px;gap:10px;align-items:center;padding:7px 0;font-size:15px}
 .rv .bar{height:14px;border-radius:9px;background:#cbd5e1}.rv.you .bar{background:var(--bad)}.rv.you{font-weight:700}.rv .n{text-align:right;font-variant-numeric:tabular-nums}
 .src{text-align:center;font-size:14px;color:var(--muted);margin-top:16px}.src a{color:var(--ink2)}
+.faq{background:#fff}.faq h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 22px}.qa{max-width:760px}
+.qa details{border-bottom:1px solid var(--line);padding:16px 0}.qa summary{font:700 18px "Inter Tight",Inter,sans-serif;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.qa summary::after{content:"+";color:var(--accent);font-size:24px;line-height:1}.qa details[open] summary::after{content:"–"}.qa p{color:var(--ink2);margin:10px 0 0}
 .cta-ph{display:none}@media (min-width:861px){.cta .wrap{grid-template-columns:auto 1fr 1fr!important}.cta-ph{display:block;width:230px}}
 .cta .wrap{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .cta h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 14px}.cta p{color:var(--ink2);font-size:18px}
@@ -248,6 +251,7 @@ ${compare}
 ${audit}
 ${speedSection(d, c)}
 ${reviewsSection(d, c)}
+${faqSection(d)}
 <section class="cta" id="get"><div class="wrap">${d.hasThumb ? `<a class="phone cta-ph" href="${previewHref}"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website" loading="lazy"></div></a>` : ""}<div>
 <span class="kicker">See your new site</span><h2>${smsLive ? "Get the preview on your phone." : "Your new site is ready."}</h2>
 <p>${smsLive ? "I'll text you the link in a few seconds. You can ask me anything about it by text. No obligation." : "Take a look. If you like it, it can go live on your domain. No obligation."}</p>
@@ -279,4 +283,19 @@ function reviewsSection(d: OptinData, c: string) {
 <p class="sub">The busiest ${esc(d.niche === "roofing" ? "roofers" : "businesses")} near you average <b>${avg.toLocaleString("en-US")} Google reviews</b>. You have ${(d.reviews ?? 0).toLocaleString("en-US")}. Reviews are the first thing homeowners compare, and your new site shows yours front and center.</p>
 <div class="revs">${rows.map((r: any) => `<div class="rv${r.you ? " you" : ""}"><span>${esc(r.you ? `${r.name} (you)` : r.name)}</span><span class="bar" style="width:${Math.max(4, Math.round(r.reviews / max * 100))}%"></span><span class="n">${r.reviews.toLocaleString("en-US")}</span></div>`).join("")}</div>
 <p class="src">Counts from Google Maps when we checked.</p></div></section>`;
+}
+
+/** Straight answers to what careful owners ask before paying (owner decision 2026-12-03). Only true statements. */
+function faqSection(d: OptinData) {
+  const trial = d.offer === "trial";
+  const qa: [string, string][] = [
+    ["How long have you been in business?", `Roofline is a new company that builds websites only for ${nichePlural[d.niche] ?? "local businesses"}. That's why there's no setup fee and you can cancel anytime: you can judge us by the site we already built for you, not by promises.`],
+    ["Can you show me other sites you've built, or references?", `We'd rather show you yours: it's already built and ready to look through. As customers agree to share their sites, we'll list them here.`],
+    ["Will I own my website and domain?", `Yes. Your domain is yours, and so is your website: your words, photos, logo and the site itself. You can download your complete site anytime from your dashboard.`],
+    ["What does it cost, upfront and monthly?", `$0 upfront. ${trial ? "Your first month is free, then $150/month." : "$150/month."} Cancel anytime. Included: hosting, security (HTTPS), unlimited small edits, your leads dashboard, and a free .com domain.`],
+    ["If I leave, can I take my website to another host?", `Yes. Download your full site as one file that works with any web host, and we'll transfer your domain to you. No fees, no hoops.`],
+    ["How do I make changes?", `Ask in your dashboard in plain words ("add metal roofing", "update our hours") or just reply to my email. Unlimited small edits are included. Bigger projects, like new pages, are quoted first.`],
+  ];
+  return `<section class="faq"><div class="wrap"><span class="kicker">Questions</span><h2>Straight answers</h2>
+<div class="qa">${qa.map(([q, a], i) => `<details${i === 0 ? " open" : ""}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</div></div></section>`;
 }

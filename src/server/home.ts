@@ -249,6 +249,10 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <li>Consent to receive texts is not a condition of purchase.</li></ul>
 <h2>AI assistant</h2><p>Replies to our emails and texts are handled by ${n}'s AI assistant. It will tell you it is an AI if you ask.</p>
 <h2>Previews</h2><p>Website previews are built from publicly available information and are private, not indexed by search engines, and not live until you subscribe and approve.</p>
+<h2 id="ownership">Your website is yours</h2><ul>
+<li>Your words, photos, logo and the website we build for you belong to you. You can download your complete site at any time from your dashboard as a single file that works with any web host.</li>
+<li>If you cancel, your site stays live until the end of your paid month. Afterward you keep the downloaded files, and we transfer your domain to you on request at no charge.</li>
+<li>Third-party stock photos included in your site are licensed for use on your website.</li></ul>
 <h2 id="domains">Included domain</h2><ul>
 <li>Each paying account may pick one .com domain from the available names we offer, at no extra charge, while the plan is active.</li>
 <li>We register it on your behalf and point it at your website. The domain is yours: on request we will transfer it to a registrar account you control, at any time, including after you cancel.</li>

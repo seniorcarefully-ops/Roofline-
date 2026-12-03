@@ -447,6 +447,38 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           A.applyAssetsToSite(pool, cid).catch(() => {});
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=Removed.+Your+site+is+updating." });
         }
+        if (url.pathname.startsWith("/dashboard/cancel/") && req.method === "POST") {
+          const R = await import("../billing/retention.js");
+          const json = (o: unknown) => send(res, 200, JSON.stringify(o), "application/json", { "Cache-Control": "no-store" });
+          if (url.pathname === "/dashboard/cancel/undo") { await R.undoCancel(pool, cid).catch(() => {}); return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent("Great, your plan continues.") + "#settings" }); }
+          let x: any = {}; try { x = JSON.parse(await readBody(req, 5_000)); } catch { /* bad body */ }
+          const reason = (Object.keys(R.REASONS) as string[]).includes(x.reason) ? x.reason : "other";
+          if (url.pathname === "/dashboard/cancel/offer") {
+            const ctx = await R.cancelContext(pool, cid).catch(() => null);
+            if (!ctx) return json({ ok: false, error: "No active plan found." });
+            const offer = R.offerFor(reason, ctx.paid, ctx.used);
+            await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('customer',$1,'cancel_started','customer',$2)`, [String(cid), { reason, offer }]);
+            const tip: Record<string, string> = { leads: "We'll also do a free tune-up of your site and Google profile within 48 hours.", site: "Not loving the look? Ask for any change in Update your site, free.", season: "Your site stays live the whole time, so you keep showing up on Google." };
+            const html = offer === "free3" ? `<h4>Stay, and your next 3 months are free.</h4><p>Your site stays live, nothing changes, and billing picks back up after 3 months. ${tip[reason] ?? ""}</p>`
+              : offer === "credit100" ? `<h4>Stay, and take $100 off your next bills.</h4><p>A thank-you credit, applied automatically. ${tip[reason] ?? ""}</p>` : "";
+            return json({ ok: true, offer, html });
+          }
+          if (url.pathname === "/dashboard/cancel/accept") {
+            const r = await R.acceptOffer(pool, cid, reason).catch((e) => ({ ok: false, error: String(e).slice(0, 120) }));
+            return json(r.ok ? { ok: true, message: (r as any).offer === "free3" ? "Thanks for staying! Your next 3 months are free." : "Thanks for staying! A $100 credit is on your account." } : r);
+          }
+          if (url.pathname === "/dashboard/cancel/confirm") {
+            const r = await R.cancelAtPeriodEnd(pool, cid, reason, String(x.note ?? "")).catch((e) => ({ ok: false as const, error: String(e).slice(0, 120) }));
+            return json(r.ok ? { ok: true, endsAt: (r as any).endsAt ? new Date((r as any).endsAt).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "the end of this month" } : r);
+          }
+          return send(res, 404, "Not found", "text/plain");
+        }
+        if (url.pathname === "/dashboard/export" && req.method === "GET") {
+          const { exportSite } = await import("../edits/export.js");
+          const out = await exportSite(pool, cid).catch(() => null);
+          if (!out) return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent("Your site isn't ready to download yet.") });
+          return send(res, 200, out.html, "text/html; charset=utf-8", { "Content-Disposition": `attachment; filename="${out.filename}"`, "Cache-Control": "no-store" });
+        }
         if (url.pathname === "/dashboard/billing" && req.method === "POST") {
           const sc = (await pool.query(`SELECT stripe_customer_id FROM customers WHERE id = $1`, [cid])).rows[0];
           const { createPortalSession } = await import("../billing/checkout.js");

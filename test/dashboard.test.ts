@@ -349,3 +349,23 @@ describe("offer test + warm calls", () => {
     expect(Array.isArray(await warmList(pool))).toBe(true);
   });
 });
+
+describe("retention + export + FAQ", () => {
+  it("offers 3 free months only once and after 2 paid invoices; closing gets no pitch", async () => {
+    const { offerFor } = await import("../src/billing/retention.js");
+    expect(offerFor("price", 2, false)).toBe("free3"); expect(offerFor("price", 1, false)).toBe("credit100");
+    expect(offerFor("price", 5, true)).toBe("none"); expect(offerFor("closing", 5, false)).toBe("none");
+  });
+  it("exported site has no lead posting, counter or owner link, and forms email the owner", async () => {
+    const { toPortable } = await import("../src/edits/export.js");
+    const html = '<form data-lead="/l/x"></form><script>(function(){var u="/t/x";})();</script><a class="owner" href="x">Owner login</a><img src="a.jpg" srcset="b 1x">';
+    const out = toPortable(html, "me@x.test");
+    expect(out).toContain('action="mailto:me@x.test"'); expect(out).not.toContain("/t/x"); expect(out).not.toContain("Owner login"); expect(out).not.toContain("srcset");
+  });
+  it("dashboard shows cancel + download, and scripts parse", async () => {
+    const { dashboardPage } = await import("../src/server/dashboard.js");
+    const html = await dashboardPage(pool, 1, "http://x");
+    expect(html).toContain("/dashboard/export"); expect(html).toContain("Cancel plan");
+    for (const s of [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(s)).not.toThrow();
+  });
+});
