@@ -136,6 +136,13 @@ try {
     const sub = (await pool.query(`SELECT stripe_subscription_id FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status = 'trialing' ORDER BY id DESC LIMIT 1`, [Number(args[0])])).rows[0];
     if (!sub) console.log("no pre-order found"); else console.log(JSON.stringify((await (await import("./billing/checkout.js")).startSmsBilling(sub.stripe_subscription_id)).status));
   }
+  else if (cmd === "find") {
+    // Look up audit/preview links by business name (owner convenience).
+    const r = await pool.query(`SELECT p.id, p.business_name, (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token,
+      p.page_speed IS NOT NULL AS speed, (SELECT count(*)::int FROM evidence_images e WHERE e.prospect_id = p.id AND e.key LIKE 'new-%') AS crops
+      FROM prospects p WHERE p.business_name ILIKE $1 LIMIT 5`, [`%${args.join(" ")}%`]);
+    console.log("FIND " + JSON.stringify(r.rows));
+  }
   else if (cmd === "rethumb") console.log(JSON.stringify(await (await import("./build/pipeline.js")).rethumbAll(pool)));
   else if (cmd === "email-test") {
     const { sendEmail } = await import("./leads/email.js");
