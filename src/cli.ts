@@ -173,25 +173,7 @@ try {
       areasDone: await q(`SELECT count(DISTINCT detail->>'query_area')::int n FROM events WHERE track='prospect_state' AND to_state='discovered'`),
     }));
   }
-  else if (cmd === "owner-report") {
-    // Read-only snapshot for the COO/CMO agents (no names, emails or phone numbers).
-    const q = async (sql: string) => (await pool.query(sql)).rows;
-    const cp = await import("./owner/checkpoints.js");
-    const fn = await cp.funnel(pool);
-    console.log("OWNER_REPORT " + JSON.stringify({
-      at: new Date().toISOString(),
-      overview: await (await import("./server/owner.js")).businessOverview(pool),
-      checkpoints: { ...fn, checks: cp.evaluate(fn.f, fn.days) },
-      pipeline: await (await import("./owner/pipeline.js")).pipeline(pool),
-      emailHealth: await (await import("./outreach/instantly.js")).emailHealth().catch((e) => ({ error: String(e) })),
-      spend: await (await import("./costs/meter.js")).spendThisMonth(pool),
-      retention: await (await import("./billing/retention.js")).retentionStats(pool),
-      dailyRuns: await q(`SELECT created_at, detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 3`),
-      exceptions7d: await q(`SELECT created_at, subject_type, reason FROM exceptions WHERE created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 30`),
-      replyIntents7d: await q(`SELECT detail->>'intent' AS intent, count(*)::int n FROM events WHERE track = 'reply_decision' AND created_at > now() - interval '7 days' GROUP BY 1`),
-      inboundReplies7d: await q(`SELECT left(regexp_replace(body, '[\\w.+-]+@[\\w-]+\\.[\\w.]+|\\+?\\d[\\d\\s().-]{8,}\\d', '[removed]', 'g'), 400) AS body, created_at FROM messages WHERE channel = 'email' AND direction = 'inbound' AND created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 40`),
-    }));
-  }
+  else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
   else if (cmd === "import-supersearch") console.log(await (await import("./research/supersearch.js")).importSupersearch(pool, args[0]!));
   else if (cmd === "supersearch-report") console.log(JSON.stringify(await (await import("./research/supersearch.js")).supersearchReport(pool)));

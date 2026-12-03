@@ -91,6 +91,13 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number, tex
   const escalate = async (why: string) => {
     await pool.query(`UPDATE change_requests SET status = 'in_progress', note = $2, updated_at = now() WHERE id = $1`, [requestId, "We're on it. A team member will make this change."]);
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('change_request',$1,$2)`, [String(requestId), `needs a person: ${why}`]);
+    // Tell Micah right away (found by the customer-success simulation: a wrong-phone request sat unseen).
+    // Requests that cost the customer calls (wrong phone/number/address/email, site down) are marked URGENT.
+    const body = String(textOverride ?? r.body ?? "");
+    const urgent = /phone|number|address|e-?mail|wrong|down|broken|not working/i.test(body);
+    const { notifyOwner } = await import("../leads/email.js");
+    await notifyOwner(pool, `edit_${requestId}`, `${urgent ? "URGENT: " : ""}a customer's site edit needs a person`,
+      `Customer ${r.customer_id} asked: "${body.slice(0, 600)}"\n\nWhy it needs you: ${why}\nThey were told a team member will make the change.\n\n${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/owner`).catch(() => {});
     return { status: "escalated", note: why };
   };
   if (!r.prospect_id) return escalate("customer has no site");
