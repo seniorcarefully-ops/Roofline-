@@ -608,6 +608,16 @@ A separate brand per trade (like Roofline for roofing): its own name, domain, si
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.
 
+### Done-for-you short videos (parked 2026-12-03)
+- What: 4 short videos a month per customer, posted to their Google profile and Facebook (later Instagram/YouTube Shorts). Mostly automated: script, voiceover, captions, editing, posting.
+- Honesty rule: videos are made from the customer's **own** job photos and clips, or are clearly general tips videos. Never AI footage presented as their work.
+- Sequence: nothing built now. At about 50-100 website customers, pilot it as an add-on (~$99-149/month) with 10 customers and measure views and calls. Only if the pilot works, consider selling it to new businesses as its own branch with its own leads.
+- Hard parts: posting needs access to their accounts; proving it brings calls.
+
+### Branded texts (RCS) for the texting add-on (parked 2026-12-03)
+- What: texts show the business's logo, name and a verified badge (RCS business messaging, available through Twilio). Falls back to a normal text on older phones.
+- Sequence: after the normal texting approval (needs the DBA). Each customer would need their own verified sender, so it's extra paperwork per customer; decide then whether it's worth it.
+
 ### AI sales agent for small roofers (2026-11-28)
 - What it would do: answer every inbound lead instantly (text, web form, missed call), qualify and book inspections; follow up on estimates that didn't close (day 2/7/21); win back past customers (post-storm check-ins, inspection reminders, review requests).
 - What it would not do: cold call or cold text homeowners. TCPA requires prior consent for automated/AI-voice calls and texts (FCC 2024: AI voices count). Only people who contacted the roofer or are existing customers.
