@@ -99,7 +99,7 @@ export function createApp(pool: pg.Pool) {
       }
 
       // Persona (Cole) polaroid per niche: /assets/persona/<niche>.jpg; old URL kept for roofing.
-      const pm = url.pathname === "/assets/cole.jpg" ? ["", "roofing"] : url.pathname.match(/^\/assets\/persona\/([a-z_]{2,40})\.jpg$/);
+      const pm = url.pathname === "/assets/cole.jpg" ? ["", "roofing"] : url.pathname.match(/^\/assets\/persona\/([a-z_-]{2,40})\.jpg$/);
       if (req.method === "GET" && pm) {
         const { readFile } = await import("node:fs/promises");
         const { fileURLToPath } = await import("node:url");
@@ -499,7 +499,8 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const { STYLE_COUNT } = await import("../build/design.js");
         const sv = Number(url.searchParams.get("s") ?? 0);
         const style = Number.isInteger(sv) ? ((sv % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT : 0;
-        const html = renderRidge(brief, pc.brand, { purchaseUrl: `${purchaseUrlFor(pv.token)}${style ? `?s=${style}` : ""}`, live, niche: pc.niche,
+        const { offerFor } = await import("../billing/catalog.js");
+        const html = renderRidge(brief, pc.brand, { purchaseUrl: `${purchaseUrlFor(pv.token)}${style ? `?s=${style}` : ""}`, live, niche: pc.niche, offer: offerFor(Number(pv.prospect_id)),
           style, styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
         await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
           [String(pv.prospect_id), { version: pv.version, style, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
@@ -521,8 +522,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const chosen = Number(url.searchParams.get("s") ?? 0);
         if (Number.isInteger(chosen) && chosen >= 0 && chosen < STYLE_COUNT)
           await pool.query(`UPDATE prospects SET site_overrides = COALESCE(site_overrides, '{}'::jsonb) || jsonb_build_object('style', $2::int) WHERE id = $1`, [pv.prospect_id, chosen]);
+        const { offerFor, TRIAL_DAYS } = await import("../billing/catalog.js");
+        const offer = offerFor(Number(pv.prospect_id));
+        await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'offer_checkout','visitor',$2)`, [String(pv.prospect_id), { offer }]).catch(() => {});
         const co = await createCheckout({ service: "website", prospectId: pv.prospect_id, previewVersion: pv.version,
-          email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null });
+          email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null,
+          trialDays: offer === "trial" ? TRIAL_DAYS : undefined });
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
 

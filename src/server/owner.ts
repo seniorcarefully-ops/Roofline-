@@ -51,8 +51,9 @@ export async function businessOverview(pool: pg.Pool) {
       count(*) FILTER (WHERE service='website' AND status IN ('active','past_due'))::int AS web,
       count(*) FILTER (WHERE service='sms' AND status IN ('active','past_due'))::int AS sms,
       count(*) FILTER (WHERE status = 'past_due')::int AS past_due,
+      count(*) FILTER (WHERE service='website' AND status = 'trialing')::int AS trials,
       count(*) FILTER (WHERE service='website' AND status = 'canceled' AND updated_at >= date_trunc('month', now()))::int AS canceled_month
-    FROM subscriptions WHERE livemode`, { web: 0, sms: 0, past_due: 0, canceled_month: 0 });
+    FROM subscriptions WHERE livemode`, { web: 0, sms: 0, past_due: 0, trials: 0, canceled_month: 0 });
   const fresh = await one(`SELECT count(*)::int AS n FROM customers c WHERE c.livemode AND c.created_at >= date_trunc('month', now())
       AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website')`, { n: 0 });
   const M = await import("../costs/meter.js");
@@ -78,8 +79,9 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const overview = `<h1>Business</h1><p class="muted">Live customers only (test purchases don't count).</p>
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
-<div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
+<div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
 <h2>Email plan (email carries the goal; calls are upside)</h2><div class="card">${await emailPlanHtml(pool)}</div>
+<h2>Offer test: $150 now vs. first month free</h2><div class="card">${await offerTestHtml(pool)}</div>
 <h2>Spending this month</h2><div class="card"><table><tr><th>Service</th><th>Spent (est.)</th><th>Allowance</th><th>Used</th></tr>
 ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%</td></tr>`).join("")}</table>
 <p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
@@ -90,6 +92,12 @@ ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent
 <h2>By trade</h2><div class="card"><table><tr><th>Trade</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
 ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.niche)}">${esc(r.niche)}</a></td>${cols.map(([k]) => `<td class="n">${Number(r[k]).toLocaleString()}</td>`).join("")}</tr>`).join("")}
 <tr><th>Total</th>${cols.map(([k]) => `<th class="n">${Number(tot[k] ?? 0).toLocaleString()}</th>`).join("")}</tr></table></div>
+<h2>Warm calls <span class="muted">(looked at their audit or site this week · call these first)</span></h2>
+<p class="muted f">Opening: "Hi, it's Roofline. You checked out the site we built for you; any questions?"</p>
+<div class="card"><table><tr><th>Business</th><th>Phone</th><th>What they did</th><th>Their site</th></tr>
+${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => `<tr><td><b>${esc(w.business_name)}</b>${w.contact_first_name ? `<div class="f">Owner: ${esc(w.contact_first_name)}</div>` : ""}</td>
+<td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
+<td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
 <h2>Call list${niche ? ` · ${esc(niche)}` : ""} <span class="muted">(phone only, site built, best first)</span></h2>
 <p class="muted f">Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Score</th></tr>
@@ -112,4 +120,21 @@ async function emailPlanHtml(pool: pg.Pool) {
 ${h ? `<p class="f">All real campaigns: ${h.contacted.toLocaleString()} businesses contacted · ${h.sent.toLocaleString()} emails · replies ${pct(h.replies, h.contacted)} · <b>bounces ${pct(h.bounced, h.sent)}</b> (keep under 2%) · unsubscribes ${pct(h.unsubscribed, h.contacted)}</p>` : `<p class="f muted">Instantly numbers unavailable right now.</p>`}
 ${h && h.mailboxes < needNext ? `<p class="f"><b>Buy ${needNext - h.mailboxes} more mailboxes this month</b> so they finish warming up (about 3 weeks) before next month's target.</p>` : ""}
 <p class="muted f">Targets: ${P.EMAIL_TARGETS.map(([m, n]) => `${m.slice(5)}/${m.slice(2, 4)} ${(n / 1000).toFixed(1)}k`).join(" · ")} · then 45k/month. Worst case 0.2% close reaches ~1,000 customers by May 2028.</p>`;
+}
+
+/** Pilot A/B: even prospect ids see "first month free", odd see the standard offer (see offerFor). */
+async function offerTestHtml(pool: pg.Pool) {
+  const rows = (await pool.query(`
+    WITH p AS (SELECT p.id, CASE WHEN p.id % 2 = 0 THEN 'trial' ELSE 'standard' END AS offer FROM prospects p
+      WHERE EXISTS (SELECT 1 FROM messages m WHERE m.prospect_id = p.id AND m.channel = 'email' AND m.direction = 'outbound' AND COALESCE(m.meta->>'test','false') <> 'true'))
+    SELECT offer, count(*)::int AS emailed,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events e WHERE e.subject_id = p.id::text AND e.track = 'optin_view'))::int AS audit_views,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM events e WHERE e.subject_id = p.id::text AND e.track = 'checkout_started'))::int AS checkouts,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id AND c.livemode))::int AS signed_up,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM customers c JOIN subscriptions s ON s.customer_id = c.id WHERE c.prospect_id = p.id AND c.livemode AND s.service = 'website' AND s.status = 'active'))::int AS paying
+    FROM p GROUP BY offer ORDER BY offer`)).rows;
+  const pct = (a: number, b: number) => (b ? `${(a / b * 100).toFixed(2)}%` : "–");
+  return `<table><tr><th>Offer</th><th>Emailed</th><th>Viewed audit</th><th>Clicked buy</th><th>Signed up</th><th>Paying</th><th>Paying rate</th></tr>
+${rows.map((r: any) => `<tr><td>${r.offer === "trial" ? "First month free" : "$150 now"}</td><td class="n">${r.emailed}</td><td class="n">${r.audit_views}</td><td class="n">${r.checkouts}</td><td class="n">${r.signed_up}</td><td class="n">${r.paying}</td><td class="n">${pct(r.paying, r.emailed)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No emails sent yet.</td></tr>`}</table>
+<p class="muted f">"Paying" counts free-month customers only after their first real payment, so the fair comparison is ~30 days after sending.</p>`;
 }

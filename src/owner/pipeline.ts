@@ -48,3 +48,20 @@ export async function emailedThisMonth(pool: pg.Pool) {
   return Number((await pool.query(`SELECT count(DISTINCT prospect_id)::int n FROM messages
     WHERE channel = 'email' AND direction = 'outbound' AND created_at >= date_trunc('month', now()) AND COALESCE(meta->>'test','false') <> 'true'`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
 }
+
+/** Warm calls: prospects who looked at their audit or site in the last 7 days and haven't bought. Most engaged first. */
+export async function warmList(pool: pg.Pool, limit = 30) {
+  return (await pool.query(`
+    SELECT p.id, p.business_name, p.contact_first_name, p.phone, p.contact_email,
+      (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token,
+      max(e.created_at) AS last_seen,
+      count(*) FILTER (WHERE e.track = 'checkout_started')::int AS clicked_buy,
+      count(*) FILTER (WHERE e.track = 'preview_view')::int AS site_views,
+      count(*) FILTER (WHERE e.track = 'optin_view')::int AS audit_views
+    FROM events e JOIN prospects p ON p.id = e.subject_id::bigint
+    WHERE e.subject_type = 'prospect' AND e.track IN ('optin_view','preview_view','checkout_started') AND e.created_at > now() - interval '7 days'
+      AND p.phone IS NOT NULL AND p.prospect_state NOT IN ('purchased','closed')
+      AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.address = '+1' || right(regexp_replace(p.phone, '\\D', '', 'g'), 10))
+    GROUP BY p.id ORDER BY clicked_buy DESC, site_views DESC, max(e.created_at) DESC LIMIT $1`, [limit])).rows;
+}

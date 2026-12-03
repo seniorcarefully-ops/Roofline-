@@ -10,3 +10,12 @@ export function serviceForLookupKey(key: string | null | undefined): Service | n
   for (const [s, v] of Object.entries(SERVICES)) if (v.lookupKey === key) return s as Service;
   return null;
 }
+
+/** Pilot test (owner decision 2026-12-03): half of prospects get "first month free" (card required). Pure, tested. */
+export type Offer = "standard" | "trial";
+export const TRIAL_DAYS = 30;
+export function offerFor(prospectId: number): Offer {
+  if (process.env.OFFER_TEST === "off") return "standard";
+  if (process.env.OFFER_TEST === "trial") return "trial";
+  return prospectId % 2 === 0 ? "trial" : "standard";
+}

@@ -23,6 +23,7 @@ export interface RenderOptions {
   niche?: string;            // selects wording + photo library (default roofing)
   leadUrl?: string;
   collectText?: Record<string, string>; // filled with every editable text key -> current text
+  offer?: "standard" | "trial"; // preview only: pilot offer test ("first month free")
   style?: number;            // preview style being viewed (0..STYLE_COUNT-1); live sites use the purchased style
   styleUrl?: (k: number) => string; // preview only: link for style k          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
@@ -433,13 +434,13 @@ if(r.ok){f.innerHTML='<h3>Thanks! We got your request.</h3><p>We\'ll call you ba
 ${live ? "" : `<div id="rl-fade" aria-hidden="true"></div>`}
 ${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
-<span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
+<span class="p">${opts.offer === "trial" ? `<b>First month free</b><span class="nsm"> · then $150/month · cancel anytime</span>` : `<b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span>`}<span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
 ${opts.styleUrl ? `<div class="sty"><a class="sa" href="${esc(opts.styleUrl(styleNow - 1))}" aria-label="Previous style">‹</a><span><b>Style ${((styleNow % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT + 1} of ${STYLE_COUNT}</b><small>See other styles</small></span><a class="sa" href="${esc(opts.styleUrl(styleNow + 1))}" aria-label="Next style">›</a></div>` : ""}
 <a class="btn" href="${esc(opts.purchaseUrl)}">Get this site <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 </div></aside>
 <dialog id="rl-inc" aria-label="What's included"><button type="button" class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
 <h3>What's included</h3>
-<details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.</p></details>
+<details open><summary>What do I get for $150/month?</summary><p>This website, live on your own domain, plus hosting, security (HTTPS), updates and edits. No setup fee, no contract, cancel anytime.${opts.offer === "trial" ? " Your first month is free: you won't be charged for 30 days, and you can cancel before then from your dashboard." : ""}</p></details>
 <details><summary>How do I make changes?</summary><p>Request changes anytime from your dashboard (or just reply to my email): new photos, services, wording, hours. Unlimited small edits are included at no extra cost. Bigger projects, like new pages or a full redesign, are quoted first.</p></details>
 <details><summary>Where do my leads go?</summary><p>Estimate requests from your site go straight to your email, and you can see all of them in your dashboard. You choose the email in your dashboard settings.</p></details>
 <details><summary>Can I keep my domain?</summary><p>Yes. You keep your own domain. Connecting it is one step in most cases, and we walk you through it.</p></details>

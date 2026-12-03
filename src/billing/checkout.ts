@@ -12,7 +12,8 @@ export async function createCheckout(opts: {
   referralCode?: string | null; // valid code from /r/<code>: links the new customer to their referrer
   stripeCustomerId?: string;     // existing customer adding a service (dashboard add-on)
   successUrl?: string; cancelUrl?: string;
-  trialEnd?: number;             // unix seconds: no charge until then (texting pre-orders; ended early when texting turns on)
+  trialEnd?: number;
+  trialDays?: number;            // website "first month free" test             // unix seconds: no charge until then (texting pre-orders; ended early when texting turns on)
 }): Promise<{ id: string; url: string }> {
   const prices = await stripe("GET", "/v1/prices", { "lookup_keys[]": SERVICES[opts.service].lookupKey, active: "true" });
   const price = prices.data[0];
@@ -26,7 +27,7 @@ export async function createCheckout(opts: {
     ...(opts.stripeCustomerId ? { customer: opts.stripeCustomerId } : { customer_email: opts.email ?? undefined }),
     allow_promotion_codes: "true",
     metadata: meta,
-    subscription_data: { metadata: { ...meta, preorder: opts.trialEnd ? "true" : undefined }, ...(opts.trialEnd ? { trial_end: String(opts.trialEnd) } : {}) },
+    subscription_data: { metadata: { ...meta, preorder: opts.trialEnd ? "true" : undefined }, ...(opts.trialEnd ? { trial_end: String(opts.trialEnd) } : {}), ...(opts.trialDays ? { trial_period_days: String(opts.trialDays) } : {}) },
     success_url: opts.successUrl ?? `${opts.baseUrl}/purchase/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: opts.cancelUrl ?? `${opts.baseUrl}/purchase/canceled${opts.previewToken ? `?t=${opts.previewToken}` : ""}`,
   });

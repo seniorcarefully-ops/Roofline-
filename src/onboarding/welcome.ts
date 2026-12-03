@@ -11,7 +11,7 @@ export async function sendWelcome(pool: pg.Pool, customerId: number) {
   const dash = "https://rooflinewebsites.com/login";
   const text = `Welcome to Roofline Websites! Your new website is yours.
 
-Here's how to get started (about 10 minutes):
+Here's how to get started (about 10 minutes). If your plan started with a free month, you won't be charged for 30 days; cancel anytime from your dashboard.
 
 1. Open your dashboard (one tap, no password): ${login}
    Later, log in anytime at ${dash} with this email address.

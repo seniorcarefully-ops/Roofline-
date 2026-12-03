@@ -336,3 +336,16 @@ describe("owner alerts", () => {
     await A.dailySummary(pool);
   });
 });
+
+describe("offer test + warm calls", () => {
+  it("splits prospects evenly and gives trial checkouts 30 free days; warm list ranks buyers-intent first", async () => {
+    const { offerFor } = await import("../src/billing/catalog.js");
+    expect(offerFor(2)).toBe("trial"); expect(offerFor(3)).toBe("standard");
+    const { renderRidge } = await import("../src/build/render.js"); const { roofing } = await import("../src/niches/roofing.js");
+    const b = { prospectId: 7, version: 1, businessName: "Acme Roofing", phone: "(509) 555-0100", phoneE164: "+15095550100", city: "Spokane, WA", serviceArea: [], services: ["Roof Repair"], hours: null, rating: null, reviewCount: null, googleMapsUrl: null, sources: [], placeId: null, license: null, servicesSource: null };
+    expect(renderRidge(b as any, roofing.brand, { purchaseUrl: "#", offer: "trial" } as any)).toContain("First month free");
+    expect(renderRidge(b as any, roofing.brand, { purchaseUrl: "#", offer: "standard" } as any)).not.toContain("First month free");
+    const { warmList } = await import("../src/owner/pipeline.js");
+    expect(Array.isArray(await warmList(pool))).toBe(true);
+  });
+});

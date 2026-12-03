@@ -28,6 +28,7 @@ export interface OptinData {
   thumbV?: string;
   pageShots?: { url: string; key: string }[];
   speed?: { theirs: SpeedResult | null; ours: SpeedResult | null };
+  offer?: "standard" | "trial";
 }
 
 /** Lighthouse-style circular score meter (the same colors and bands Google uses). */
@@ -86,6 +87,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     pagesChecked: row.pages ?? undefined,
     pageShots: Array.isArray(row.shots) ? row.shots : undefined,
     speed: { theirs: row.speed_theirs ?? null, ours: row.speed_ours ?? null },
+    offer: (await import("../billing/catalog.js")).offerFor(Number(row.prospect_id)),
     thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
@@ -189,6 +191,8 @@ form input[type=tel]:focus{outline:2px solid var(--accent);border-color:transpar
 .consent input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
 .err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px}
 .me{display:flex;gap:14px;align-items:center;margin-top:24px;color:var(--ink2)}
+.trial{margin:12px 0 0;font-size:15px;color:#ffd9c7;font-weight:600}
+.me .av{flex:none;width:56px;height:56px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px #fff,0 4px 14px rgba(0,0,0,.15)}
 .me i{flex:none;width:46px;height:46px;border-radius:50%;background:var(--night);color:#fff;display:grid;place-items:center;font:700 18px "Inter Tight",sans-serif;font-style:normal}
 footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
 .sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none;opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}.sticky.on{opacity:1;transform:none;pointer-events:auto}
@@ -200,7 +204,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 <p class="hi">${hi}</p>
 <h1>I built ${c} a new website.</h1>
 <p>${d.template === "website_audit" ? "Below is a short audit of your current site, and the new one I built to fix it." : "It's built from your public business info and ready to see."}</p>
-<a class="btn" href="${previewHref}">See your new website</a></div>
+<a class="btn" href="${previewHref}">See your new website</a>${d.offer === "trial" ? `<p class="trial">First month free · then $150/month · cancel anytime</p>` : ""}</div>
 <a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website">` : ""}</div></a>
 </div></div>
 ${compare}
@@ -209,7 +213,7 @@ ${speedSection(d, c)}
 <section class="cta" id="get"><div class="wrap"><div>
 <span class="kicker">See your new site</span><h2>${smsLive ? "Get the preview on your phone." : "Your new site is ready."}</h2>
 <p>${smsLive ? "I'll text you the link in a few seconds. You can ask me anything about it by text. No obligation." : "Take a look. If you like it, it can go live on your domain. No obligation."}</p>
-<div class="me"><i>${esc(SENDER_NAME.slice(0, 1))}</i><span><b>${esc(SENDER_NAME)}, ${esc(d.brand.name)}</b><br>I build websites just for ${who}.</span></div></div>
+<div class="me"><img class="av" src="/assets/persona/cole-avatar.jpg" alt="${esc(SENDER_NAME)}" width="56" height="56"><span><b>${esc(SENDER_NAME)}, ${esc(d.brand.name)}</b><br>I build websites just for ${who}.</span></div></div>
 ${smsLive ? "" : `<div class="alt"><a class="btn" href="${previewHref}" style="width:100%">See your new website</a><p>Questions? Just reply to my email.</p></div>`}
 ${smsLive ? `<form method="post" action="/s/${d.token}/optin">
 ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}

@@ -24,7 +24,8 @@ export async function alertForStripeEvent(pool: pg.Pool, ev: any) {
     const service = o.metadata?.service;
     const amount = o.amount_total != null ? `$${(o.amount_total / 100).toFixed(0)}` : "";
     const preorder = o.metadata?.preorder === "true" || (service === "sms" && o.amount_total === 0);
-    await notifyOwner(pool, `sale_${o.id}`, `${test}${preorder ? "Texting pre-order" : "New sale"}: ${who}`,
+    const freeMonth = service === "website" && o.amount_total === 0;
+    await notifyOwner(pool, `sale_${o.id}`, `${test}${preorder ? "Texting pre-order" : freeMonth ? "Free month started" : "New sale"}: ${who}`,
       `${who} ${preorder ? "pre-ordered" : "bought"} ${svc(service)}${amount && !preorder ? ` (${amount} today)` : ""}.${o.metadata?.referral_code ? ` Referred by code ${o.metadata.referral_code}.` : ""}\n\nOwner dashboard: ${BASE()}/owner`);
   } else if (ev.type === "customer.subscription.deleted") {
     const who = await businessFor(pool, null, o.customer);

@@ -80,7 +80,8 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
     FROM customers c WHERE c.id = $1`, [customerId])).rows[0];
   // Test-mode (sandbox) customers never trigger a real purchase.
   if (c && !c.livemode) return { ok: false as const, error: "Test accounts can't register real domains." };
-  if (!c || !["active", "trialing"].includes(c.st)) return { ok: false as const, error: "The free domain comes with an active plan." };
+  if (c?.st === "trialing") return { ok: false as const, error: "Your free .com unlocks after your first payment. You can connect a domain you already own anytime." };
+  if (!c || c.st !== "active") return { ok: false as const, error: "The free domain comes with an active plan." };
   if (await includedDomainUsed(pool, customerId)) return { ok: false as const, error: "Your included domain is already set up. Ask us if you need a change." };
 
   const [offer] = await availableDomains([domain]);
