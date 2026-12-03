@@ -22,12 +22,18 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
     `SELECT id, website_url, business_name, phone, normalized_domain, prospect_state FROM prospects WHERE prospect_state = ANY($3) AND website_url IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2)
      AND ($4::int[] IS NULL OR id = ANY($4)) ORDER BY id LIMIT $1`, [limit, AUDIT_VERSION, states, ids])).rows;
-  const browser = await launchBrowser();
+  let browser = await launchBrowser();
   const summary = { audited: 0, qualified: 0, unreachable: 0, belowThreshold: 0, demoted: 0 };
   try {
-    for (const p of ps) {
-      let r;
-      try {
+    for (const [i, p] of ps.entries()) {
+      // A fresh browser every 10 sites keeps memory bounded (one long run was killed for using over 2 GB).
+      if (i > 0 && i % 10 === 0) { await browser.close().catch(() => {}); browser = await launchBrowser(); }
+      // Crash guard: if an earlier run started this site and never finished, skip it instead of crashing again.
+      const tried = (await pool.query(`SELECT 1 FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='audit_attempt' AND (detail->>'version')::int = $2`, [String(p.id), AUDIT_VERSION])).rowCount;
+      await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'audit_attempt','auditor',$2)`, [String(p.id), { version: AUDIT_VERSION }]);
+      let r: Awaited<ReturnType<typeof inspectSite>>;
+      if (tried) r = { ok: false, finalUrl: null, error: "inspector error: an earlier audit of this site never finished (likely crashed); skipped", findings: [] };
+      else try {
         r = await inspectSite(p.website_url, join(EVIDENCE_DIR, String(p.id)), browser, { name: p.business_name, phone: p.phone, domain: p.normalized_domain });
       } catch (e) {
         r = { ok: false, finalUrl: null, error: `inspector error: ${e instanceof Error ? e.message.split("\n")[0] : e}`, findings: [] };

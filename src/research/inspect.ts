@@ -145,7 +145,9 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
     const shot = join(outDir, "mobile-top.png");
     await page.screenshot({ path: shot });
     const full = join(outDir, "mobile-full.png");
-    await page.screenshot({ path: full, fullPage: true }).catch(() => {});
+    // Very long pages made full-page screenshots huge and crashed the daily job (out of memory). Cap the height.
+    const fullH = Math.min(await page.evaluate("document.documentElement.scrollHeight").catch(() => 4000) as number, 6000);
+    await page.screenshot({ path: full, fullPage: true, clip: { x: 0, y: 0, width: page.viewportSize()?.width ?? 390, height: Math.max(fullH, 1) } }).catch(() => {});
     const add = (code: string, detail: string, evidencePath = shot) =>
       findings.push({ code, detail, sourceUrl: finalUrl, evidencePath });
 

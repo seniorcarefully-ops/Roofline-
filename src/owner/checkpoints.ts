@@ -32,7 +32,9 @@ export function evaluate(f: Funnel, days: number): Check[] {
 }
 
 export async function funnel(pool: pg.Pool): Promise<{ start: Date | null; days: number; f: Funnel }> {
-  const real = `m.channel = 'email' AND m.direction = 'outbound' AND COALESCE(m.meta->>'test','false') <> 'true'`;
+  // Owner end-to-end tests (e2e_test events) never count toward launch numbers.
+  const real = `m.channel = 'email' AND m.direction = 'outbound' AND COALESCE(m.meta->>'test','false') <> 'true'
+    AND NOT EXISTS (SELECT 1 FROM events t WHERE t.subject_type = 'prospect' AND t.subject_id = m.prospect_id::text AND t.track = 'e2e_test')`;
   const start: Date | null = (await pool.query(`SELECT min(m.created_at) AS t FROM messages m WHERE ${real}`)).rows[0]?.t ?? null;
   const days = start ? Math.floor((Date.now() - new Date(start).getTime()) / 86400000) : 0;
   const q = async (sql: string) => Number((await pool.query(sql)).rows[0]?.n ?? 0);
