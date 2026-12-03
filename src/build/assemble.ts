@@ -28,7 +28,7 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
   const state = comp("administrative_area_level_1")?.shortText ?? null;
   const e164 = d.internationalPhoneNumber ? "+" + d.internationalPhoneNumber.replace(/\D/g, "") : null;
   const { applyOverrides } = await import("../edits/overrides.js");
-  return applyOverrides({
+  const brief = applyOverrides({
     prospectId,
     version,
     businessName: d.displayName?.text ?? p.business_name,
@@ -54,6 +54,19 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     } : null,
     sources: [...new Set([d.googleMapsUri ?? `place:${p.place_id}`, ...(p.license_number ? [`wa-lni:${p.license_number}`] : []),
       ...(sf ? [sf.yearsInBusiness, sf.foundedYear, ...sf.services, ...sf.serviceAreas, ...sf.highlights].filter(Boolean).map((x: any) => x.url) : [])])],
-    headline: null, customPhotos: [], heroPhoto: null, style: 0, text: {}, hidden: [], order: [], faqExtra: [], logoUrl: null, sections: null,
+    headline: null, customPhotos: [], heroPhoto: null, style: 0, servicePages: {}, text: {}, hidden: [], order: [], faqExtra: [], logoUrl: null, sections: null,
   }, p.site_overrides ?? {});
+  // SEO/AEO: service pages. Reuse last version's pages if the service list is unchanged (no AI cost); otherwise write new ones.
+  const prev = (await db.query(`SELECT brief FROM previews WHERE prospect_id = $1 ORDER BY version DESC LIMIT 1`, [prospectId])).rows[0]?.brief;
+  const same = prev?.servicePages && JSON.stringify((prev.services ?? []).slice().sort()) === JSON.stringify(brief.services.slice().sort());
+  if (same && Object.keys(prev.servicePages).length) (brief as any).servicePages = prev.servicePages;
+  else {
+    try {
+      const { generateServicePages } = await import("./servicepages.js");
+      const verified = [brief.services.join(" "), brief.serviceArea.join(" "), ...(brief.facts?.highlights ?? []), brief.license ? "licensed" : "",
+        brief.license?.bonded ? "bonded" : "", brief.license?.insured ? "insured" : "", brief.facts?.years ? "years of experience" : ""].join(" ");
+      (brief as any).servicePages = await generateServicePages(brief, words(niche).trade ?? niche, verified);
+    } catch (e) { console.error("service pages skipped:", e instanceof Error ? e.message : e); }
+  }
+  return brief;
 }

@@ -24,6 +24,8 @@ export interface RenderOptions {
   leadUrl?: string;
   collectText?: Record<string, string>; // filled with every editable text key -> current text
   offer?: "standard" | "trial"; // preview only: pilot offer test ("first month free")
+  siteUrl?: string;          // live: public address of the site (canonical, sitemap, structured data)
+  servicePage?: string;      // live: render the page for this service slug
   style?: number;            // preview style being viewed (0..STYLE_COUNT-1); live sites use the purchased style
   styleUrl?: (k: number) => string; // preview only: link for style k          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
@@ -156,12 +158,32 @@ ${live ? consent : `<p class="qnote">Preview: this form becomes active when the 
     ["What happens after I reach out?", "We'll talk through what you're seeing, take a look, and give you a clear estimate before any work starts."],
   ];
 
+  // SEO/AEO: structured data search engines and AI assistants read (business card + FAQ answers).
+  const sp = opts.servicePage ? (b as any).servicePages?.[opts.servicePage] as { name: string; intro: string; points: string[]; faq: { q: string; a: string }[] } | undefined : undefined;
+  const plain = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  const ld: any[] = [{
+    "@context": "https://schema.org", "@type": niche === "roofing" ? "RoofingContractor" : "HomeAndConstructionBusiness",
+    name: shown, ...(opts.siteUrl ? { url: opts.siteUrl } : {}), ...(b.phone ? { telephone: b.phone } : {}),
+    ...(b.city ? { address: { "@type": "PostalAddress", addressLocality: b.city.split(",")[0]!.trim(), addressRegion: b.city.split(",")[1]?.trim(), addressCountry: "US" } } : {}),
+    ...(b.serviceArea.length ? { areaServed: b.serviceArea.map((n) => ({ "@type": "City", name: n })) } : {}),
+    ...(b.rating && b.reviewCount ? { aggregateRating: { "@type": "AggregateRating", ratingValue: b.rating, reviewCount: b.reviewCount } } : {}),
+    ...(b.googleMapsUrl ? { sameAs: [b.googleMapsUrl] } : {}),
+    hasOfferCatalog: { "@type": "OfferCatalog", name: "Services", itemListElement: b.services.map((s) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: s } })) },
+  }];
+  const faqLd = sp ? sp.faq.map((f) => [f.q, f.a] as [string, string]) : [...faqs.map(([q, a]) => [plain(q), plain(a)] as [string, string]), ...(((b as any).faqExtra ?? []) as any[]).map((f) => [f.q, f.a] as [string, string])];
+  if (faqLd.length) ld.push({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqLd.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) });
+  const jsonLd = JSON.stringify(ld.length === 1 ? ld[0] : ld).replace(/</g, "\\u003c");
   return arrangeSections(`<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${live ? "" : `<meta name="robots" content="noindex, nofollow">`}
-<title>${name}${city ? ` | ${esc(T)} in ${city}` : ` | ${esc(T)}`}</title>
-<meta name="description" content="${name}: ${esc(W.trade)}${city ? ` in ${city}` : ""}.${phone ? ` Call ${phone} for an estimate.` : ""}">
+${sp ? `<title>${esc(sp.name)}${city ? ` in ${city}` : ""} | ${name}</title>
+<meta name="description" content="${esc(sp.intro.slice(0, 155))}">` : `<title>${name}${city ? ` | ${esc(T)} in ${city}` : ` | ${esc(T)}`}</title>
+<meta name="description" content="${name}: ${esc(W.trade)}${city ? ` in ${city}` : ""}.${phone ? ` Call ${phone} for an estimate.` : ""}">`}
+${live && opts.siteUrl ? `<link rel="canonical" href="${esc(opts.siteUrl + (sp ? `/services/${opts.servicePage}` : "/"))}">` : ""}
+<meta property="og:type" content="website"><meta property="og:title" content="${sp ? `${esc(sp.name)} | ${name}` : name}">
+<meta property="og:description" content="${esc(sp ? sp.intro.slice(0, 155) : `${shown}: ${W.trade}${city ? ` in ${city}` : ""}.`)}">${hero ? `<meta property="og:image" content="${esc(photoUrl(hero, 1200, 630))}">` : ""}
+${live ? `<script type="application/ld+json">${jsonLd}</script>` : ""}
 <meta name="theme-color" content="#0f1621">
 ${hero ? `<link rel="preload" as="image" href="${esc(photoUrl(hero, 1800, 1100))}">` : ""}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -358,17 +380,23 @@ ${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class
 <main id="top">
 <div class="hero">${img(hero, 1800, 1100, "", false)}<div class="wrap">
 <div><span class="kicker">${E("hero.kicker", `${esc(T)}${cityShort ? ` · ${cityShort}` : ""}`)}</span>
-<h1>${E("hero.headline", esc(b.headline ?? D.headline))}</h1>
-<p>${E("hero.intro", `${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.`)}</p>
+<h1>${sp ? `${esc(sp.name)}${city ? ` in ${city}` : ""}` : E("hero.headline", esc(b.headline ?? D.headline))}</h1>
+<p>${sp ? esc(sp.intro) : ""}${sp ? "" : E("hero.intro", `${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.`)}</p>
 <div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}</div>
 ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div>
 ${quoteCard}
 </div></div>
 ${has247 && tel ? `<div class="storm"><div class="wrap">${PHONE}<span>Storm damage or a leak? <b>24/7 emergency service.</b></span><a href="${tel}">Call ${phone}</a></div></div>` : ""}
 ${stats.length ? `<div class="stats"><div class="wrap">${stats.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div></div>` : ""}
+${sp ? `<section id="svc-detail"><div class="wrap"><div class="head"><div><span class="kicker">${esc(sp.name)}</span><h2>What to know</h2></div></div>
+<ul class="ticks">${sp.points.map((x) => `<li>${CHECK}<span>${esc(x)}</span></li>`).join("")}</ul>
+${sp.faq.length ? `<div class="faq">${sp.faq.map((f) => `<details open><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join("")}</div>` : ""}
+<p><a href="/">← All services from ${name}</a></p></div></section>` : ""}
 <section id="services"><div class="wrap">
 <div class="head"><div><span class="kicker">${E("services.kicker", "Services")}</span><h2>${E("services.title", "What we do")}</h2></div><p>${E("services.intro", "Something else on your mind? Call and ask. We'll tell you straight.")}</p></div>
-<div class="svc">${svc.map(({ s, p }) => `<article class="card">${img(p, 900, 1100)}<div><h3>${esc(s)}</h3></div></article>`).join("")}</div>
+<div class="svc">${svc.map(({ s, p }) => { const slug = s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+  const link = live && opts.siteUrl && (b as any).servicePages?.[slug];
+  return `<article class="card">${img(p, 900, 1100)}<div><h3>${link ? `<a href="/services/${slug}" style="color:inherit">${esc(s)}</a>` : esc(s)}</h3></div></article>`; }).join("")}</div>
 </div></section>
 <section id="about" class="soft"><div class="wrap split">
 <div class="ph">${img(about, 1000, 1250)}</div>

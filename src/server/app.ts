@@ -60,6 +60,18 @@ async function chosenStyle(pool: pg.Pool, prospectId: number | string) {
   return Number.isInteger(v) ? v : undefined;
 }
 
+/** Plain-text summary of a customer's business for AI assistants (llms.txt). Only verified facts. */
+function llmsTxt(b: any, origin: string) {
+  const lines = [`# ${b.businessName}`, "", `> ${b.businessName}${b.city ? ` serves customers in and around ${b.city}` : ""}.`, "",
+    b.phone ? `- Phone: ${b.phone}` : "", b.city ? `- Location: ${b.city}` : "", b.serviceArea?.length ? `- Service area: ${b.serviceArea.join(", ")}` : "",
+    b.rating && b.reviewCount ? `- Google rating: ${b.rating} from ${b.reviewCount} reviews` : "", b.hours?.length ? `- Hours: ${b.hours.join("; ")}` : "",
+    ...(b.facts?.highlights ?? []).map((h: string) => `- ${h}`), "", "## Services", ...b.services.map((s: string) => {
+      const slug = s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+      return b.servicePages?.[slug] ? `- [${s}](${origin}/services/${slug}): ${b.servicePages[slug].intro}` : `- ${s}`; }),
+    "", `Request an estimate: ${origin}/#estimate`];
+  return lines.filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n") + "\n";
+}
+
 export function createApp(pool: pg.Pool) {
   return createServer(async (req, res) => {
     try {
@@ -87,14 +99,21 @@ export function createApp(pool: pg.Pool) {
         const { siteForHost } = await import("../domains/domains.js");
         const site = await siteForHost(pool, req.headers.host);
         if (site && !/^\/(l|a|t)\//.test(url.pathname)) {
-          if (url.pathname === "/robots.txt") return send(res, 200, "User-agent: *\nAllow: /\n", "text/plain");
-          if (req.method !== "GET" || url.pathname !== "/") return send(res, 301, "", "text/plain", { Location: "/" });
+          const origin = `https://${String(req.headers.host).toLowerCase().split(":")[0]}`;
           const pv = await approvedPreview(pool, site.token);
           if (!pv) return send(res, 503, "This site is being updated. Please check back in a minute.", "text/plain");
           const brief = BuildBrief.parse(pv.brief);
+          const slugs = Object.keys(brief.servicePages ?? {});
+          // SEO/AEO files: robots (with sitemap), sitemap, and a plain summary for AI assistants.
+          if (url.pathname === "/robots.txt") return send(res, 200, `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`, "text/plain");
+          if (url.pathname === "/sitemap.xml") return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[`${origin}/`, ...slugs.map((x) => `${origin}/services/${x}`)].map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`, "application/xml");
+          if (url.pathname === "/llms.txt") return send(res, 200, llmsTxt(brief, origin), "text/plain; charset=utf-8");
+          const sm = url.pathname.match(/^\/services\/([a-z0-9-]{2,60})\/?$/);
+          if (req.method !== "GET" || (url.pathname !== "/" && !(sm && slugs.includes(sm[1]!)))) return send(res, 301, "", "text/plain", { Location: "/" });
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
-          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id) }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id),
+            siteUrl: origin, servicePage: sm?.[1] }), undefined, { "Cache-Control": "no-store" });
         }
       }
 

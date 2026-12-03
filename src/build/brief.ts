@@ -29,7 +29,9 @@ export const BuildBrief = z.object({
   // Customer-uploaded photos and logo (their own files, from the dashboard); used before stock photos.
   customPhotos: z.array(z.string().url()).default([]),
   heroPhoto: z.string().url().nullable().default(null),
-  style: z.number().int().min(0).max(9).default(0),   // the preview style the customer chose at purchase
+  style: z.number().int().min(0).max(9).default(0),
+  // One page per service for local search and AI answers (written at build from verified facts only).
+  servicePages: z.record(z.string(), z.object({ name: z.string(), intro: z.string(), points: z.array(z.string()), faq: z.array(z.object({ q: z.string(), a: z.string() })) })).default({}),   // the preview style the customer chose at purchase
   // Customer edits from the dashboard: wording by key, hidden/reordered sections, extra FAQs.
   text: z.record(z.string(), z.string()).default({}),
   hidden: z.array(z.string()).default([]),

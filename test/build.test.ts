@@ -171,3 +171,22 @@ describe("style switcher", () => {
     expect(live).not.toContain("Style 2 of 3");
   });
 });
+
+describe("SEO + AEO", () => {
+  it("drops unverified claims from AI-written service pages", async () => {
+    const { keepVerified } = await import("../src/build/servicepages.js");
+    expect(keepVerified("We fix leaks fast. We're licensed and insured. Call today.", "roof repair")).toBe("We fix leaks fast. Call today.");
+    expect(keepVerified("We're licensed in Washington.", "licensed")).toBe("We're licensed in Washington.");
+  });
+  it("live sites carry structured data, canonical, OG, FAQ schema and service pages", async () => {
+    const b = { ...brief, services: ["Roof Repair", "Roof Replacement"], serviceArea: ["Spokane"],
+      servicePages: { "roof-repair": { name: "Roof Repair", intro: "Leaks and storm damage fixed the right way in Spokane homes.", points: ["We find the source of the leak first."], faq: [{ q: "How do I know I need a repair?", a: "Water stains or missing shingles are common signs." }] } } } as any;
+    const home = renderRidge(b, roofing.brand, { purchaseUrl: "#", leadUrl: "/l/x", siteUrl: "https://acme.test" } as any);
+    expect(home).toContain('application/ld+json'); expect(home).toContain('"RoofingContractor"'); expect(home).toContain('"FAQPage"');
+    expect(home).toContain('rel="canonical" href="https://acme.test/"'); expect(home).toContain('href="/services/roof-repair"'); expect(home).toContain("og:title");
+    const page = renderRidge(b, roofing.brand, { purchaseUrl: "#", leadUrl: "/l/x", siteUrl: "https://acme.test", servicePage: "roof-repair" } as any);
+    expect(page).toContain("<title>Roof Repair in Spokane"); expect(page).toContain("What to know"); expect(page).toContain('href="https://acme.test/services/roof-repair"');
+    const preview = renderRidge(b, roofing.brand, { purchaseUrl: buy });
+    expect(preview).not.toContain("application/ld+json");
+  });
+});
