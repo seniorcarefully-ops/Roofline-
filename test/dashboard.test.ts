@@ -322,3 +322,17 @@ describe("state-based AI disclosure", () => {
     expect(firstText({ business: "Acme", disclose: true, niche: { busyLine: "x" } } as any)).toContain("AI text assistant");
   });
 });
+
+describe("owner alerts", () => {
+  it("handles sales, cancellations, hot leads and the daily summary without errors", async () => {
+    const A = await import("../src/owner/alerts.js");
+    await A.alertForStripeEvent(pool, { type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_t", mode: "subscription", customer: "cus_test1", amount_total: 15000, metadata: { service: "website" } } } });
+    await A.alertForStripeEvent(pool, { type: "customer.subscription.deleted", livemode: false, data: { object: { id: "sub_t", customer: "cus_test1", metadata: {} } } });
+    const pid = (await pool.query(`SELECT id FROM prospects ORDER BY id DESC LIMIT 1`)).rows[0]?.id;
+    if (pid) await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail, created_at) VALUES ('prospect',$1,'checkout_started','visitor','{}', now() - interval '2 hours')`, [String(pid)]);
+    const r = await A.checkHotLeads(pool);
+    expect(r.alerted).toBeGreaterThanOrEqual(pid ? 1 : 0);
+    expect((await A.checkHotLeads(pool)).alerted).toBe(0);           // never twice
+    await A.dailySummary(pool);
+  });
+});

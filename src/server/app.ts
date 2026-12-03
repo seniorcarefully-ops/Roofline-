@@ -505,6 +505,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const { cookie } = await import("./dashboard.js");
         const refRaw = cookie(req, "rl_ref");
         const refOk = refRaw && /^[a-z0-9]{4,16}$/.test(refRaw) ? (await pool.query(`SELECT 1 FROM customers WHERE referral_code = $1`, [refRaw])).rowCount : 0;
+        await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'checkout_started','visitor','{}')`, [String(pv.prospect_id)]).catch(() => {});
         const co = await createCheckout({ service: "website", prospectId: pv.prospect_id, previewVersion: pv.version,
           email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null });
         return send(res, 303, "", "text/plain", { Location: co.url });
@@ -595,6 +596,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (!verifyWebhook(body, String(req.headers["stripe-signature"] ?? ""), secret)) return send(res, 400, "bad signature", "text/plain");
         const ev = JSON.parse(body);
         const fresh = await handleEvent(pool, ev);
+        if (fresh) import("../owner/alerts.js").then((A) => A.alertForStripeEvent(pool, ev)).catch((e) => console.error("owner alert failed:", e?.message));
         if (fresh && ev.type === "checkout.session.completed" && ev.data?.object?.mode === "subscription") {
           // Welcome email (once per customer), outside the billing transaction.
           const cu = await pool.query(`SELECT id FROM customers WHERE stripe_customer_id = $1`, [ev.data.object.customer]);

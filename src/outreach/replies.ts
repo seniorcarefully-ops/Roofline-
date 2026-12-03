@@ -83,8 +83,12 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
     await transition(pool, p.id, "prospect_state", "interested", "assistant");
   if (["not_interested", "wrong_person"].includes(d.intent) && ["contacted", "interested"].includes(p.prospect_state))
     await transition(pool, p.id, "prospect_state", "closed", "assistant", { intent: d.intent });
-  if (d.escalate)
+  if (d.escalate) {
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(p.id), `reply needs attention: ${d.reason}`]);
+    const { notifyOwner } = await import("../leads/email.js");
+    await notifyOwner(pool, `reply_attention_${p.id}`, `Reply needs you: ${p.business_name}`,
+      `${p.business_name}${p.contact_first_name ? ` (${p.contact_first_name})` : ""} replied and the AI handed it to you.\nWhy: ${d.reason}\n\nTheir message:\n${String(text).slice(0, 1200)}\n\nReply from Instantly's inbox (Unibox) so it stays in the thread.`).catch(() => {});
+  }
 
   if (d.reply) {
     // Owner decision 2026-12-03: disclose AI once per conversation, only where a state law requires it (first AI reply).
