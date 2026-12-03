@@ -6,6 +6,10 @@
 **First niche:** Roofing. Architecture must support selecting other niches.  
 **Purpose:** One editable source of truth for the business, offers, acquisition workflow, agent responsibilities, requirements, decisions, and implementation roadmap.
 
+## Owner direction (Micah edits this; role agents read it every run)
+- Current focus: launch the WA roofing pilot; reply rate and first customers. Nothing new gets built for other trades until roofing proves out.
+- Role agents: COO (daily operations report) and CMO (weekly growth report). They report and propose; Micah approves. See `docs/agents/RUNBOOK.md`.
+
 ## 1. Instructions for Claude — read first
 
 We are outlining an automated business before building it. Read this entire document and preserve the confirmed decisions. Do not create a website, scaffold an application, deploy, buy services, send outreach, or activate agents until Micah explicitly authorizes implementation.
