@@ -311,3 +311,14 @@ describe("AI disclosure", () => {
     expect(firstText({ business: "Acme Roofing", niche: { busyLine: "We're on a roof." } } as any)).toContain("Acme Roofing's text assistant");
   });
 });
+
+describe("state-based AI disclosure", () => {
+  it("discloses only in listed states, once", async () => {
+    const { stateOf, mustDisclose } = await import("../src/outreach/replies.js");
+    expect(stateOf("123 Main St, Fresno, CA 93701, USA")).toBe("CA");
+    expect(stateOf("9 Elm Rd, Spokane, WA 99201")).toBe("WA");
+    expect(mustDisclose("CA")).toBe(true); expect(mustDisclose("WA")).toBe(false); expect(mustDisclose(null)).toBe(false);
+    const { firstText } = await import("../src/sms/agent.js");
+    expect(firstText({ business: "Acme", disclose: true, niche: { busyLine: "x" } } as any)).toContain("AI text assistant");
+  });
+});

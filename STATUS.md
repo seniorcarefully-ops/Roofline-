@@ -157,3 +157,4 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Caller program rules recorded in PLAN (50% first payment, 15% recurring while active at 1,200+ calls/month). Caller dashboard not built yet.
 - Email-first plan official (PLAN). /owner 'Email plan' card: businesses queued/emailed this month vs target (1.2k Dec -> 45k/month from Jun 2027), mailboxes + healthy count from Instantly, mailboxes needed next month (buy-ahead nudge), reply/bounce/unsubscribe rates across real campaigns.
 - AI disclosure: every AI email reply ends with 'I use AI to reply quickly. A real person on our team steps in whenever you need one.'; texting assistant first text says '<Business>'s text assistant'. Cole persona + image kept (owner decision).
+- AI disclosure now state-based: once, first AI reply, only in AI_DISCLOSE_STATES (CA,CO,ME,UT); elsewhere sign 'Cole · Roofline assistant'; always truthful if asked. Texting: 'AI text assistant' in those states.

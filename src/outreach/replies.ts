@@ -87,20 +87,31 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(p.id), `reply needs attention: ${d.reason}`]);
 
   if (d.reply) {
-    // Owner decision 2026-12-03: every AI-written reply carries a short, plain AI disclosure (covers state bot-disclosure laws).
-    d.reply = withAiDisclosure(d.reply);
+    // Owner decision 2026-12-03: disclose AI once per conversation, only where a state law requires it (first AI reply).
+    const st = stateOf(p.address);
+    const disclosed = (await pool.query(`SELECT 1 FROM messages WHERE prospect_id = $1 AND channel = 'email' AND direction = 'outbound' AND meta->>'ai_disclosed' = 'true' LIMIT 1`, [p.id])).rowCount;
+    const disclose = mustDisclose(st) && !disclosed;
+    if (disclose) d.reply = withAiDisclosure(d.reply);
     const body = d.reply.replace(/\n/g, "<br/>");
     await api("POST", "/api/v2/emails/reply", {
       eaccount: email.eaccount, reply_to_uuid: email.id,
       subject: /^re:/i.test(email.subject ?? "") ? email.subject : `Re: ${email.subject ?? ""}`, body: { text: d.reply, html: body },
     });
     await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta) VALUES ($1,'email','outbound',$2,'sent',$3,$4)
-      ON CONFLICT (idempotency_key) DO NOTHING`, [p.id, `email_reply:${email.id}`, d.reply, JSON.stringify({ intent: d.intent })]);
+      ON CONFLICT (idempotency_key) DO NOTHING`, [p.id, `email_reply:${email.id}`, d.reply, JSON.stringify({ intent: d.intent, ai_disclosed: disclose })]);
   }
   return { intent: d.intent, replied: !!d.reply, escalated: d.escalate };
 }
 
-export const AI_DISCLOSURE = "I use AI to reply quickly. A real person on our team steps in whenever you need one.";
+export const AI_DISCLOSURE = "I'm Roofline's AI assistant, here to help quickly. A real person on our team steps in whenever you need one.";
+/** States whose laws require telling people they're talking to AI (settings list; add states as laws change). */
+export const DISCLOSE_STATES = (process.env.AI_DISCLOSE_STATES ?? "CA,CO,ME,UT").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+export const mustDisclose = (state: string | null) => !!state && DISCLOSE_STATES.includes(state);
+/** "123 Main St, Fresno, CA 93701, USA" -> "CA". Pure, tested. */
+export function stateOf(address: string | null | undefined): string | null {
+  const m = String(address ?? "").match(/,\s*([A-Z]{2})\s+\d{5}(?:-\d{4})?\b/);
+  return m ? m[1]! : null;
+}
 /** Append the disclosure once, under the sign-off. Pure, tested. */
 export function withAiDisclosure(reply: string) {
   const r = reply.trimEnd();
