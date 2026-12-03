@@ -77,9 +77,11 @@ export async function makeThumb(pool: pg.Pool, previewId: number, fileOrUrl: str
         const el = pg2.locator(sel).first();
         if (!(await el.count().catch(() => 0))) continue;
         await el.scrollIntoViewIfNeeded().catch(() => {});
+        await pg2.waitForTimeout(600);                       // let lazy images in that section load
         const box = await el.boundingBox().catch(() => null);
         if (!box || box.height < 40) continue;
-        const shot = await pg2.screenshot({ type: "jpeg", quality: 72, clip: { x: 0, y: box.y, width: 390, height: Math.min(box.height, 760) }, fullPage: true }).catch(() => null);
+        // Element screenshot (Playwright handles scrolling/coordinates); tall sections are shown top-first on the audit page.
+        const shot = await el.screenshot({ type: "jpeg", quality: 72 }).catch(() => null);
         if (shot) await pool.query(`INSERT INTO evidence_images(prospect_id, key, png) VALUES ($1,$2,$3) ON CONFLICT (prospect_id, key) DO UPDATE SET png = EXCLUDED.png, created_at = now()`, [pid, `new-${key}.jpg`, shot]);
       }
     } finally { await b.close(); }

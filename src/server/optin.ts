@@ -38,7 +38,7 @@ export interface OptinData {
 const WHY: Record<string, { why: string; fix?: string }> = {
   listing_link_broken: { why: "People who tap your website on Google hit a dead end and call someone else.", fix: "hero" },
   no_tap_to_call: { why: "Most homeowners look you up on a phone. If they can't tap to call, many won't bother.", fix: "hero" },
-  slow_mobile: { why: "Slow sites lose visitors before they load, and Google ranks them lower.", fix: "hero" },
+  slow_mobile: { why: "Slow sites lose visitors before they load, and Google ranks them lower." },
   no_estimate_cta: { why: "Visitors who are ready to hire you need an obvious next step, or they leave.", fix: "estimate" },
   mobile_overflow: { why: "When a page doesn't fit the screen, it looks broken and people leave.", fix: "hero" },
   broken_form: { why: "A form that doesn't work means lost jobs you never even hear about.", fix: "estimate" },
@@ -49,7 +49,7 @@ const WHY: Record<string, { why: string; fix?: string }> = {
   small_text: { why: "If people have to zoom to read, they leave.", fix: "services" },
   no_reviews_shown: { why: "Reviews are the #1 thing homeowners check before calling a contractor. You have them on Google; your site should show them.", fix: "reviews" },
   stale_copyright: { why: "An old date makes visitors wonder if you're still in business.", fix: "footer" },
-  heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up.", fix: "hero" },
+  heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up." },
 };
 
 /** Lighthouse-style circular score meter (the same colors and bands Google uses). */
