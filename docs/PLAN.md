@@ -518,6 +518,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | December 2, 2026 | $200 add-on becomes a bundle: AI missed-call texting + automated Google review requests. No automated follow-ups to the business's unresponsive homeowner leads. Value report = delivered counts only. |
 | December 2, 2026 | Scale model + worst-case plan added (email 0.2% / calls 1%; going broad across category families; cost model; 60-day pilot). |
 | December 2, 2026 | Callers: offshore VAs, browser calling (Twilio, US caller ID), 50% first payment + 15% recurring while active (1,200+ calls/month); 2 inactive months or deactivation ends recurring. |
+| December 3, 2026 | Email-first plan made official: email carries the goal at 0.2% (targets 1.2k -> 45k businesses/month by June 2027), calls are upside. |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |
@@ -573,6 +574,15 @@ Offshore virtual assistants call the call-only list from a browser dashboard (/c
 - **15% of every later payment** for each month the caller is active. A missed month pays no recurring for that month; 2 missed months in a row, or deactivation by Micah (quit / let go), ends recurring permanently. First-payment commissions already earned stay owed.
 - Payouts: monthly statement per caller; Micah pays via Wise/Payoneer/Deel (no automatic money movement). Written contractor agreement with these rules.
 - Compliance enforced in the dashboard: federal DNC + our suppressions, 8am-9pm in the prospect's time zone, identify Roofline Websites, max 3 attempts.
+
+## Email-first plan (2026-12-03, owner) — official
+Email carries the 1,000-customer goal at the worst-case 0.2% close; cold calling is pure upside on top.
+- **Targets (businesses newly emailed per month):** Dec 1.2k, Jan 2.5k, Feb 6k, Mar 12k, Apr 20k, May 30k, then ~45k/month. Worst case -> ~1,000 customers by May 2028 (~600k businesses emailed). Calls (up to ~9-11 VAs) add ~70/month -> ~1,000 around month 11-12 and ~1,900 by month 18 if both hit worst case.
+- **Making enough businesses email-ready (~20% of found instead of ~4.5%):** (1) find emails for phone-only and no-website businesses with email-finding providers (test 2-3 in the pilot for match rate and cost); (2) contact "OK but dated" sites, not only weak ones (A/B in the pilot); (3) go broad across category families (~3M businesses); (4) second pass to non-responders after 6 months with a fresh audit and site.
+- **Sending capacity:** ~3 emails per business, ~30 sends/mailbox/day -> ~150 mailboxes on ~50 domains at full speed. Buy mailboxes a month ahead (3 weeks warm-up); add in batches; keep bounces under 2% and complaints near zero. First ~20 extra mailboxes in January (needs Micah's purchase approval).
+- **Expansion path:** Dec-Jan pilot in Washington (roofing, then HVAC, plumbing, general home services); Feb-Mar West + Mountain states; Apr-May national (major metros, then all US cities 10k+); Jun-Sep Auto, Pets, Personal care + second passes; then steady national volume.
+- **Cost at full email speed (estimate):** mailboxes/domains/Instantly ~$0.9-1.2k; email-finding credits ~$1-2.5k (biggest unknown); Google ~$1.5-2.5k; AI ~$1.5-2.5k; server ~$0.3-0.7k -> ~$5-9k/month, reached around month 6.
+- **Tracking:** /owner shows emailed this month vs target, mailboxes (healthy), mailboxes needed next month, reply/bounce/unsubscribe rates.
 
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.

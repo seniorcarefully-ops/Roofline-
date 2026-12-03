@@ -165,3 +165,19 @@ export async function testRestore(pool: pg.Pool, prospectId: number) {
   await pool.query(`DELETE FROM messages WHERE prospect_id = $1 AND meta->>'test' = 'true'`, [prospectId]);
   return { restored: e.detail.original_email };
 }
+
+/** Email-first plan tracking: mailboxes (warm-up health) and campaign totals, excluding owner test campaigns. */
+export async function emailHealth() {
+  const accounts: any = await api("GET", "/api/v2/accounts?limit=100").catch(() => ({ items: [] }));
+  const items = accounts.items ?? [];
+  const camps: any[] = await api("GET", "/api/v2/campaigns/analytics").catch(() => []);
+  const real = (Array.isArray(camps) ? camps : []).filter((c) => !/TEST/i.test(c.campaign_name ?? ""));
+  const sum = (k: string) => real.reduce((a, c) => a + Number(c[k] ?? 0), 0);
+  return {
+    mailboxes: items.length,
+    warmingOk: items.filter((a: any) => Number(a.stat_warmup_score ?? 0) >= 90).length,
+    dailyCapacity: items.reduce((a: number, x: any) => a + Number(x.daily_limit ?? 0), 0),
+    contacted: sum("contacted_count"), sent: sum("emails_sent_count"), replies: sum("reply_count"),
+    bounced: sum("bounced_count"), unsubscribed: sum("unsubscribed_count"),
+  };
+}

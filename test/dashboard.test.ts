@@ -291,3 +291,13 @@ describe("owner business overview", () => {
     for (const t of ["website customers", "monthly revenue", "Spending this month", "AI (Claude)", "Daily run", "Pipeline", "Call list"]) expect(html).toContain(t);
   });
 });
+
+describe("email-first plan", () => {
+  it("has monthly targets and mailbox math", async () => {
+    const P = await import("../src/owner/pipeline.js");
+    expect(P.emailTargetFor("2026-12")).toBe(1200); expect(P.emailTargetFor("2027-09")).toBe(45000);
+    expect(P.mailboxesFor(45000)).toBe(150); expect(P.mailboxesFor(1200)).toBe(4);
+    const { ownerPage } = await import("../src/server/owner.js");
+    expect(await ownerPage(pool, "http://x", null)).toContain("Email plan");
+  });
+});

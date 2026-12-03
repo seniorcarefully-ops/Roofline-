@@ -79,6 +79,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
+<h2>Email plan (email carries the goal; calls are upside)</h2><div class="card">${await emailPlanHtml(pool)}</div>
 <h2>Spending this month</h2><div class="card"><table><tr><th>Service</th><th>Spent (est.)</th><th>Allowance</th><th>Used</th></tr>
 ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%</td></tr>`).join("")}</table>
 <p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
@@ -95,4 +96,20 @@ ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.nic
 ${calls.map((c: any) => `<tr><td><b>${esc(c.business_name)}</b>${c.contact_first_name ? `<div class="f">Owner: ${esc(c.contact_first_name)}</div>` : ""}<div class="f muted">${esc(c.address ?? "")}</div></td>
 <td><a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a></td><td class="f">${(c.findings ?? []).map((x: string) => `• ${esc(x)}`).join("<br>") || (c.website_url ? "" : "No website")}</td>
 <td>${c.token ? `<a href="${baseUrl}/s/${esc(c.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td><td class="n">${esc(c.fit_score ?? "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div>`);
+}
+
+async function emailPlanHtml(pool: pg.Pool) {
+  const P = await import("../owner/pipeline.js");
+  const month = new Date().toISOString().slice(0, 7);
+  const target = P.emailTargetFor(month), done = await P.emailedThisMonth(pool);
+  const next = new Date(); next.setUTCMonth(next.getUTCMonth() + 1);
+  const nextTarget = P.emailTargetFor(next.toISOString().slice(0, 7));
+  const h = await (await import("../outreach/instantly.js")).emailHealth().catch(() => null);
+  const pct = (a: number, b: number) => (b ? `${(a / b * 100).toFixed(1)}%` : "–");
+  const needNow = P.mailboxesFor(target), needNext = P.mailboxesFor(nextTarget);
+  return `<div class="goal"><div><b>${done.toLocaleString()}</b>businesses queued / emailed this month</div><div><b>${target.toLocaleString()}</b>target this month</div>
+<div><b>${h ? h.mailboxes : "?"}</b>mailboxes (${h ? h.warmingOk : "?"} healthy)</div><div><b>${needNext}</b>mailboxes needed next month</div></div>
+${h ? `<p class="f">All real campaigns: ${h.contacted.toLocaleString()} businesses contacted · ${h.sent.toLocaleString()} emails · replies ${pct(h.replies, h.contacted)} · <b>bounces ${pct(h.bounced, h.sent)}</b> (keep under 2%) · unsubscribes ${pct(h.unsubscribed, h.contacted)}</p>` : `<p class="f muted">Instantly numbers unavailable right now.</p>`}
+${h && h.mailboxes < needNext ? `<p class="f"><b>Buy ${needNext - h.mailboxes} more mailboxes this month</b> so they finish warming up (about 3 weeks) before next month's target.</p>` : ""}
+<p class="muted f">Targets: ${P.EMAIL_TARGETS.map(([m, n]) => `${m.slice(5)}/${m.slice(2, 4)} ${(n / 1000).toFixed(1)}k`).join(" · ")} · then 45k/month. Worst case 0.2% close reaches ~1,000 customers by May 2028.</p>`;
 }

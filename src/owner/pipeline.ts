@@ -37,3 +37,14 @@ export async function callList(pool: pg.Pool, niche: string | null, limit = 50) 
       AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.address = '+1' || right(regexp_replace(p.phone, '\\D', '', 'g'), 10))
     ORDER BY p.fit_score DESC NULLS LAST, p.id LIMIT $2`, [niche, limit])).rows;
 }
+
+/** Email-first plan (owner decision 2026-12-03): businesses newly emailed per month. Worst case 0.2% close -> ~1,000 by May 2028. */
+export const EMAIL_TARGETS: [string, number][] = [["2026-12", 1200], ["2027-01", 2500], ["2027-02", 6000], ["2027-03", 12000], ["2027-04", 20000], ["2027-05", 30000]];
+export const emailTargetFor = (month: string) => EMAIL_TARGETS.find(([m]) => m === month)?.[1] ?? (month > "2027-05" ? 45000 : 0);
+/** Mailboxes needed for a monthly target: 3 emails per business, ~30 sends/mailbox/day. Pure, tested. */
+export const mailboxesFor = (perMonth: number) => Math.ceil(perMonth * 3 / (30 * 30));
+
+export async function emailedThisMonth(pool: pg.Pool) {
+  return Number((await pool.query(`SELECT count(DISTINCT prospect_id)::int n FROM messages
+    WHERE channel = 'email' AND direction = 'outbound' AND created_at >= date_trunc('month', now()) AND COALESCE(meta->>'test','false') <> 'true'`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+}
