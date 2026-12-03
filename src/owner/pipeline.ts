@@ -12,7 +12,7 @@ export async function pipeline(pool: pg.Pool) {
         (p.contact_verified AND p.contact_email IS NOT NULL) AS has_email,
         (p.phone IS NOT NULL AND NOT (p.contact_verified AND p.contact_email IS NOT NULL)) AS call_only
       FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id
-      WHERE NOT EXISTS (SELECT 1 FROM events t WHERE t.subject_type = 'prospect' AND t.subject_id = p.id::text AND t.track = 'e2e_test'))
+      WHERE p.id::text NOT IN (SELECT t.subject_id FROM events t WHERE t.track = 'e2e_test' AND t.subject_type = 'prospect'))
     SELECT niche,
       count(*)::int AS found,
       count(*) FILTER (WHERE prospect_state <> 'discovered')::int AS qualified,

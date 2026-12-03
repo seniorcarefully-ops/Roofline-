@@ -34,19 +34,18 @@ export function evaluate(f: Funnel, days: number): Check[] {
 export async function funnel(pool: pg.Pool): Promise<{ start: Date | null; days: number; f: Funnel }> {
   // Owner end-to-end tests (e2e_test events) never count toward launch numbers.
   const real = `m.channel = 'email' AND m.direction = 'outbound' AND COALESCE(m.meta->>'test','false') <> 'true'
-    AND NOT EXISTS (SELECT 1 FROM events t WHERE t.subject_type = 'prospect' AND t.subject_id = m.prospect_id::text AND t.track = 'e2e_test')`;
+    AND m.prospect_id::text NOT IN (SELECT t.subject_id FROM events t WHERE t.track = 'e2e_test' AND t.subject_type = 'prospect')`;
   const start: Date | null = (await pool.query(`SELECT min(m.created_at) AS t FROM messages m WHERE ${real}`)).rows[0]?.t ?? null;
   const days = start ? Math.floor((Date.now() - new Date(start).getTime()) / 86400000) : 0;
   const q = async (sql: string) => Number((await pool.query(sql)).rows[0]?.n ?? 0);
-  const emailedSet = `(SELECT DISTINCT m.prospect_id FROM messages m WHERE ${real})`;
-  const f: Funnel = {
-    emailed: await q(`SELECT count(*)::int n FROM ${emailedSet} x`),
-    sent: 0, bounced: 0,
-    replied: await q(`SELECT count(DISTINCT prospect_id)::int n FROM messages WHERE channel = 'email' AND direction = 'inbound' AND prospect_id IN ${emailedSet}`),
-    viewed: await q(`SELECT count(DISTINCT subject_id)::int n FROM events WHERE subject_type = 'prospect' AND track IN ('optin_view','preview_view') AND subject_id IN (SELECT prospect_id::text FROM ${emailedSet} x)`),
-    checkouts: await q(`SELECT count(DISTINCT subject_id)::int n FROM events WHERE track = 'checkout_started' AND subject_id IN (SELECT prospect_id::text FROM ${emailedSet} x)`),
-    customers: await q(`SELECT count(*)::int n FROM customers WHERE livemode AND prospect_id IN ${emailedSet}`),
-  };
+  // One pass: the emailed set is built once (the load test showed 6 separate passes took ~1.7s at goal scale).
+  const r = (await pool.query(`WITH em AS MATERIALIZED (SELECT DISTINCT m.prospect_id AS id, m.prospect_id::text AS sid FROM messages m WHERE ${real})
+    SELECT (SELECT count(*) FROM em)::int AS emailed,
+      (SELECT count(DISTINCT x.prospect_id) FROM messages x JOIN em ON em.id = x.prospect_id WHERE x.channel = 'email' AND x.direction = 'inbound')::int AS replied,
+      (SELECT count(DISTINCT e.subject_id) FROM events e JOIN em ON em.sid = e.subject_id WHERE e.subject_type = 'prospect' AND e.track IN ('optin_view','preview_view'))::int AS viewed,
+      (SELECT count(DISTINCT e.subject_id) FROM events e JOIN em ON em.sid = e.subject_id WHERE e.track = 'checkout_started')::int AS checkouts,
+      (SELECT count(*) FROM customers c JOIN em ON em.id = c.prospect_id WHERE c.livemode)::int AS customers`)).rows[0];
+  const f: Funnel = { emailed: r.emailed, sent: 0, bounced: 0, replied: r.replied, viewed: r.viewed, checkouts: r.checkouts, customers: r.customers };
   // Delivery numbers come from Instantly (real campaigns only); fall back to our own bounce suppressions.
   const h = await (await import("../outreach/instantly.js")).emailHealth().catch(() => null);
   if (h && h.sent) { f.sent = h.sent; f.bounced = h.bounced; }
