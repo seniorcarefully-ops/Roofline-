@@ -68,7 +68,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   await gated(okClaude && okGoogle, "build", async () => {
     // Only build for prospects that could actually be emailed: qualified/no-site, verified, good score.
     const ps = (await pool.query(`SELECT id FROM prospects WHERE website_state = 'none' AND contact_verified AND fit_score >= $1
-      AND (prospect_state = 'qualified' OR (outreach_template = 'no_website' AND prospect_state IN ('discovered','qualified')))
+      AND outreach_template = 'no_website' AND prospect_state IN ('discovered','qualified')
       AND (license_status IS NULL OR license_status = 'ACTIVE')
       AND niche_version_id IN (SELECT id FROM niche_versions WHERE niche_id = $3) ORDER BY fit_score DESC LIMIT $2`, [limits.minScore, limits.builds, niche.config.niche])).rows;
     const out = { attempted: ps.length, approved: 0, edits: 0, failed: 0, errors: [] as string[] };

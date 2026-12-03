@@ -28,7 +28,12 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
   if (s.outreach_paused) reasons.push("outreach is paused");
   if (!NicheConfig.parse(p.config).brand.postalAddress) reasons.push("no postal address for email footer");
   if (p.prospect_state !== "qualified") reasons.push(`prospect is ${p.prospect_state}, not qualified`);
-  if (p.website_state !== "ready_to_send") reasons.push(`website is ${p.website_state}, not ready_to_send`);
+  // Owner decision 2026-12-03: sites are built when someone replies (email A has no link). The no-website email
+  // carries a link, so it still needs a built, approved site first.
+  const buildOnReply = p.outreach_template !== "no_website";
+  if (buildOnReply ? !["none", "approved", "ready_to_send"].includes(p.website_state) : p.website_state !== "ready_to_send")
+    reasons.push(`website is ${p.website_state}`);
+  if (buildOnReply && !p.place_id) reasons.push("no Google listing: can't build their site reliably");
   if (p.email_state !== "eligible") reasons.push("email suppressed for prospect");
   if (!p.contact_email || !p.contact_verified) reasons.push("no verified contact email");
 
@@ -47,7 +52,8 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
      ORDER BY r.id DESC LIMIT 1`,
     [prospectId],
   );
-  if (rev.rows[0]?.verdict !== "approved") reasons.push("latest preview not approved by reviewer");
+  if (!buildOnReply && rev.rows[0]?.verdict !== "approved") reasons.push("latest preview not approved by reviewer");
+  if (buildOnReply && rev.rows[0] && rev.rows[0].verdict !== "approved") reasons.push("last build attempt was not approved");
 
   if (p.outreach_template === "no_website") {
     // No audit: the email instead states verified Google listing facts.

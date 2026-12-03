@@ -66,11 +66,31 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,'reply cap reached (8/day): AI paused for this conversation')`, [String(p.id)]);
     return { intent: "capped", replied: false, escalated: true };
   }
-  const d = await decide({
+  let d = await decide({
     channel: "email", text, brand: cfg.brand, niche: cfg.niche, company: p.business_name, firstName: p.contact_first_name,
     previewUrl: pv ? previewUrlFor(pv.token) : null, optInUrl: pv ? `${APP_BASE_URL}/s/${pv.token}` : null,
     smsPermission: p.sms_state === "granted", smsLive: !!process.env.TWILIO_FROM_NUMBER, history, today: new Date().toISOString().slice(0, 10),
   });
+  // Build-on-reply: they asked to see it and the site isn't built yet. Build it now (a few minutes), then answer with the link.
+  const wantsSite = ["gave_phone_and_permission", "interested_no_phone", "question"].includes(d.intent);
+  if (wantsSite && !pv) {
+    const { buildAndReview } = await import("../build/pipeline.js");
+    await pool.query(`UPDATE prospects SET prospect_state = 'qualified' WHERE id = $1 AND prospect_state = 'discovered'`, [p.id]);
+    const built: any = await buildAndReview(pool, Number(p.id)).catch((e) => ({ verdict: "error", error: String(e) }));
+    const pv2 = (await pool.query(`SELECT pv.token FROM previews pv WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1`, [p.id])).rows[0];
+    if (pv2) {
+      d = await decide({
+        channel: "email", text, brand: cfg.brand, niche: cfg.niche, company: p.business_name, firstName: p.contact_first_name,
+        previewUrl: previewUrlFor(pv2.token), optInUrl: `${APP_BASE_URL}/s/${pv2.token}`,
+        smsPermission: p.sms_state === "granted", smsLive: !!process.env.TWILIO_FROM_NUMBER, history, today: new Date().toISOString().slice(0, 10),
+      });
+    } else {
+      const { notifyOwner } = await import("../leads/email.js");
+      await notifyOwner(pool, `build_fail_${p.id}`, `URGENT: site build failed for an interested prospect (${p.business_name})`,
+        `${p.business_name} replied wanting to see their site, but the build didn't pass review (${String(built?.verdict ?? "")} ${String(built?.error ?? "").slice(0, 200)}).\nTheir reply: ${String(text).slice(0, 600)}\n\nNo reply was sent. Please look at it.`).catch(() => {});
+      return { intent: d.intent, replied: false, escalated: true };
+    }
+  }
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'reply_decision','assistant',$2)`,
     [String(p.id), { intent: d.intent, escalate: d.escalate, reason: d.reason, followUpAfter: d.followUpAfter }]);
 

@@ -66,7 +66,8 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
     `SELECT p.*, v.config,
        (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token
      FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id
-     WHERE p.website_state = 'ready_to_send' AND p.contact_verified AND p.fit_score >= $1
+     WHERE (p.website_state = 'ready_to_send' OR (p.website_state = 'none' AND p.outreach_template IS DISTINCT FROM 'no_website' AND p.prospect_state = 'qualified'))
+       AND p.contact_verified AND p.fit_score >= $1
        AND ($3::text IS NULL OR v.niche_id = $3)
      ORDER BY p.fit_score DESC, p.id LIMIT $2`, [minScore, limit, opts.niche ?? null])).rows;
   const out = { considered: rows.length, queued: 0, blocked: [] as { id: number; reasons: string[] }[] };

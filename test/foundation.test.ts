@@ -29,6 +29,7 @@ async function prospect(versionId: number, extra: Record<string, unknown> = {}) 
 
 async function makeSendable(id: number) {
   await pool.query(`UPDATE settings SET outreach_paused = false, daily_email_cap = 10`);
+  await pool.query(`UPDATE prospects SET place_id = 'place_' || id WHERE id = $1`, [id]);
   await transition(pool, id, "prospect_state", "qualified", "test");
   for (const s of ["build_queued", "building", "reviewing", "approved", "ready_to_send"])
     await transition(pool, id, "website_state", s, "test");
@@ -119,12 +120,12 @@ describe("locked email", () => {
 });
 
 describe("send gate", () => {
-  it("blocks sending when no approved preview exists", async () => {
+  it("blocks sending when the site couldn't be built on reply (no Google listing, not qualified)", async () => {
     const id = await prospect(await publishNicheVersion(pool, roofing));
     const g = await checkInitialEmailGate(pool, id);
     expect(g.ok).toBe(false);
-    expect(g.reasons.join()).toMatch(/not ready_to_send/);
-    expect(g.reasons.join()).toMatch(/not approved/);
+    expect(g.reasons.join()).toMatch(/no Google listing/);
+    expect(g.reasons.join()).toMatch(/not qualified/);
   });
 
   it("passes when every prerequisite is met, findings in priority order", async () => {
@@ -177,7 +178,7 @@ describe("no-website email", () => {
       RETURNING id`, [v])).rows[0].id);
     let g = await checkInitialEmailGate(pool, id);
     expect(g.ok).toBe(false);
-    expect(g.reasons.join()).toMatch(/not ready_to_send/);
+    expect(g.reasons.join()).toMatch(/website is none|not approved/);
     await pool.query(`UPDATE settings SET outreach_paused=false`);
     await transition(pool, id, "prospect_state", "qualified", "t");
     for (const s of ["build_queued", "building", "reviewing", "approved", "ready_to_send"]) await transition(pool, id, "website_state", s, "t");
