@@ -16,6 +16,7 @@ export interface Overrides {
   accent?: string;
   photos?: string[];       // customer-uploaded photo URLs (dashboard)
   heroPhoto?: string | null; // customer asked for this one as the top background
+  style?: number;            // preview style chosen at purchase
   text?: Record<string, string>;      // wording by key (see render E())
   hidden?: string[];                  // hidden section ids
   order?: string[];                   // section order
@@ -150,6 +151,7 @@ export function applyOverrides<T extends BuildBrief>(b: T, o: Overrides): T {
     branding: o.accent ? { accent: o.accent, logoDataUri: null } : b.branding,
     customPhotos: o.photos ?? (b as any).customPhotos ?? [],
     heroPhoto: o.heroPhoto !== undefined ? o.heroPhoto : (b as any).heroPhoto ?? null,
+    style: o.style ?? (b as any).style ?? 0,
     text: { ...((b as any).text ?? {}), ...(o.text ?? {}) },
     hidden: o.hidden ?? (b as any).hidden ?? [],
     order: o.order ?? (b as any).order ?? [],

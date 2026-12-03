@@ -54,6 +54,12 @@ async function currentBrand(pool: pg.Pool): Promise<Brand> {
   return (await activeNiche(pool).catch(() => null))?.config.brand ?? FALLBACK_BRAND;
 }
 
+/** The style the customer picked on their preview (saved at checkout); 0 = the original. */
+async function chosenStyle(pool: pg.Pool, prospectId: number | string) {
+  const v = (await pool.query(`SELECT (site_overrides->>'style')::int AS s FROM prospects WHERE id = $1`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows[0]?.s;
+  return Number.isInteger(v) ? v : undefined;
+}
+
 export function createApp(pool: pg.Pool) {
   return createServer(async (req, res) => {
     try {
@@ -88,7 +94,7 @@ export function createApp(pool: pg.Pool) {
           const brief = BuildBrief.parse(pv.brief);
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
-          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}` }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id) }), undefined, { "Cache-Control": "no-store" });
         }
       }
 
@@ -459,7 +465,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           const brief = BuildBrief.parse(pv.brief);
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
-          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}` }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id) }), undefined, { "Cache-Control": "no-store" });
         }
         if (lm[1] === "t" && req.method === "POST") {
           // Visit / phone-tap counter for the owner's dashboard. Bots and crawlers don't run the beacon script.
@@ -490,9 +496,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const brief = BuildBrief.parse(pv.brief);
         const live = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
         const pc = NicheConfig.parse(pv.config);
-        const html = renderRidge(brief, pc.brand, { purchaseUrl: purchaseUrlFor(pv.token), live, niche: pc.niche });
+        const { STYLE_COUNT } = await import("../build/design.js");
+        const sv = Number(url.searchParams.get("s") ?? 0);
+        const style = Number.isInteger(sv) ? ((sv % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT : 0;
+        const html = renderRidge(brief, pc.brand, { purchaseUrl: `${purchaseUrlFor(pv.token)}${style ? `?s=${style}` : ""}`, live, niche: pc.niche,
+          style, styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
         await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
-          [String(pv.prospect_id), { version: pv.version, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
+          [String(pv.prospect_id), { version: pv.version, style, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
         return send(res, 200, html, undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
       }
 
@@ -506,6 +516,11 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const refRaw = cookie(req, "rl_ref");
         const refOk = refRaw && /^[a-z0-9]{4,16}$/.test(refRaw) ? (await pool.query(`SELECT 1 FROM customers WHERE referral_code = $1`, [refRaw])).rowCount : 0;
         await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'checkout_started','visitor','{}')`, [String(pv.prospect_id)]).catch(() => {});
+        // Remember the style they were looking at; the live site uses it after purchase.
+        const { STYLE_COUNT } = await import("../build/design.js");
+        const chosen = Number(url.searchParams.get("s") ?? 0);
+        if (Number.isInteger(chosen) && chosen >= 0 && chosen < STYLE_COUNT)
+          await pool.query(`UPDATE prospects SET site_overrides = COALESCE(site_overrides, '{}'::jsonb) || jsonb_build_object('style', $2::int) WHERE id = $1`, [pv.prospect_id, chosen]);
         const co = await createCheckout({ service: "website", prospectId: pv.prospect_id, previewVersion: pv.version,
           email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null });
         return send(res, 303, "", "text/plain", { Location: co.url });

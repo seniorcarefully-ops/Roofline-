@@ -158,3 +158,16 @@ describe("customer edits: wording, sections, FAQ", () => {
     expect(r.ok && r.overrides.hidden).toEqual(["faq"]); expect(r.ok && r.overrides.faqExtra!.length).toBe(1);
   });
 });
+
+describe("style switcher", () => {
+  it("offers 3 styles with different layouts and keeps the content", async () => {
+    const { styleVariant, chooseDesign } = await import("../src/build/design.js");
+    const D = chooseDesign("seed-x", ["Headline"], []);
+    const layouts = [0, 1, 2].map((k) => styleVariant(D, k).layout);
+    expect(new Set(layouts).size).toBe(3); expect(styleVariant(D, 3)).toEqual(D);
+    const html = renderRidge(brief as any, roofing.brand, { purchaseUrl: buy, style: 1, styleUrl: (k: number) => `/p/x?s=${k}` } as any);
+    expect(html).toContain("Style 2 of 3"); expect(html).toContain("/p/x?s=2"); expect(html).toContain("Acme");
+    const live = renderRidge(brief as any, roofing.brand, { purchaseUrl: "#", leadUrl: "/l/x", style: 1 } as any);
+    expect(live).not.toContain("Style 2 of 3");
+  });
+});

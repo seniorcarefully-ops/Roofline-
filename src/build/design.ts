@@ -44,3 +44,14 @@ export function chooseDesign(seed: string, bank: string[], facts: string[]) {
   const heroTag = layout === "light" || layout === "split" ? (h(seed, "herotag") % 2 ? "home" : "hero") : "hero";
   return { layout, fonts, headline, accent, heroTag };
 }
+
+/** Number of styles a prospect can flip through on their preview. */
+export const STYLE_COUNT = 3;
+/** Style k of a base design: a different layout and font pairing, same words, photos and colors. Pure, tested. */
+export function styleVariant<T extends { layout: Layout; fonts: (typeof FONT_PAIRS)[number]; heroTag: string }>(D: T, k: number): T {
+  const step = ((Math.trunc(k) % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT;
+  if (!step) return D;
+  const layout = LAYOUTS[(LAYOUTS.indexOf(D.layout) + step) % LAYOUTS.length]!;
+  const fonts = FONT_PAIRS[(FONT_PAIRS.indexOf(D.fonts) + step) % FONT_PAIRS.length]!;
+  return { ...D, layout, fonts, heroTag: layout === "light" || layout === "split" ? D.heroTag : "hero" };
+}

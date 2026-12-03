@@ -7,7 +7,7 @@ import { photoUrl, pickAny, pickPhoto, serviceTag, type Photo } from "./photos.j
 import { MIN_RATING_FOR_REVIEWS, type LiveReviews } from "./reviews.js";
 import { words } from "../niches/words.js";
 import { accentPalette, displayName } from "./branding.js";
-import { chooseDesign, factHeadlines } from "./design.js";
+import { chooseDesign, factHeadlines, styleVariant, STYLE_COUNT } from "./design.js";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -22,7 +22,9 @@ export interface RenderOptions {
   live?: LiveReviews | null; // live Google reviews, never stored
   niche?: string;            // selects wording + photo library (default roofing)
   leadUrl?: string;
-  collectText?: Record<string, string>; // filled with every editable text key -> current text          // LIVE site only: forms post here; omitted for previews (forms disabled)
+  collectText?: Record<string, string>; // filled with every editable text key -> current text
+  style?: number;            // preview style being viewed (0..STYLE_COUNT-1); live sites use the purchased style
+  styleUrl?: (k: number) => string; // preview only: link for style k          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
 
 /**
@@ -38,10 +40,12 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const shown = displayName(b.businessName);
   const name = esc(shown);
   const seedD = b.placeId ?? b.businessName;
-  const D = chooseDesign(seedD, W.site.heroHeadlines ?? [W.site.heroHeadline],
+  const D0 = chooseDesign(seedD, W.site.heroHeadlines ?? [W.site.heroHeadline],
     factHeadlines({ rating: input.rating ?? null, count: input.reviewCount ?? null, city: b.city ? b.city.split(",")[0]! : null,
       licensedSince: b.license?.since ?? null, state: b.license ? "Washington" : null,
       years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, trade: W.trade, cityFull: b.city ?? null }, W.one));
+  const styleNow = opts.style ?? (b as any).style ?? 0;
+  const D = styleVariant(D0, styleNow);
   const pal = accentPalette(b.branding?.accent ?? D.accent);
   const GENERIC = /^(roofing|roofers?|roof|construction|exteriors?|contracting|contractors?|company|services?|and|&|the|of|llc|inc|co)$/i;
   const initials = (shown.split(/\s+/).filter((w) => !GENERIC.test(w))[0] ?? shown).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "R";
@@ -280,6 +284,9 @@ footer .owner{font-size:12.5px;color:var(--muted)}
 #rl-bar .t,#rl-bar .p{text-shadow:0 1px 2px rgba(0,0,0,.35)}
 #rl-bar::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--accent),#f6b13b)}
 #rl-bar .wrap{position:relative;display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:68px;padding:10px 12px 10px 22px}
+#rl-bar .sty{display:flex;align-items:center;gap:8px;margin-left:auto}#rl-bar .sty span{text-align:center;line-height:1.2}#rl-bar .sty b{display:block;color:#fff;font-size:14px}#rl-bar .sty small{font-size:12px;color:#cbd5e1}
+#rl-bar .sa{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font-size:24px;text-decoration:none;line-height:1}#rl-bar .sa:hover{background:rgba(255,255,255,.22)}
+@media (max-width:700px){#rl-bar .sty span{display:none}#rl-bar .sa{width:34px;height:34px;font-size:20px}}
 #rl-bar .tag{display:inline-block;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0b0f17;background:#f6b13b;border-radius:999px;padding:3px 10px;margin-bottom:6px}
 #rl-bar .t{display:block;font:700 17px/1.25 var(--fh);color:#fff;letter-spacing:-.01em}
 #rl-bar .p{display:block;font-size:14.5px;color:rgba(255,255,255,.85);margin-top:2px}#rl-bar .p b{font:800 18px var(--fh);color:#fff}
@@ -427,6 +434,7 @@ ${live ? "" : `<div id="rl-fade" aria-hidden="true"></div>`}
 ${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
 <span class="p"><b>$150/month</b><span class="nsm"> · no setup fee · cancel anytime</span><span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
+${opts.styleUrl ? `<div class="sty"><a class="sa" href="${esc(opts.styleUrl(styleNow - 1))}" aria-label="Previous style">‹</a><span><b>Style ${((styleNow % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT + 1} of ${STYLE_COUNT}</b><small>See other styles</small></span><a class="sa" href="${esc(opts.styleUrl(styleNow + 1))}" aria-label="Next style">›</a></div>` : ""}
 <a class="btn" href="${esc(opts.purchaseUrl)}">Get this site <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 </div></aside>
 <dialog id="rl-inc" aria-label="What's included"><button type="button" class="x" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
