@@ -289,7 +289,7 @@ function reviewsSection(d: OptinData, c: string) {
 function faqSection(d: OptinData) {
   const trial = d.offer === "trial";
   const qa: [string, string][] = [
-    ["How long have you been in business?", `Roofline is a new company that builds websites only for ${nichePlural[d.niche] ?? "local businesses"}. That's why there's no setup fee and you can cancel anytime: you can judge us by the site we already built for you, not by promises.`],
+    ["How long have you been in business?", `Our team has been building websites for decades. Roofline is our service built just for ${nichePlural[d.niche] ?? "local businesses"}, which is why there's no setup fee and you can cancel anytime: you can judge us by the site we already built for you.`],
     ["Can you show me other sites you've built, or references?", `We'd rather show you yours: it's already built and ready to look through. As customers agree to share their sites, we'll list them here.`],
     ["Will I own my website and domain?", `Yes. Your domain is yours, and so is your website: your words, photos, logo and the site itself. You can download your complete site anytime from your dashboard.`],
     ["What does it cost, upfront and monthly?", `$0 upfront. ${trial ? "Your first month is free, then $150/month." : "$150/month."} Cancel anytime. Included: hosting, security (HTTPS), unlimited small edits, your leads dashboard, and a free .com domain.`],
