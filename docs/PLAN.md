@@ -523,7 +523,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | December 3, 2026 | Pilot offer test: half of prospects (even ids) see "First month free, then $150/month" (card required, 30-day Stripe trial); half see $150 now. Free .com only after the first real payment (no domain cost during free months). Warm calls: anyone who viewed their audit/site in 7 days goes to the top of the owner call list. Cole's headshot on the audit page. Locked email unchanged. |
 | December 3, 2026 | Retention: Cancel plan in dashboard -> one reason question -> one matching offer (3 months free once, after 2+ paid invoices; else $100 credit once; closing = no pitch) -> one-click cancel at period end, undo anytime before. Cancel disabled in the Stripe portal so all cancels use this flow. Ownership: customers own their site + domain; full-site download anytime (single HTML file); domain transferred free on request. Audit FAQ added (honest: new company, no references yet). |
 | December 3, 2026 | Build on reply: sites are built only when a prospect replies wanting to see it (2-5 min), then the link is sent. The first email keeps "I built you a new version" (owner decision). Saves ~95% of build cost at scale. No-website email (has a link) still pre-builds. |
-| December 3, 2026 | Trade list drafted (tiers 1-3, skip list); a separate brand per trade; mobile mechanics added (#9). First batch: HVAC, plumbing, general contractor. |
+| December 3, 2026 | Trade list drafted (tiers 1-3, skip list); a separate brand per trade; mobile mechanics added (#9). Nothing built ahead; next trade starts after roofing proves out. |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |
@@ -599,7 +599,7 @@ A separate brand per trade (like Roofline for roofing): its own name, domain, si
 - **Tier 2:** 9 mobile mechanics · 10 fencing · 11 painting · 12 garage doors · 13 pest control · 14 gutters/windows/siding · 15 pressure washing · 16 flooring/tile · 17 foundation/waterproofing · 18 septic
 - **Tier 3 (different site style or lower job value):** junk removal · house/carpet cleaning · pool service · moving · auto repair/detailing · pet grooming · salons/barbers
 - **Skip:** solar, locksmiths, medical, legal, financial.
-- **First batch (January launch, built in December):** HVAC, plumbing, general contractor.
+- **Next trades:** nothing is built until roofing proves out (replies and sales). Start the next trade (likely HVAC, plumbing or general contractor) 4-6 weeks after roofing is getting sales.
 
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.
