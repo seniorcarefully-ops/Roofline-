@@ -87,6 +87,8 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(p.id), `reply needs attention: ${d.reason}`]);
 
   if (d.reply) {
+    // Owner decision 2026-12-03: every AI-written reply carries a short, plain AI disclosure (covers state bot-disclosure laws).
+    d.reply = withAiDisclosure(d.reply);
     const body = d.reply.replace(/\n/g, "<br/>");
     await api("POST", "/api/v2/emails/reply", {
       eaccount: email.eaccount, reply_to_uuid: email.id,
@@ -96,4 +98,11 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
       ON CONFLICT (idempotency_key) DO NOTHING`, [p.id, `email_reply:${email.id}`, d.reply, JSON.stringify({ intent: d.intent })]);
   }
   return { intent: d.intent, replied: !!d.reply, escalated: d.escalate };
+}
+
+export const AI_DISCLOSURE = "I use AI to reply quickly. A real person on our team steps in whenever you need one.";
+/** Append the disclosure once, under the sign-off. Pure, tested. */
+export function withAiDisclosure(reply: string) {
+  const r = reply.trimEnd();
+  return r.includes(AI_DISCLOSURE) ? r : `${r}\n\n${AI_DISCLOSURE}`;
 }

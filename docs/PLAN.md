@@ -565,7 +565,7 @@ Goal: 1,000 subscribers in 18 months. Plan for the worst case; anything better i
 
 **Pilot (60 days):** weeks 1-2 roofing email at current volume + add HVAC, plumbing, general home services + all US cities over ~10k people; weeks 3-8 measure close rates per trade, optionally 1 caller; then re-run this model with real rates.
 
-**Persona:** "Cole" is not a real person. Do not generate new photos of him. Pending owner choice: Cole openly as an AI assistant with a non-photo avatar, a real named sender, or brand-only sending (California SB 1001 requires bot disclosure in sales conversations).
+**Persona (owner decision 2026-12-03):** "Cole" is Roofline's brand persona and avatar (image kept); the founder is not shown on the websites. Every AI-written reply ends with: "I use AI to reply quickly. A real person on our team steps in whenever you need one." The customer texting assistant introduces itself as "<Business>'s text assistant". The locked cold email is unchanged.
 
 ## Callers and commission (2026-12-02, owner)
 Offshore virtual assistants call the call-only list from a browser dashboard (/caller) using Twilio with a US local caller ID; no recording; AI only assists (prep, logging, follow-ups), never places the calls (FCC 2024: AI voices are "artificial voice" under the TCPA).

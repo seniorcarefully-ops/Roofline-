@@ -94,4 +94,4 @@ export async function replyTo(k: Knowledge, history: { role: "user" | "assistant
 
 /** First text after a missed call. Fixed wording (no model): who we are, opt-out line. */
 export const firstText = (k: Knowledge) =>
-  `Hi, this is ${k.business}. Sorry we missed your call! ${k.niche.busyLine} What can we help with? Reply STOP to opt out.`;
+  `Hi, this is ${k.business}'s text assistant. Sorry we missed your call! ${k.niche.busyLine} What can we help with? Reply STOP to opt out.`;

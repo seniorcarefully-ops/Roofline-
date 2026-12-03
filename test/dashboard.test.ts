@@ -301,3 +301,13 @@ describe("email-first plan", () => {
     expect(await ownerPage(pool, "http://x", null)).toContain("Email plan");
   });
 });
+
+describe("AI disclosure", () => {
+  it("adds the disclosure line once to AI replies and the texting assistant says what it is", async () => {
+    const { withAiDisclosure, AI_DISCLOSURE } = await import("../src/outreach/replies.js");
+    const once = withAiDisclosure("Sounds good!\n\nCole");
+    expect(once.endsWith(AI_DISCLOSURE)).toBe(true); expect(withAiDisclosure(once)).toBe(once);
+    const { firstText } = await import("../src/sms/agent.js");
+    expect(firstText({ business: "Acme Roofing", niche: { busyLine: "We're on a roof." } } as any)).toContain("Acme Roofing's text assistant");
+  });
+});
