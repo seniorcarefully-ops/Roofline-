@@ -71,6 +71,17 @@ export async function makeThumb(pool: pg.Pool, previewId: number, fileOrUrl: str
       await pg2.addStyleTag({ content: "#rl-bar,#rl-fade,#call-now{display:none!important}header{top:0!important}.trust{margin-top:0!important}" });
       const png = await pg2.screenshot({ type: "jpeg", quality: 70 });
       await pool.query(`UPDATE previews SET thumb = $2 WHERE id = $1`, [previewId, png]);
+      // Close-ups of the new site for the audit page: each finding shows the part of the new site that fixes it.
+      const pid = (await pool.query(`SELECT prospect_id FROM previews WHERE id = $1`, [previewId])).rows[0]?.prospect_id;
+      if (pid) for (const [key, sel] of Object.entries(FIX_SECTIONS)) {
+        const el = pg2.locator(sel).first();
+        if (!(await el.count().catch(() => 0))) continue;
+        await el.scrollIntoViewIfNeeded().catch(() => {});
+        const box = await el.boundingBox().catch(() => null);
+        if (!box || box.height < 40) continue;
+        const shot = await pg2.screenshot({ type: "jpeg", quality: 72, clip: { x: 0, y: box.y, width: 390, height: Math.min(box.height, 760) }, fullPage: true }).catch(() => null);
+        if (shot) await pool.query(`INSERT INTO evidence_images(prospect_id, key, png) VALUES ($1,$2,$3) ON CONFLICT (prospect_id, key) DO UPDATE SET png = EXCLUDED.png, created_at = now()`, [pid, `new-${key}.jpg`, shot]);
+      }
     } finally { await b.close(); }
   } catch (e) { console.error("thumbnail failed:", e instanceof Error ? e.message : e); }
 }
@@ -95,7 +106,7 @@ export async function speedForPreview(pool: pg.Pool, previewId: number) {
 
 /** Fill in speed scores for approved previews (theirs + ours) that don't have them yet. */
 export async function speedBackfill(pool: pg.Pool, limit = 40) {
-  const rows = (await pool.query(`SELECT DISTINCT ON (pv.prospect_id) pv.id, pv.prospect_id, p.website_url, p.page_speed IS NULL AS need_theirs, pv.page_speed IS NULL AS need_ours
+  const rows = (await pool.query(`SELECT DISTINCT ON (pv.prospect_id) pv.id, pv.prospect_id, p.website_url, (p.page_speed IS NULL OR p.page_speed->'categories' IS NULL) AS need_theirs, pv.page_speed IS NULL AS need_ours
     FROM previews pv JOIN prospects p ON p.id = pv.prospect_id JOIN reviews r ON r.preview_id = pv.id AND r.verdict = 'approved'
     ORDER BY pv.prospect_id, pv.version DESC`)).rows.filter((r) => (r.need_theirs && r.website_url) || r.need_ours).slice(0, limit);
   const { mobileSpeedScore } = await import("../research/pagespeed.js");
@@ -106,3 +117,8 @@ export async function speedBackfill(pool: pg.Pool, limit = 40) {
   }
   return { checked: rows.length, theirs, ours };
 }
+
+/** Which part of the new site answers each kind of finding (screenshot selectors on the phone-size preview). */
+export const FIX_SECTIONS: Record<string, string> = {
+  hero: ".hero", reviews: "#reviews", estimate: ".quote, #estimate form", services: "#services", area: "#area", footer: "footer",
+};

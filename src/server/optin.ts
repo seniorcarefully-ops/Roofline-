@@ -29,7 +29,28 @@ export interface OptinData {
   pageShots?: { url: string; key: string }[];
   speed?: { theirs: SpeedResult | null; ours: SpeedResult | null };
   offer?: "standard" | "trial";
+  newShots?: Record<string, string>;     // close-ups of the new site by section
+  competitors?: { name: string; reviews: number; rating: number | null }[];
+  city?: string | null;
 }
+
+/** Why each finding costs them work, and which part of the new site fixes it. */
+const WHY: Record<string, { why: string; fix?: string }> = {
+  listing_link_broken: { why: "People who tap your website on Google hit a dead end and call someone else.", fix: "hero" },
+  no_tap_to_call: { why: "Most homeowners look you up on a phone. If they can't tap to call, many won't bother.", fix: "hero" },
+  slow_mobile: { why: "Slow sites lose visitors before they load, and Google ranks them lower.", fix: "hero" },
+  no_estimate_cta: { why: "Visitors who are ready to hire you need an obvious next step, or they leave.", fix: "estimate" },
+  mobile_overflow: { why: "When a page doesn't fit the screen, it looks broken and people leave.", fix: "hero" },
+  broken_form: { why: "A form that doesn't work means lost jobs you never even hear about.", fix: "estimate" },
+  unclear_services: { why: "If people can't quickly see you do their job, they assume you don't.", fix: "services" },
+  unclear_service_area: { why: "Homeowners want to know you work in their town before they call.", fix: "area" },
+  no_https: { why: "Browsers show \"Not secure\" on sites without HTTPS, which scares visitors off.", fix: "hero" },
+  broken_links: { why: "Broken links make a business look closed or careless.", fix: "hero" },
+  small_text: { why: "If people have to zoom to read, they leave.", fix: "services" },
+  no_reviews_shown: { why: "Reviews are the #1 thing homeowners check before calling a contractor. You have them on Google; your site should show them.", fix: "reviews" },
+  stale_copyright: { why: "An old date makes visitors wonder if you're still in business.", fix: "footer" },
+  heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up.", fix: "hero" },
+};
 
 /** Lighthouse-style circular score meter (the same colors and bands Google uses). */
 export function speedGauge(score: number, label: string, big = false) {
@@ -52,6 +73,8 @@ function speedSection(d: OptinData, c: string) {
 <div class="meters">${speedGauge(t.score, "Your site today", true)}${o ? `<div class="arrow" aria-hidden="true">→</div>${speedGauge(o.score, "Your new site", true)}` : ""}</div>
 <div class="legend"><span class="poor"><i></i>0–49 slow</span><span class="ok"><i></i>50–89 needs work</span><span class="good"><i></i>90–100 fast</span></div>
 ${rows ? `<table class="metrics"><caption>Your site today, measured ${esc(new Date(t.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</caption>${rows}</table>` : ""}
+${t.categories ? `<h3 class="sub3">Google's other checks on your site</h3><div class="meters small">${[["seo", "Search basics (SEO)"], ["accessibility", "Easy to use"], ["bestPractices", "Best practices"]]
+  .map(([k, l]) => { const v = (t.categories as any)[k!]; return v == null ? "" : speedGauge(v, l!); }).join("")}${t.https === false ? `<figure class="gauge poor"><div class="shield">!</div><figcaption>Not secure (no HTTPS)</figcaption></figure>` : t.https ? `<figure class="gauge good"><div class="shield">✓</div><figcaption>Secure (HTTPS)</figcaption></figure>` : ""}</div>` : ""}
 <p class="src">Run it yourself: <a href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(t.url)}&form_factor=mobile" target="_blank" rel="noopener">pagespeed.web.dev</a></p>
 </div></section>`;
 }
@@ -60,7 +83,8 @@ ${rows ? `<table class="metrics"><caption>Your site today, measured ${esc(new Da
 export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData | null> {
   const r = await pool.query(
     `SELECT pv.id, pv.prospect_id, pv.thumb IS NOT NULL AS has_thumb, md5(pv.thumb) AS thumb_v, p.business_name, p.contact_first_name, p.outreach_template,
-            p.google_rating, p.google_review_count, p.prospect_state, v.config, p.page_speed AS speed_theirs, pv.page_speed AS speed_ours,
+            p.google_rating, p.google_review_count, p.prospect_state, v.config,
+            nullif(trim(split_part(p.address, ',', greatest(array_length(string_to_array(p.address, ','), 1) - 2, 1))), '') AS city, p.page_speed AS speed_theirs, pv.page_speed AS speed_ours,
             (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) AS verdict,
             (SELECT e.detail->'pageShots' FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS shots,
             (SELECT jsonb_array_length(COALESCE(e.detail->'pages','[]'::jsonb)) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = p.id::text AND e.track='audit' ORDER BY e.id DESC LIMIT 1) AS pages
@@ -88,6 +112,14 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     pageShots: Array.isArray(row.shots) ? row.shots : undefined,
     speed: { theirs: row.speed_theirs ?? null, ours: row.speed_ours ?? null },
     offer: (await import("../billing/catalog.js")).offerFor(Number(row.prospect_id)),
+    newShots: Object.fromEntries((await pool.query(`SELECT key FROM evidence_images WHERE prospect_id = $1 AND key LIKE 'new-%'`, [row.prospect_id])).rows
+      .map((x: any) => [String(x.key).replace(/^new-|\.jpg$/g, ""), `/s/${token}/img/${encodeURIComponent(x.key)}`])),
+    city: row.city ?? null,
+    competitors: (await pool.query(`SELECT p.business_name AS name, p.google_review_count AS reviews, p.google_rating AS rating FROM prospects p
+      WHERE p.id <> $1 AND p.niche_version_id IN (SELECT id FROM niche_versions WHERE config->>'niche' = $3) AND $2::text IS NOT NULL
+        AND split_part(p.address, ',', greatest(array_length(string_to_array(p.address, ','), 1) - 2, 1)) ILIKE '%' || $2 || '%'
+        AND p.google_review_count IS NOT NULL ORDER BY p.google_review_count DESC LIMIT 3`, [row.prospect_id, row.city, cfg.niche])).rows
+      .map((x: any) => ({ name: x.name, reviews: Number(x.reviews), rating: x.rating == null ? null : Number(x.rating) })),
     thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
@@ -111,13 +143,11 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
     ? `<section class="audit"><div class="wrap">
 <span class="kicker">The audit</span><h2>${d.findings.length} things your website is missing</h2>
 <p class="sub">I checked ${d.pagesChecked && d.pagesChecked > 1 ? `${d.pagesChecked} pages of ${c}'s website` : `${c}'s website`} on an iPhone, the way most homeowners find you. Here's what came up.</p>
-${d.pageShots && d.pageShots.length > 1 ? `<h3 class="ph-h">The ${d.pageShots.length} pages I checked</h3><div class="pages">${d.pageShots.map((x) => {
-  let label = "Homepage"; try { const u = new URL(x.url); label = u.pathname === "/" ? "Homepage" : decodeURIComponent(u.pathname).replace(/^\/|\/$/g, "").replace(/[-_]/g, " ").slice(0, 28); } catch { /* keep */ }
-  return `<figure><div class="pg"><img src="/s/${d.token}/img/${encodeURIComponent(x.key)}" alt="${esc(label)} page on a phone" loading="lazy"></div><figcaption>${esc(label)}</figcaption></figure>`; }).join("")}</div>` : ""}
-<div class="finds">${d.findings.map((f, i) => `<article class="find">
-${f.image ? `<div class="shot"><img src="${f.image}" alt="Screenshot of the current ${c} website on a phone" loading="lazy"></div>` : ""}
-<div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p>${esc(f.detail)}</p><small>Checked ${esc(f.captured)}</small></div>
-</article>`).join("")}</div></div></section>`
+<div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
+  return `<article class="find${fix ? "" : " nofix"}">
+${fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : ""}
+<div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
+</article>`; }).join("")}</div></div></section>`
     : d.template === "no_website"
       ? `<section class="audit"><div class="wrap"><span class="kicker">What I noticed</span>
 <h2>Homeowners love you on Google, but there's nowhere to go.</h2>
@@ -165,7 +195,9 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .pg{border-radius:16px;overflow:hidden;border:6px solid #0b0f17;aspect-ratio:390/664;background:var(--soft)}.pg img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .find{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px}
 .shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:9/12;background:var(--soft);position:relative}
-.shot::after{content:"";position:absolute;inset:10px;border:3px solid var(--bad);border-radius:12px;opacity:.85}
+.shot.fixed{margin:0;aspect-ratio:auto;max-height:420px;border:3px solid #16a34a}.shot.fixed img{height:auto;max-height:380px;object-position:top}
+.shot.fixed figcaption{position:absolute;left:8px;bottom:8px;background:#16a34a;color:#fff;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:999px}
+.find.nofix{grid-template-columns:1fr}
 .shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .num{font:800 15px "Inter Tight",sans-serif;color:var(--bad);letter-spacing:.06em}
 .find h3{font-size:24px;margin:6px 0 8px}.find p{margin:0 0 8px;color:var(--ink2)}.find small{color:var(--muted)}
@@ -181,7 +213,12 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .metrics{width:100%;max-width:560px;margin:0 auto;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .metrics caption{caption-side:top;text-align:left;font-size:14px;color:var(--muted);padding:0 0 8px}
 .metrics td{padding:12px 16px;border-top:1px solid var(--line)}.metrics tr:first-child td{border-top:0}.metrics td+td{text-align:right;font-weight:700;color:var(--gc,var(--ink));white-space:nowrap}
+.sub3{font-size:18px;text-align:center;margin:30px 0 6px}.meters.small .gauge svg{width:110px;height:110px}.meters.small{gap:22px;flex-wrap:wrap}
+.shield{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;font:800 44px Inter,sans-serif;color:var(--gc);background:var(--gfill);border:9px solid var(--gtrack);margin:0 auto;box-sizing:border-box}
+.revs{max-width:620px;margin:0 auto}.rv{display:grid;grid-template-columns:minmax(120px,38%) 1fr 70px;gap:10px;align-items:center;padding:7px 0;font-size:15px}
+.rv .bar{height:14px;border-radius:9px;background:#cbd5e1}.rv.you .bar{background:var(--bad)}.rv.you{font-weight:700}.rv .n{text-align:right;font-variant-numeric:tabular-nums}
 .src{text-align:center;font-size:14px;color:var(--muted);margin-top:16px}.src a{color:var(--ink2)}
+.cta-ph{display:none}@media (min-width:861px){.cta .wrap{grid-template-columns:auto 1fr 1fr!important}.cta-ph{display:block;width:230px}}
 .cta .wrap{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .cta h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 14px}.cta p{color:var(--ink2);font-size:18px}
 form{background:var(--night);color:#fff;border-radius:22px;padding:30px;display:grid;gap:14px}
@@ -210,7 +247,8 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 ${compare}
 ${audit}
 ${speedSection(d, c)}
-<section class="cta" id="get"><div class="wrap"><div>
+${reviewsSection(d, c)}
+<section class="cta" id="get"><div class="wrap">${d.hasThumb ? `<a class="phone cta-ph" href="${previewHref}"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website" loading="lazy"></div></a>` : ""}<div>
 <span class="kicker">See your new site</span><h2>${smsLive ? "Get the preview on your phone." : "Your new site is ready."}</h2>
 <p>${smsLive ? "I'll text you the link in a few seconds. You can ask me anything about it by text. No obligation." : "Take a look. If you like it, it can go live on your domain. No obligation."}</p>
 <div class="me"><img class="av" src="/assets/persona/cole-avatar.jpg" alt="${esc(SENDER_NAME)}" width="56" height="56"><span><b>${esc(SENDER_NAME)}, ${esc(d.brand.name)}</b><br>I build websites just for ${who}.</span></div></div>
@@ -228,4 +266,17 @@ ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
 var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(x){vis[x.target===h?"h":"c"]=x.isIntersecting;});b.classList.toggle("on",!vis.h&&!vis.c);});
 io.observe(h);var c=document.getElementById("get");if(c)io.observe(c);})();</script>
 </body></html>`;
+}
+
+/** "How you compare on Google": review counts of the busiest businesses in the same trade and town. Real Google numbers only. */
+function reviewsSection(d: OptinData, c: string) {
+  const top = (d.competitors ?? []).filter((x) => x.reviews > (d.reviews ?? 0));
+  if (top.length < 2 || !d.city) return "";
+  const rows = [...top, { name: displayName(d.company), reviews: d.reviews ?? 0, rating: d.rating, you: true } as any];
+  const max = Math.max(...rows.map((r) => r.reviews), 1);
+  const avg = Math.round(top.reduce((a, r) => a + r.reviews, 0) / top.length);
+  return `<section class="speed"><div class="wrap"><span class="kicker">On Google</span><h2>How ${c} compares in ${esc(d.city)}</h2>
+<p class="sub">The busiest ${esc(d.niche === "roofing" ? "roofers" : "businesses")} near you average <b>${avg.toLocaleString("en-US")} Google reviews</b>. You have ${(d.reviews ?? 0).toLocaleString("en-US")}. Reviews are the first thing homeowners compare, and your new site shows yours front and center.</p>
+<div class="revs">${rows.map((r: any) => `<div class="rv${r.you ? " you" : ""}"><span>${esc(r.you ? `${r.name} (you)` : r.name)}</span><span class="bar" style="width:${Math.max(4, Math.round(r.reviews / max * 100))}%"></span><span class="n">${r.reviews.toLocaleString("en-US")}</span></div>`).join("")}</div>
+<p class="src">Counts from Google Maps when we checked.</p></div></section>`;
 }

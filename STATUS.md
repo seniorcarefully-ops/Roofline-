@@ -165,3 +165,5 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Free .com unlocks only after first payment (trialing customers can still connect their own domain).
 - Warm calls list on /owner (viewed audit/site in 7 days, not bought, ranked by clicked-buy then site views).
 - Audit page: Cole's headshot next to his name.
+- Audit page: each finding shows 'What I found' + 'Why it matters' + a close-up of the NEW site section that fixes it ('✓ Fixed in your new site'; crops made with the thumbnail: hero, reviews, estimate, services, area, footer). Pages-checked gallery removed. Desktop CTA shows the new site in a phone frame.
+- Speed section adds Google's SEO / accessibility / best-practices gauges and HTTPS (same free PageSpeed call). New 'How <business> compares in <city>' Google review bars vs the top same-trade businesses in our data (shown only when 2+ have more reviews).
