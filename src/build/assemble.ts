@@ -21,7 +21,15 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
   if (!p) throw new Error("prospect not found");
   if (!p.place_id) throw new Error("prospect has no Google place id; cannot verify facts");
   const niche: string = p.niche_id;
-  const sf = p.site_facts as import("../research/sitefacts.js").SiteFacts | null;
+  let sf = p.site_facts as import("../research/sitefacts.js").SiteFacts | null;
+  // Build on reply: read their current site for facts now (once), from the text saved at audit.
+  if (!sf && Array.isArray(p.page_texts) && p.page_texts.length) {
+    try {
+      const { extractSiteFacts } = await import("../research/sitefacts.js");
+      sf = await extractSiteFacts(p.business_name, p.page_texts);
+      if (sf) await db.query(`UPDATE prospects SET site_facts = $2 WHERE id = $1`, [prospectId, JSON.stringify(sf)]);
+    } catch (e) { console.error("site facts failed:", e instanceof Error ? e.message : e); }
+  }
   const d = await placeDetails(p.place_id);
   const comp = (t: string) => d.addressComponents?.find((c: any) => c.types?.includes(t));
   const city = comp("locality")?.longText ?? null;

@@ -4,7 +4,6 @@ import type pg from "pg";
 import { inspectSite, launchBrowser } from "./inspect.js";
 import { mobileSpeedScore } from "./pagespeed.js";
 import { agencyCredit, logoUsable, pickBrandColor } from "../build/branding.js";
-import { extractSiteFacts } from "./sitefacts.js";
 
 /** Bump when checks change; prospects are re-audited under the new version. */
 export const AUDIT_VERSION = 16; // v15: screenshot of every page checked // v13: facts from their own site (exact quotes)
@@ -43,10 +42,9 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
           r.findings.push({ code: "slow_mobile", detail: `Google's PageSpeed test scores this site's mobile performance ${ps.score}/100${ps.lcp ? ` (main content takes ${ps.lcp} to appear)` : ""}.`,
             sourceUrl: r.finalUrl, evidencePath: r.screenshot });
       }
-      if (r.ok && r.pageTexts?.length) {
-        const facts = await extractSiteFacts(p.business_name, r.pageTexts).catch((e) => { console.error("site facts failed:", e instanceof Error ? e.message : e); return null; });
-        if (facts) await pool.query(`UPDATE prospects SET site_facts = $2 WHERE id = $1`, [p.id, JSON.stringify(facts)]);
-      }
+      // Cost: the AI reads these pages for facts only when we build their site (after they reply). Store the text now.
+      if (r.ok && r.pageTexts?.length)
+        await pool.query(`UPDATE prospects SET page_texts = $2, site_facts = NULL WHERE id = $1`, [p.id, JSON.stringify(r.pageTexts.map((x) => ({ url: x.url, text: x.text.slice(0, 12000) })))]);
       if (r.ok && r.branding) await saveBranding(pool, p.id, r.branding).catch((e) => console.error("branding failed:", e instanceof Error ? e.message : e));
       // Persist evidence images (keyed by file name) so the hosted audit page can show them.
       for (const path of new Set([...r.findings.map((f) => f.evidencePath), ...(r.pageShots ?? []).map((x) => x.path)])) {
