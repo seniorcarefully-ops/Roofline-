@@ -80,6 +80,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
+<h2>Launch checkpoints (weeks 2, 4, 8)</h2><div class="card">${await (await import("../owner/checkpoints.js")).checkpointsHtml(pool)}</div>
 <h2>Email plan (email carries the goal; calls are upside)</h2><div class="card">${await emailPlanHtml(pool)}</div>
 <h2>Offer test: $150 now vs. first month free</h2><div class="card">${await offerTestHtml(pool)}</div>
 <h2>Spending this month</h2><div class="card"><table><tr><th>Service</th><th>Spent (est.)</th><th>Allowance</th><th>Used</th></tr>
