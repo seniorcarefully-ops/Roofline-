@@ -585,6 +585,10 @@ Email carries the 1,000-customer goal at the worst-case 0.2% close; cold calling
 - **Cost at full email speed (estimate):** mailboxes/domains/Instantly ~$0.9-1.2k; email-finding credits ~$1-2.5k (biggest unknown); Google ~$1.5-2.5k; AI ~$1.5-2.5k; server ~$0.3-0.7k -> ~$5-9k/month, reached around month 6.
 - **Tracking:** /owner shows emailed this month vs target, mailboxes (healthy), mailboxes needed next month, reply/bounce/unsubscribe rates.
 
+## Long-term growth: 1,000 US -> 5,000 total (2026-12-03, owner)
+Growth comes only from more leads, then from new countries where it makes sense. Order: hit 1,000 in the US (email-first plan), then international phase 2: Canada (CASL rules), Australia/NZ (inferred-consent rules, GST), UK/Ireland (companies only; sole traders need prior consent; VAT). EU skipped (GDPR, Germany bans cold B2B email, languages). Start no earlier than ~month 6, one country at a time, each with a per-country rule check (who we may email, footer text), local wording, currency and tax review. Texting add-on per country later (own carrier rules).
+5,000 customers needs ~5x the US worst-case volume at a 0.2% close, or roughly today's planned volume at ~1%. The pilot's real close rate decides which.
+
 ## Considering (not in the plan)
 Ideas under consideration only. Nothing here is scheduled, built, priced or promised to customers until the owner moves it into the plan.
 
