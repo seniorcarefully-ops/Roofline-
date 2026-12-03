@@ -19,6 +19,7 @@ export function smsCard(k: Knowledge, reg: { details: Partial<RegDetails>; statu
 <span class="state ${opts.live ? "on" : "wait"}">${opts.live ? "● On" : regState === "needed" ? "● Finish setup" : "● Waiting on carrier approval"}</span></div>
 ${opts.live ? "" : `<ol class="track"><li class="done">Added</li><li class="${opts.setupDone && regState !== "needed" ? "done" : "now"}">Set up${step("setup") ? "<small>2 minutes</small>" : ""}</li>
 <li class="${regState === "rejected" ? "bad" : opts.setupDone && regState !== "needed" ? "now" : ""}">Carrier approval<small>${regState === "rejected" ? "needs a fix" : "usually 1–3 weeks"}</small></li><li>Forward missed calls<small>1 minute</small></li><li>On</li></ol>`}
+${opts.live ? "" : `<p class="soon"><b>Pre-ordered.</b> Texting starts January 2027, and you won't be charged until yours is on. Review requests already work.</p>`}
 ${!opts.setupDone || regState === "needed" ? `<div class="setup-cta"><div><b>Finish setup (2 minutes)</b><span>A few quick questions, then try it.</span></div><button class="btn" type="button" data-open="0">Start</button></div>` : ""}
 <div class="sms-grid">
 <div class="phone-col"><div class="phone2"><div class="ph-head"><b>${esc(k.business)}</b><small>Practice · nothing is sent</small></div>

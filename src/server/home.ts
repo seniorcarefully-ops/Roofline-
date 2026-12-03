@@ -175,6 +175,7 @@ ${navBar(brand)}
 <li><span><b>See the value</b>: a clear report of callers reached, job details captured and review requests sent</span></li>
 </ul>
 <p class="why"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200 a month.</p>
+<p class="why"><b>Available starting January 2027.</b> Order now; you're not charged until it's on.</p>
 <a class="btn ghost" href="#get">Start with a free preview</a>
 </article>
 

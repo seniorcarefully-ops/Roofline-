@@ -153,6 +153,7 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .addrule{display:flex;gap:6px}.addrule button{flex:none;border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 16px;font:600 14px Inter,sans-serif;cursor:pointer}
 .knows{padding:14px 0}.knows summary{cursor:pointer;font-weight:600;color:var(--ink2)}.saved{min-height:20px;font-size:13.5px;color:#0c8a4a;margin:6px 0 0}
 @media (max-width:760px){.sms .sms-grid{grid-template-columns:1fr}.phone-col{order:0}}
+.soon{background:#eef4ff;border:1px solid #c7d7fe;border-radius:12px;padding:10px 14px;font-size:14.5px;color:#1e3a8a;margin:0 0 12px}
 .payoff{background:#e9f9ef;border:1px solid #c6efd5;border-radius:12px;padding:10px 14px;font-size:14.5px;color:#14532d;margin:0 0 14px}
 .site-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.site-head h2{margin:0 0 4px}
 .site-grid{display:grid;grid-template-columns:300px 1fr;gap:30px;margin-top:14px;align-items:start}
@@ -284,7 +285,7 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
   // Add-on: AI missed-call texting. Sales open only in test mode (or once SMS_SALES_OPEN=1 after carrier approval).
   const smsSub = (await pool.query(`SELECT status FROM subscriptions WHERE customer_id = $1 AND service = 'sms' ORDER BY updated_at DESC LIMIT 1`, [customerId])).rows[0]?.status;
   const hasSms = ["active", "trialing", "past_due"].includes(smsSub ?? "");
-  const salesOpen = process.env.SMS_SALES_OPEN === "1" || c.livemode === false;
+  const salesOpen = true;   // pre-orders open (owner decision 2026-12-03); billing starts when texting is on
   const smsLive = process.env.SMS_LIVE === "1";
   const wantsSms = ((await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(customerId)])).rowCount ?? 0) > 0;
   const pitch = `<h3>Never lose a job to voicemail, and turn finished jobs into 5-star reviews.</h3>
@@ -305,8 +306,9 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
     addonCard = smsCard(k, await getRegistration(pool, customerId), { live: smsLive, setupDone: !!(k.profile as any).setupDone, email: c.email ?? c.lead_email ?? "" });
   } else if (salesOpen) {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on</span>${pitch}
-<form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">Add to my plan · $200/month</button></form>
-<p class="muted" style="font-size:13px;margin-top:8px">Separate monthly subscription, cancel anytime.${smsLive ? "" : " Texting turns on after carrier approval (usually 1–3 weeks); you can set it up and test it right away."}</p></section>`;
+${smsLive ? "" : `<p class="soon"><b>Available starting January 2027.</b> Order now: you won't be charged until your texting is on, and review requests start working right away.</p>`}
+<form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">${smsLive ? "Add to my plan · $200/month" : "Order now · $200/month when it's on"}</button></form>
+<p class="muted" style="font-size:13px;margin-top:8px">Separate monthly subscription, cancel anytime.</p></section>`;
   } else {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on · coming soon</span>${pitch}
 ${wantsSms ? `<p><b>✓ You're on the early-access list.</b> We'll email you before it turns on. You won't be charged until you confirm.</p>`

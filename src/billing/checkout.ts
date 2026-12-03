@@ -12,6 +12,7 @@ export async function createCheckout(opts: {
   referralCode?: string | null; // valid code from /r/<code>: links the new customer to their referrer
   stripeCustomerId?: string;     // existing customer adding a service (dashboard add-on)
   successUrl?: string; cancelUrl?: string;
+  trialEnd?: number;             // unix seconds: no charge until then (texting pre-orders; ended early when texting turns on)
 }): Promise<{ id: string; url: string }> {
   const prices = await stripe("GET", "/v1/prices", { "lookup_keys[]": SERVICES[opts.service].lookupKey, active: "true" });
   const price = prices.data[0];
@@ -25,7 +26,7 @@ export async function createCheckout(opts: {
     ...(opts.stripeCustomerId ? { customer: opts.stripeCustomerId } : { customer_email: opts.email ?? undefined }),
     allow_promotion_codes: "true",
     metadata: meta,
-    subscription_data: { metadata: meta },
+    subscription_data: { metadata: { ...meta, preorder: opts.trialEnd ? "true" : undefined }, ...(opts.trialEnd ? { trial_end: String(opts.trialEnd) } : {}) },
     success_url: opts.successUrl ?? `${opts.baseUrl}/purchase/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: opts.cancelUrl ?? `${opts.baseUrl}/purchase/canceled${opts.previewToken ? `?t=${opts.previewToken}` : ""}`,
   });
@@ -36,4 +37,9 @@ export async function createCheckout(opts: {
 export async function createPortalSession(stripeCustomerId: string, returnUrl: string): Promise<string> {
   const s = await stripe("POST", "/v1/billing_portal/sessions", { customer: stripeCustomerId, return_url: returnUrl });
   return s.url;
+}
+
+/** Texting goes live for a pre-order customer: end the free hold so billing starts today. */
+export async function startSmsBilling(subscriptionId: string) {
+  return stripe("POST", `/v1/subscriptions/${subscriptionId}`, { trial_end: "now" });
 }

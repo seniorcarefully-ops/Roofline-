@@ -519,6 +519,7 @@ External edits made in Claude do not automatically synchronize here. Bring the r
 | December 2, 2026 | Scale model + worst-case plan added (email 0.2% / calls 1%; going broad across category families; cost model; 60-day pilot). |
 | December 2, 2026 | Callers: offshore VAs, browser calling (Twilio, US caller ID), 50% first payment + 15% recurring while active (1,200+ calls/month); 2 inactive months or deactivation ends recurring. |
 | December 3, 2026 | Email-first plan made official: email carries the goal at 0.2% (targets 1.2k -> 45k businesses/month by June 2027), calls are upside. |
+| December 3, 2026 | $200 bundle (texting + reviews) open for pre-order: "Available starting January 2027 · Order now". Card saved via Stripe with a free hold (trial) until the customer's texting is live; review requests work immediately; owner starts billing per customer (CLI sms-start-billing) when texting turns on. |
 | November 19, 2026 | Per-niche offer/landing page config approved (5.7); roofing homepage set to the outcome-first 1-2-3 page. |
 | November 19, 2026 | Approved customer referral program (5.5) and lead-qualification / upstream-source plan (5.6). |
 | November 19, 2026 | Legal entity: SeniorCarefully LLC (WA, active), doing business as "Roofline Websites". WA business license + trade name to be filed about a week before the pilot (needed for SMS carrier registration and live Stripe; not needed for building or email warm-up). |

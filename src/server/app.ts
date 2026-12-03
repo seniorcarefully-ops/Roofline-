@@ -299,13 +299,15 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         if (url.pathname === "/dashboard/addon/buy" && req.method === "POST") {
           const cu = (await pool.query(`SELECT stripe_customer_id, livemode, prospect_id FROM customers WHERE id = $1`, [cid])).rows[0];
-          // Sales open in test mode, or in live mode once texting is approved (SMS_SALES_OPEN=1).
-          if (!cu || (cu.livemode && process.env.SMS_SALES_OPEN !== "1")) return send(res, 302, "", "text/plain", { Location: "/dashboard#addon" });
+          if (!cu) return send(res, 302, "", "text/plain", { Location: "/dashboard#addon" });
+          // Until texting is live, orders are pre-orders: card saved, nothing charged until the texting turns on (owner ends the hold).
+          const preorder = process.env.SMS_LIVE !== "1";
           const has = await pool.query(`SELECT 1 FROM subscriptions WHERE customer_id = $1 AND service = 'sms' AND status IN ('active','trialing','past_due')`, [cid]);
           if (has.rowCount) return send(res, 302, "", "text/plain", { Location: "/dashboard#addon" });
           const { createCheckout } = await import("../billing/checkout.js");
           const co = await createCheckout({ service: "sms", prospectId: Number(cu.prospect_id ?? 0), baseUrl: APP_BASE_URL, stripeCustomerId: cu.stripe_customer_id,
-            successUrl: `${APP_BASE_URL}/dashboard?m=${encodeURIComponent("AI texting added. Set it up and try it below.")}#addon`, cancelUrl: `${APP_BASE_URL}/dashboard#addon` });
+            trialEnd: preorder ? Math.floor(Date.UTC(2027, 6, 1) / 1000) : undefined,
+            successUrl: `${APP_BASE_URL}/dashboard?m=${encodeURIComponent(preorder ? "Ordered! You won't be charged until your texting is on. Review requests work right away." : "AI texting added. Set it up and try it below.")}#addon`, cancelUrl: `${APP_BASE_URL}/dashboard#addon` });
           return send(res, 303, "", "text/plain", { Location: co.url });
         }
         if (url.pathname === "/dashboard/sms/profile" && req.method === "POST") {
