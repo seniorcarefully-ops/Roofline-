@@ -136,6 +136,14 @@ const HIGHLIGHT = String.raw`function (code, arg) {
   function mark(el, label, clampRight) {
     clearOverlays(el);
     var r0 = el.getBoundingClientRect(); window.scrollTo(0, Math.max(0, r0.top + window.scrollY - 160 * k));
+    // Anything still covering the spot (e.g. a cookie banner inside a shadow root): hide the top-level layer it belongs to.
+    for (var tries = 0; tries < 6; tries++) {
+      var rc = el.getBoundingClientRect(), hit = document.elementFromPoint(Math.min(Math.max(rc.left + rc.width / 2, 1), window.innerWidth - 1), Math.min(Math.max(rc.top + Math.min(rc.height, 40) / 2, 1), window.innerHeight - 1));
+      if (!hit || hit === el || el.contains(hit) || hit.contains(el)) break;
+      var top = hit; while (top.parentElement && top.parentElement !== document.body && top.parentElement !== document.documentElement) top = top.parentElement;
+      if (top === document.body || top.contains(el)) break;
+      top.style.setProperty("display", "none", "important");
+    }
     var r = el.getBoundingClientRect(), W = window.innerWidth;
     var left = Math.max(4, r.left - 6), top = Math.max(4, r.top - 6), width = Math.min(r.width + 12, (clampRight ? W + 40 : W - 8) - left), height = Math.min(r.height + 12, window.innerHeight - top - 4);
     var d = document.createElement("div"); d.id = "__rl_hl";
