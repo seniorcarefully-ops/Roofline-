@@ -205,7 +205,7 @@ try {
     // Re-run the audit checks for specific prospects (any state); previews and links stay the same.
     const ids = String(args[0] ?? "").split(",").map(Number).filter(Boolean);
     const states = (await pool.query(`SELECT DISTINCT prospect_state FROM prospects WHERE id = ANY($1)`, [ids])).rows.map((r) => r.prospect_state);
-    console.log("REAUDIT " + JSON.stringify(await auditProspects(pool, ids.length, states, ids)));
+    console.log("REAUDIT " + JSON.stringify(await auditProspects(pool, ids.length, states, ids, true)));
   }
   else if (cmd === "preview-url") {
     const r = (await pool.query(`SELECT token FROM previews WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [Number(process.argv[3])])).rows[0];
