@@ -201,6 +201,10 @@ try {
       console.log("APOLOGY sent " + mid);
     }
   }
+  else if (cmd === "preview-url") {
+    const r = (await pool.query(`SELECT token, status FROM previews WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [Number(process.argv[3])])).rows[0];
+    console.log("PREVIEW_URL " + JSON.stringify(r ? { url: `${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/s/${r.token}`, status: r.status } : null));
+  }
   else if (cmd === "test-buy-email") {
     const r = (await pool.query(`SELECT c.email IS NULL AS no_cust_email, (c.email = p.contact_email) AS cust_is_prospect,
       (c.lead_email = p.contact_email) AS lead_is_prospect, split_part(c.email, '@', 2) AS cust_domain, split_part(p.contact_email, '@', 2) AS prospect_domain,
