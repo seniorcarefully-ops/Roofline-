@@ -185,6 +185,22 @@ try {
       console.log("TEST_BUY " + JSON.stringify({ id: r.id, business: r.business_name, url: `${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/p/${r.token}` }));
     }
   }
+  else if (cmd === "send-test-apology") {
+    // One-off, owner-approved (2026-12-04): apology to the business whose address got a test-purchase welcome email.
+    const id = Number(process.argv[3]);
+    const p = (await pool.query(`SELECT p.contact_email FROM prospects p WHERE p.id = $1
+      AND EXISTS (SELECT 1 FROM events e WHERE e.subject_type = 'prospect' AND e.subject_id = p.id::text AND e.track = 'e2e_test')
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type = 'prospect' AND e.subject_id = p.id::text AND e.track = 'test_apology')`, [id])).rows[0];
+    if (!p?.contact_email) { console.log("APOLOGY not sent (not a test prospect, no email, or already sent)"); }
+    else {
+      const text = "Hi, you may have received a welcome email and receipt from Roofline Websites. That was a test on our end and was sent to you by mistake. No account was created for you and nothing was charged. Sorry for the confusion.\n\n– Cole";
+      const { sendEmail } = await import("./leads/email.js");
+      const mid = await sendEmail({ to: p.contact_email, from: "Cole at Roofline Websites <hello@mail.rooflinewebsites.com>", replyTo: process.env.OWNER_EMAIL,
+        subject: "Sorry about that email", text, html: `<p>${text.replace(/\n/g, "<br>")}</p>` });
+      await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect', $1, 'test_apology', 'owner', $2)`, [String(id), { resend_id: mid }]);
+      console.log("APOLOGY sent " + mid);
+    }
+  }
   else if (cmd === "test-buy-email") {
     const r = (await pool.query(`SELECT c.email IS NULL AS no_cust_email, (c.email = p.contact_email) AS cust_is_prospect,
       (c.lead_email = p.contact_email) AS lead_is_prospect, split_part(c.email, '@', 2) AS cust_domain, split_part(p.contact_email, '@', 2) AS prospect_domain,
