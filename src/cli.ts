@@ -201,6 +201,19 @@ try {
       console.log("APOLOGY sent " + mid);
     }
   }
+  else if (cmd === "reaudit-sample") {
+    // Owner review: re-audit a few previewed prospects that have problems a screenshot can show, then print their audit links.
+    const n = Number(args[0] ?? 3);
+    const rows = (await pool.query(`SELECT DISTINCT ON (p.id) p.id, pv.token FROM prospects p JOIN previews pv ON pv.prospect_id = p.id
+      WHERE p.prospect_state = 'qualified' AND EXISTS (SELECT 1 FROM audit_findings f WHERE f.prospect_id = p.id
+        AND f.code IN ('mobile_overflow','small_text','no_tap_to_call','stale_copyright','broken_links'))
+      ORDER BY p.id, pv.id DESC LIMIT $1`, [n])).rows;
+    const r = await auditProspects(pool, rows.length, ["qualified"], rows.map((x) => x.id), true);
+    const base = process.env.APP_BASE_URL ?? "https://rooflinewebsites.com";
+    const out = [];
+    for (const x of rows) out.push({ id: x.id, url: `${base}/s/${x.token}`, findings: (await pool.query(`SELECT code, evidence_path FROM audit_findings WHERE prospect_id = $1`, [x.id])).rows });
+    console.log("SAMPLE " + JSON.stringify({ r, out }));
+  }
   else if (cmd === "reaudit") {
     // Re-run the audit checks for specific prospects (any state); previews and links stay the same.
     const ids = String(args[0] ?? "").split(",").map(Number).filter(Boolean);
