@@ -186,10 +186,10 @@ try {
     }
   }
   else if (cmd === "test-buy-email") {
-    const r = (await pool.query(`SELECT c.email IS NULL AS no_cust_email, (c.email = pv.contact_email) AS cust_is_prospect,
-      (c.lead_email = pv.contact_email) AS lead_is_prospect, split_part(c.email, '@', 2) AS cust_domain, split_part(pv.contact_email, '@', 2) AS prospect_domain,
+    const r = (await pool.query(`SELECT c.email IS NULL AS no_cust_email, (c.email = p.contact_email) AS cust_is_prospect,
+      (c.lead_email = p.contact_email) AS lead_is_prospect, split_part(c.email, '@', 2) AS cust_domain, split_part(p.contact_email, '@', 2) AS prospect_domain,
       (SELECT count(*) FROM messages m WHERE m.prospect_id = c.prospect_id AND m.direction = 'out' AND m.created_at > now() - interval '1 day') AS msgs_to_prospect
-      FROM customers c LEFT JOIN previews pv ON pv.prospect_id = c.prospect_id WHERE c.id = $1 LIMIT 1`, [Number(process.argv[3])])).rows;
+      FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [Number(process.argv[3])])).rows;
     console.log("TEST_EMAIL " + JSON.stringify(r));
   }
   else if (cmd === "test-buy-check") {
