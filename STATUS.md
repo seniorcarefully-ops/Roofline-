@@ -186,6 +186,6 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 ## 2026-12-04 audit page + checks
 - Audit page: verdict card at top, plain headlines per finding, "how your new site fixes it" per finding, up to 6 findings (was 3), "What you get" section, review-gap plan (review requests labelled as the Jan 2027 add-on), Google's other checks shown only when under 90.
 - New page-only checks (v17): license number not shown (only when WA L&I license is known), no work photos/gallery, home city not mentioned. They never count toward qualifying and never appear in cold emails.
-- Bug found and fixed (v18): buttons built from divs by site builders (e.g. Duda "Instant Roof Quote") were missed, producing a false "no way to request an estimate" finding. Prospects audited before v18 may carry this false finding; re-audit qualified prospects before outreach resumes.
+- Bug found and fixed (v18): buttons built from divs by site builders (e.g. Duda "Instant Roof Quote") were missed, producing a false "no way to request an estimate" finding. Prospects audited before v18 may carry this false finding; the daily job now re-audits qualified prospects first (owner approved 2026-12-04), up to DAILY_AUDITS a day.
 - A failed re-audit no longer wipes the last good findings. Browser re-audits must run as jobs on the cron service (the web service runs out of memory).
 - Customer dashboard: light theme refresh. Owner dashboard: redesign.

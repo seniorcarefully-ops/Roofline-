@@ -60,7 +60,13 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
     return out;
   });
   await step("licenses", () => enrichLicenses(pool, 400));
-  await gated(okClaude && okGoogle, "audit", () => auditProspects(pool, limits.audits));
+  // Owner decision 2026-12-04: re-check already-qualified prospects under the current audit version first
+  // (pre-v18 audits could carry a false "no estimate button" finding), then audit new ones with what's left.
+  await gated(okClaude && okGoogle, "audit", async () => {
+    const re = await auditProspects(pool, limits.audits, ["qualified"]);
+    const fresh = re.audited < limits.audits ? await auditProspects(pool, limits.audits - re.audited) : null;
+    return { reaudit: re, fresh };
+  });
   await step("findEmails", () => findEmails(pool, limits.emailSearches, { niche: niche.config.niche }));
   await step("score1", () => scoreAll(pool));
   await step("guessEmails", () => guessEmails(pool, limits.guesses, niche.config.niche));
