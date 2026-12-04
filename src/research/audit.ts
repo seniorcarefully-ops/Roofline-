@@ -23,7 +23,8 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
   const ps = (await pool.query(
     `SELECT id, website_url, business_name, phone, normalized_domain, prospect_state, license_number,
        nullif(trim(split_part(address, ',', greatest(array_length(string_to_array(address, ','), 1) - 2, 1))), '') AS city FROM prospects WHERE prospect_state = ANY($3) AND website_url IS NOT NULL
-       AND ($5 OR NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2))
+       AND ($5 OR NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2 AND (e.detail->>'ok')::boolean)
+         AND (SELECT count(*) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2) < 2)
      AND ($4::int[] IS NULL OR id = ANY($4)) ORDER BY id LIMIT $1`, [limit, AUDIT_VERSION, states, ids, force])).rows;
   let browser = await launchBrowser();
   const summary = { audited: 0, qualified: 0, unreachable: 0, belowThreshold: 0, demoted: 0 };
@@ -32,7 +33,8 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
       // A fresh browser every 10 sites keeps memory bounded (one long run was killed for using over 2 GB).
       if (i > 0 && i % 10 === 0) { await browser.close().catch(() => {}); browser = await launchBrowser(); }
       // Crash guard: if an earlier run started this site and never finished, skip it instead of crashing again.
-      const tried = !force && (await pool.query(`SELECT 1 FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='audit_attempt' AND (detail->>'version')::int = $2`, [String(p.id), AUDIT_VERSION])).rowCount;
+      const tried = !force && (await pool.query(`SELECT (SELECT count(*) FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='audit_attempt' AND (detail->>'version')::int = $2)
+        > (SELECT count(*) FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='audit' AND (detail->>'version')::int = $2) AS crashed`, [String(p.id), AUDIT_VERSION])).rows[0].crashed;
       await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'audit_attempt','auditor',$2)`, [String(p.id), { version: AUDIT_VERSION }]);
       let r: Awaited<ReturnType<typeof inspectSite>>;
       if (tried) r = { ok: false, finalUrl: null, error: "inspector error: an earlier audit of this site never finished (likely crashed); skipped", findings: [] };
@@ -79,7 +81,9 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
         summary.demoted++;
       };
       if (!r.ok) {
-        await demote();
+        // One timeout proves nothing: keep a qualified prospect (and its findings) until a second failure under this version.
+        const fails = Number((await pool.query(`SELECT count(*) FROM events WHERE subject_type='prospect' AND subject_id=$1 AND track='audit' AND (detail->>'version')::int = $2 AND NOT (detail->>'ok')::boolean`, [String(p.id), AUDIT_VERSION])).rows[0].count);
+        if (fails >= 2) await demote();
         summary.unreachable++;
         await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`,
           [String(p.id), `site unreachable: ${r.error}`]);
