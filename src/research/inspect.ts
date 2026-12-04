@@ -126,14 +126,22 @@ const PAGE_METRICS = `function (estimateSrc) {
 const HIGHLIGHT = String.raw`function (code, arg) {
   var old = document.getElementById("__rl_hl"); if (old) old.remove();
   function vis(el) { var r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; }
+  // Cookie banners, chat bubbles and sticky bars would cover the spot: hide fixed/sticky layers that don't contain it.
+  function clearOverlays(el) {
+    Array.from(document.body.querySelectorAll("*")).forEach(function (x) { var p = getComputedStyle(x).position;
+      if ((p === "fixed" || p === "sticky") && !x.contains(el) && x.id !== "__rl_hl") x.style.setProperty("display", "none", "important"); });
+  }
+  // Desktop-only pages are drawn wider and shrunk onto the phone; scale the outline and label so they stay readable.
+  var k = Math.max(1, window.innerWidth / (screen.width || window.innerWidth));
   function mark(el, label, clampRight) {
-    var r0 = el.getBoundingClientRect(); window.scrollTo(0, Math.max(0, r0.top + window.scrollY - 160));
+    clearOverlays(el);
+    var r0 = el.getBoundingClientRect(); window.scrollTo(0, Math.max(0, r0.top + window.scrollY - 160 * k));
     var r = el.getBoundingClientRect(), W = window.innerWidth;
     var left = Math.max(4, r.left - 6), top = Math.max(4, r.top - 6), width = Math.min(r.width + 12, (clampRight ? W + 40 : W - 8) - left), height = Math.min(r.height + 12, window.innerHeight - top - 4);
     var d = document.createElement("div"); d.id = "__rl_hl";
-    d.style.cssText = "position:fixed;left:" + left + "px;top:" + top + "px;width:" + width + "px;height:" + Math.max(height, 24) + "px;border:4px solid #ef4444;border-radius:10px;z-index:2147483647;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.28)";
+    d.style.cssText = "position:fixed;left:" + left + "px;top:" + top + "px;width:" + width + "px;height:" + Math.max(height, 24 * k) + "px;border:" + (4 * k) + "px solid #ef4444;border-radius:" + (10 * k) + "px;z-index:2147483647;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.28)";
     var t = document.createElement("div"); t.textContent = label;
-    t.style.cssText = "position:absolute;left:-4px;" + (top > 44 ? "top:-38px" : "top:calc(100% + 6px)") + ";background:#ef4444;color:#fff;font:700 15px -apple-system,system-ui,sans-serif;padding:6px 11px;border-radius:8px;white-space:nowrap";
+    t.style.cssText = "position:absolute;left:-4px;" + (top > 44 * k ? "top:" + (-38 * k) + "px" : "top:calc(100% + " + (6 * k) + "px)") + ";background:#ef4444;color:#fff;font:700 " + (15 * k) + "px -apple-system,system-ui,sans-serif;padding:" + (6 * k) + "px " + (11 * k) + "px;border-radius:" + (8 * k) + "px;white-space:nowrap";
     d.appendChild(t); document.body.appendChild(d); return true;
   }
   function textEls(test) {
