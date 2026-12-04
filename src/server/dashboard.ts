@@ -97,7 +97,7 @@ export async function ensureReferralCode(pool: pg.Pool, customerId: number): Pro
 
 export const LAYOUT = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)} · Roofline</title>
-<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png"><meta name="theme-color" content="#1f2a37">
+<link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png"><meta name="theme-color" content="#f5f5f7">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Roofline">
 <script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet">
@@ -211,7 +211,34 @@ input,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--
 .slot.on{border:1.5px solid #16a34a;background:#dcfce7;color:#166534}.bill{margin:0 0 12px}
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--soft)}.pill.done{background:#dcfce7}.pill.open{background:#fef3c7}
 .ok{background:#dcfce7;border-radius:12px;padding:10px 14px;margin-bottom:16px}
-@media (max-width:760px){.grid{grid-template-columns:1fr}}${SMS_CARD_CSS}</style></head><body>${body}</body></html>`;
+@media (max-width:760px){.grid{grid-template-columns:1fr}}${SMS_CARD_CSS}
+/* Light, Apple-style theme (2026-12-04) */
+:root{--ink:#1d1d1f;--ink2:#424245;--muted:#86868b;--line:rgba(0,0,0,.08);--soft:#f5f5f7;--accent:#e4572e;--night:#1d1d1f}
+body{background:var(--soft);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;color:var(--ink)}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Tight",Inter,sans-serif;letter-spacing:-.025em;font-weight:600}
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);color:var(--ink);border-bottom:1px solid var(--line)}
+.top .w{min-height:56px}.top b{font:600 17px -apple-system,BlinkMacSystemFont,Inter,sans-serif;letter-spacing:-.02em}
+.top form button{border:0;color:var(--accent);background:none;padding:6px 0;font-weight:500}
+.w{max-width:1000px;padding:0 24px}main{padding:40px 0 96px}
+.hello{margin:0 0 28px}.hello p{margin:0 0 4px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.hello h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;font-weight:700}
+.stack{gap:24px}
+.card{border:0;border-radius:22px;padding:28px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 8px 28px rgba(0,0,0,.05)}
+.card h2{font-size:24px;margin-bottom:6px}.muted{color:var(--muted)}
+.btn{border-radius:980px;padding:12px 22px;font-weight:500;font-family:inherit;transition:filter .15s,transform .15s}.btn:hover{filter:brightness(1.06)}.btn:active{transform:scale(.98)}
+.btn.ghost{background:var(--soft);border:0;color:var(--ink)}
+input,textarea{border:1px solid transparent;background:var(--soft);border-radius:12px;transition:border-color .15s,background .15s}input:focus,textarea:focus{outline:0;background:#fff;border-color:rgba(0,113,227,.5);box-shadow:0 0 0 4px rgba(0,113,227,.12)}
+.composer{border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 2px rgba(0,0,0,.03)}.composer:focus-within{border-color:rgba(0,113,227,.5);box-shadow:0 0 0 4px rgba(0,113,227,.1)}
+.clip,.idea{border:0;background:var(--soft);color:var(--ink2)}.idea{border:0}
+.tile{background:var(--soft);border-radius:18px;padding:18px 20px}.tile b{font:600 34px -apple-system,BlinkMacSystemFont,Inter,sans-serif;letter-spacing:-.03em}.tile span{font-weight:500}
+.lead,.reqs li,.upd-line{border:0;background:var(--soft);border-radius:16px}
+.install{border:0;border-radius:20px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 8px 28px rgba(0,0,0,.05)}
+.setup-cta{border-radius:20px}.srow{padding:16px 0}
+td,th{border-bottom:1px solid var(--line)}th{font-size:12px;font-weight:500;color:var(--muted)}
+.dlg{border-radius:24px}.dlg-h{border-bottom:1px solid var(--line);background:rgba(255,255,255,.9);backdrop-filter:blur(20px)}
+.pv-phone,.phone2{border-color:#1d1d1f;border-radius:40px;box-shadow:0 30px 60px rgba(0,0,0,.12)}
+.payoff{background:#f0fdf4;border:0}.soon{background:#f0f6ff;border:0}
+@media (max-width:640px){.w{padding:0 16px}main{padding:28px 0 72px}.hello h1{font-size:32px}.card{padding:20px;border-radius:20px}}
+</style></head><body>${body}</body></html>`;
 
 export function loginPage(state: { sent?: boolean; error?: string; email?: string } = {}) {
   return LAYOUT("Log in", `<div class="top"><div class="w"><b>Roofline</b></div></div><main><div class="w" style="max-width:440px"><div class="card">
@@ -373,7 +400,7 @@ document.getElementById("rv-file").addEventListener("change",function(e){var f=e
   const activeRefs = await activeReferralCount(pool, customerId);
   const siteUrl = c.token ? `${baseUrl}/site/${c.token}` : null;
   return LAYOUT("Dashboard", `<div class="top"><div class="w"><b>${esc(c.business_name ?? "Your business")}</b><form method="post" action="/logout"><button>Log out</button></form></div></div>
-<main><div class="w">${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
+<main><div class="w"><div class="hello"><p>${esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }))}</p><h1>${(() => { const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Los_Angeles" })); return h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening."; })()}</h1></div>${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
 <div class="install" id="install" hidden><img src="/app/icon-192.png" alt=""><div><b>Get the Roofline app</b><span id="inst-txt">Put your dashboard on your home screen. New leads and updates, one tap away.</span></div>
 <button class="btn" id="inst-btn" hidden>Install</button><button class="x2" id="inst-x" aria-label="Dismiss">×</button></div>
 <script>(function(){var b=document.getElementById("install"),t=document.getElementById("inst-txt"),btn=document.getElementById("inst-btn"),ev=null;

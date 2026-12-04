@@ -73,8 +73,11 @@ function speedSection(d: OptinData, c: string) {
 <div class="meters">${speedGauge(t.score, "Your site today", true)}${o ? `<div class="arrow" aria-hidden="true">→</div>${speedGauge(o.score, "Your new site", true)}` : ""}</div>
 <div class="legend"><span class="poor"><i></i>0–49 slow</span><span class="ok"><i></i>50–89 needs work</span><span class="good"><i></i>90–100 fast</span></div>
 ${rows ? `<table class="metrics"><caption>Your site today, measured ${esc(new Date(t.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</caption>${rows}</table>` : ""}
-${t.categories ? `<h3 class="sub3">Google's other checks on your site</h3><div class="meters small">${[["seo", "Search basics (SEO)"], ["accessibility", "Easy to use"], ["bestPractices", "Best practices"]]
-  .map(([k, l]) => { const v = (t.categories as any)[k!]; return v == null ? "" : speedGauge(v, l!); }).join("")}${t.https === false ? `<figure class="gauge poor"><div class="shield">!</div><figcaption>Not secure (no HTTPS)</figcaption></figure>` : t.https ? `<figure class="gauge good"><div class="shield">✓</div><figcaption>Secure (HTTPS)</figcaption></figure>` : ""}</div>` : ""}
+${(() => { // Only show the other checks that need work (under 90, or no HTTPS); good scores aren't a reason to switch.
+  const bad = t.categories ? ([["seo", "Search basics (SEO)"], ["accessibility", "Easy to use"], ["bestPractices", "Best practices"]] as const)
+    .map(([k, l]) => [(t.categories as any)[k], l] as const).filter(([v]) => v != null && v < 90).map(([v, l]) => speedGauge(v, l)) : [];
+  if (t.https === false) bad.push(`<figure class="gauge poor"><div class="shield">!</div><figcaption>Not secure (no HTTPS)</figcaption></figure>`);
+  return bad.length ? `<h3 class="sub3">Google's other checks that need work</h3><div class="meters small">${bad.join("")}</div>` : ""; })()}
 <p class="src">Run it yourself: <a href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(t.url)}&form_factor=mobile" target="_blank" rel="noopener">pagespeed.web.dev</a></p>
 </div></section>`;
 }
