@@ -577,7 +577,8 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const offer = offerFor(Number(pv.prospect_id));
         await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'offer_checkout','visitor',$2)`, [String(pv.prospect_id), { offer }]).catch(() => {});
         const co = await createCheckout({ service: "website", prospectId: pv.prospect_id, previewVersion: pv.version,
-          email: pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null,
+          // Owner test purchases (e2e_test) never prefill the prospect's real email (Stripe Link would text their phone).
+          email: (await pool.query(`SELECT 1 FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = 'e2e_test'`, [String(pv.prospect_id)])).rowCount ? null : pv.contact_email, baseUrl: APP_BASE_URL, previewToken: pv.token, referralCode: refOk ? refRaw : null,
           trialDays: offer === "trial" ? TRIAL_DAYS : undefined });
         return send(res, 303, "", "text/plain", { Location: co.url });
       }
