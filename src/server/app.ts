@@ -501,7 +501,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (url.pathname === "/dashboard/billing" && req.method === "POST") {
           const sc = (await pool.query(`SELECT stripe_customer_id FROM customers WHERE id = $1`, [cid])).rows[0];
           const { createPortalSession } = await import("../billing/checkout.js");
-          return send(res, 303, "", "text/plain", { Location: await createPortalSession(sc.stripe_customer_id, `${APP_BASE_URL}/dashboard`) });
+          return send(res, 303, "", "text/plain", { Location: await createPortalSession(sc.stripe_customer_id, `${APP_BASE_URL}/dashboard`, await (await import("../billing/livesetup.js")).appSecret(pool, "stripe_portal_config", "STRIPE_PORTAL_CONFIG")) });
         }
         return send(res, 404, "Not found", "text/plain");
       }
@@ -661,7 +661,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       }
 
       if (req.method === "POST" && url.pathname === "/stripe/webhook") {
-        const secret = process.env.STRIPE_WEBHOOK_SECRET;
+        const secret = await (await import("../billing/livesetup.js")).appSecret(pool, "stripe_webhook_secret", "STRIPE_WEBHOOK_SECRET");
         if (!secret) return send(res, 503, "webhook not configured", "text/plain");
         const body = await readBody(req);
         if (!verifyWebhook(body, String(req.headers["stripe-signature"] ?? ""), secret)) return send(res, 400, "bad signature", "text/plain");

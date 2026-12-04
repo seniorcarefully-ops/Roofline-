@@ -35,8 +35,8 @@ export async function createCheckout(opts: {
 }
 
 /** Self-service billing (cancel, update card, invoices). */
-export async function createPortalSession(stripeCustomerId: string, returnUrl: string): Promise<string> {
-  const s = await stripe("POST", "/v1/billing_portal/sessions", { customer: stripeCustomerId, return_url: returnUrl });
+export async function createPortalSession(stripeCustomerId: string, returnUrl: string, configuration?: string | null): Promise<string> {
+  const s = await stripe("POST", "/v1/billing_portal/sessions", { customer: stripeCustomerId, return_url: returnUrl, ...(configuration ? { configuration } : {}) });
   return s.url;
 }
 
