@@ -45,6 +45,15 @@ describe("inspector", () => {
     await b.close();
     expect(r.findings.map((f) => f.code)).toEqual(["no_https"]);
   });
+  it("outlines each visible problem on their own page (hl-<code>.png)", async () => {
+    const b = await chromium.launch();
+    const dir = process.env.HL_DIR ?? await mkdtemp(join(tmpdir(), "ev-"));
+    const r = await inspectSite(`${base}/bad`, dir, b, { name: "Acme Roofing", phone: "(509) 555-0100", domain: null });
+    await b.close();
+    const ev = Object.fromEntries(r.findings.map((f) => [f.code, f.evidencePath.split("/").pop()]));
+    expect(ev.no_tap_to_call).toBe("hl-no_tap_to_call.png");
+    expect(ev.mobile_overflow).toBe("hl-mobile_overflow.png");
+  });
   it("counts div-built quote buttons (site builders) as an estimate button", async () => {
     const b = await chromium.launch();
     const r = await inspectSite(`${base}/divbtn`, await mkdtemp(join(tmpdir(), "ev-")), b);

@@ -121,6 +121,61 @@ const PAGE_METRICS = `function (estimateSrc) {
   }
 }`;
 
+
+/** In-page: outline the element behind a finding in red, with a short label, and scroll it into view. Returns false if nothing specific to point at. */
+const HIGHLIGHT = String.raw`function (code, arg) {
+  var old = document.getElementById("__rl_hl"); if (old) old.remove();
+  function vis(el) { var r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; }
+  function mark(el, label, clampRight) {
+    var r0 = el.getBoundingClientRect(); window.scrollTo(0, Math.max(0, r0.top + window.scrollY - 160));
+    var r = el.getBoundingClientRect(), W = window.innerWidth;
+    var left = Math.max(4, r.left - 6), top = Math.max(4, r.top - 6), width = Math.min(r.width + 12, (clampRight ? W + 40 : W - 8) - left), height = Math.min(r.height + 12, window.innerHeight - top - 4);
+    var d = document.createElement("div"); d.id = "__rl_hl";
+    d.style.cssText = "position:fixed;left:" + left + "px;top:" + top + "px;width:" + width + "px;height:" + Math.max(height, 24) + "px;border:4px solid #ef4444;border-radius:10px;z-index:2147483647;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.28)";
+    var t = document.createElement("div"); t.textContent = label;
+    t.style.cssText = "position:absolute;left:-4px;" + (top > 44 ? "top:-38px" : "top:calc(100% + 6px)") + ";background:#ef4444;color:#fff;font:700 15px -apple-system,system-ui,sans-serif;padding:6px 11px;border-radius:8px;white-space:nowrap";
+    d.appendChild(t); document.body.appendChild(d); return true;
+  }
+  function textEls(test) {
+    var out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { var n = w.currentNode, el = n.parentElement; if (el && vis(el) && test(n.textContent, el)) out.push(el); }
+    return out;
+  }
+  if (code === "mobile_overflow") {
+    var best = null, right = window.innerWidth + 8;
+    Array.from(document.body.querySelectorAll("*")).forEach(function (el) { var r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 20 && r.right > right && r.width < window.innerWidth * 4) { right = r.right; best = el; } });
+    if (best) return mark(best, "Wider than the phone screen", true);
+    // No mobile viewport: the phone shows a shrunken desktop page. Outline the first screen.
+    var first = document.body.firstElementChild;
+    return !document.querySelector('meta[name="viewport"]') && first && vis(first) ? mark(first, "Desktop page shrunk onto a phone") : false;
+  }
+  if (code === "small_text") {
+    var el = textEls(function (t, e) { return t.trim().length >= 20 && parseFloat(getComputedStyle(e).fontSize) < 12; })[0];
+    return el ? mark(el, "Text too small to read (" + Math.round(parseFloat(getComputedStyle(el).fontSize)) + "px)") : false;
+  }
+  if (code === "no_tap_to_call") {
+    var digits = String(arg || "").replace(/\D/g, "").slice(-7);
+    var ph = digits.length === 7 ? textEls(function (t, e) { return t.replace(/\D/g, "").indexOf(digits) >= 0 && !e.closest("a[href^='tel:']") && t.length < 80; })[0] : null;
+    if (ph) return mark(ph, "Phone number can't be tapped to call");
+    var hd = document.querySelector("header, nav, [class*=header]");
+    return hd && vis(hd) ? mark(hd, "No tap-to-call button") : false;
+  }
+  if (code === "no_estimate_cta") {
+    var top = document.querySelector("header, [class*=hero], [class*=banner], main section, section") ;
+    return top && vis(top) ? mark(top, "No way to request an estimate") : false;
+  }
+  if (code === "stale_copyright") {
+    var y = String(arg);
+    var c = textEls(function (t) { return /©|copyright/i.test(t) && t.indexOf(y) >= 0; })[0];
+    return c ? mark(c, "Still says © " + y) : false;
+  }
+  if (code === "broken_links") {
+    var a = Array.from(document.querySelectorAll("a[href]")).filter(vis).find(function (x) { return (arg || []).indexOf(x.href.split("#")[0]) >= 0; });
+    return a ? mark(a, "This link is broken") : false;
+  }
+  return false;
+}`;
+
 /**
  * Load a site as an iPhone and run deterministic checks. Read-only: never
  * submits forms or clicks anything that could contact the business.
@@ -223,6 +278,25 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
       } catch { /* network flake: not evidence of a broken link */ }
     }
     if (broken.length) add("broken_links", `Broken links: ${broken.slice(0, 5).join(", ")}`);
+
+    // Point at the exact problem on their homepage: one red-outlined screenshot per visible finding (file hl-<code>.png).
+    // Problems a screenshot can't show (page weight, missing license...) stay text-only on the audit page.
+    const visual = findings.filter((f) => ["mobile_overflow", "small_text", "no_tap_to_call", "no_estimate_cta", "stale_copyright", "broken_links"].includes(f.code));
+    if (visual.length) {
+      try {
+        await page.goto(finalUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
+        await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+        for (const f of visual) {
+          const arg = f.code === "no_tap_to_call" ? expect?.phone ?? null : f.code === "stale_copyright" ? newest
+            : f.code === "broken_links" ? broken.map((x) => x.replace(/ \(\d+\)$/, "")) : null;
+          const ok = await page.evaluate(`(${HIGHLIGHT})(${JSON.stringify(f.code)}, ${JSON.stringify(arg)})`).catch(() => false);
+          if (!ok) continue;
+          await page.waitForTimeout(250);
+          const p = join(outDir, `hl-${f.code}.png`);
+          if (await page.screenshot({ path: p }).then(() => true).catch(() => false)) f.evidencePath = p;
+        }
+      } catch { /* highlight shots are best effort; the finding itself stands */ }
+    }
 
     return { ok: true, finalUrl, findings, screenshot: shot, branding: m.branding, pages: pages.map((p) => p.url), pageShots: pages.map((p) => ({ url: p.url, path: p.shot })), pageTexts: pages.map((p) => ({ url: p.url, text: p.m.pageText.slice(0, 20000) })) };
   } finally {

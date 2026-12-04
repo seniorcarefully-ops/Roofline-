@@ -157,7 +157,8 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
   const hi = d.firstName ? `Hi ${esc(d.firstName)},` : `Hi there,`;
   const smsLive = !!process.env.TWILIO_FROM_NUMBER;
   const previewHref = `/p/${d.token}`;
-  const nowImg = d.findings.find((f) => f.image)?.image ?? null;
+  // Their homepage as it looks today (the audit stores it with the pages it checked).
+  const nowImg = d.findings.find((f) => f.image && !/hl-/.test(f.image))?.image ?? (d.findings.length ? `/s/${d.token}/img/mobile-top.png` : null);
   const compare = d.hasThumb && nowImg ? `<section class="vs"><div class="wrap">
 <span class="kicker">Side by side</span><h2>Your site today vs. the new one</h2>
 <div class="pair"><figure><div class="phone sm"><div class="scr"><img src="${nowImg}" alt="The current ${c} website on a phone"></div></div><figcaption>Your site today</figcaption></figure>
@@ -169,9 +170,10 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
     ? `<section class="audit"><div class="wrap">
 <span class="kicker">The audit</span><h2>${d.findings.length === 1 ? "1 thing" : `${d.findings.length} things`} your website is missing</h2>
 <p class="sub">I checked ${d.pagesChecked && d.pagesChecked > 1 ? `${d.pagesChecked} pages of ${c}'s website` : `${c}'s website`} on an iPhone, the way most homeowners find you. Here's what came up.</p>
-<div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
-  const today = f.image ? `<figure class="shot now"><img src="${f.image}" alt="Screenshot of the current ${c} website on a phone" loading="lazy"><figcaption>Your site today</figcaption></figure>` : "";
-  const fixed = fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : "";
+<div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code];
+  // Owner decision 2026-12-04: this section shows THEIR site with the specific problem outlined; nothing generic, nothing of ours.
+  const today = f.image && /hl-/.test(f.image) ? `<figure class="shot now"><img src="${f.image}" alt="The problem, outlined on the current ${c} website" loading="lazy"><figcaption>Your site today</figcaption></figure>` : "";
+  const fixed = "";
   return `<article class="find${today || fixed ? "" : " nofix"}">
 ${today || fixed ? `<div class="pair${today && fixed ? " two" : ""}">${today}${fixed}</div>` : ""}
 <div class="txt"><span class="num">0${i + 1}</span><h3>${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}${w?.solve ? `<p class="solve"><b>How your new site fixes it:</b> ${esc(w.solve)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
