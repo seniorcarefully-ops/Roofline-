@@ -182,3 +182,10 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - 2026-12-03: Owner approved lower prospecting while outreach is paused: DAILY_AREAS 25→6, DAILY_AUDITS 200→50, DAILY_EMAIL_SEARCHES 150→40, DAILY_BUILDS 40→10 on both Render services. Restore the old values when outreach starts.
 - 2026-12-03: Business license + trade name filed with WA DOR: SENIORCAREFULLY LLC (active WA LLC) dba ROOFLINE WEBSITES. Processing up to 10 business days (longer if a city endorsement applies). Needed for Twilio A2P registration. Stripe switched to live by owner; live prices/webhook/portal setup pending.
 - 2026-12-04: Stripe live: owner put a restricted live key (no payouts/transfers) on both services. `cli stripe-live-setup` (Render job) creates live prices by lookup key, the live webhook (secret stored server-side in app_secrets, never logged) and a portal config with self-cancel off (cancel goes through the dashboard save flow).
+
+## 2026-12-04 audit page + checks
+- Audit page: verdict card at top, plain headlines per finding, "how your new site fixes it" per finding, up to 6 findings (was 3), "What you get" section, review-gap plan (review requests labelled as the Jan 2027 add-on), Google's other checks shown only when under 90.
+- New page-only checks (v17): license number not shown (only when WA L&I license is known), no work photos/gallery, home city not mentioned. They never count toward qualifying and never appear in cold emails.
+- Bug found and fixed (v18): buttons built from divs by site builders (e.g. Duda "Instant Roof Quote") were missed, producing a false "no way to request an estimate" finding. Prospects audited before v18 may carry this false finding; re-audit qualified prospects before outreach resumes.
+- A failed re-audit no longer wipes the last good findings. Browser re-audits must run as jobs on the cron service (the web service runs out of memory).
+- Customer dashboard: light theme refresh. Owner dashboard: redesign.
