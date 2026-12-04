@@ -141,7 +141,7 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
   const who = nichePlural[d.niche] ?? "local businesses";
   const audit = d.template === "website_audit" && d.findings.length
     ? `<section class="audit"><div class="wrap">
-<span class="kicker">The audit</span><h2>${d.findings.length} things your website is missing</h2>
+<span class="kicker">The audit</span><h2>${d.findings.length === 1 ? "1 thing" : `${d.findings.length} things`} your website is missing</h2>
 <p class="sub">I checked ${d.pagesChecked && d.pagesChecked > 1 ? `${d.pagesChecked} pages of ${c}'s website` : `${c}'s website`} on an iPhone, the way most homeowners find you. Here's what came up.</p>
 <div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
   return `<article class="find${fix ? "" : " nofix"}">
