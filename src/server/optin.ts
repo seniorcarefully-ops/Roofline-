@@ -228,7 +228,7 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .shot.fixed{margin:0;aspect-ratio:auto;max-height:420px;border:3px solid #16a34a}.shot.fixed img{height:auto;max-height:380px;object-position:top}
 .shot.fixed figcaption{position:absolute;left:8px;bottom:8px;background:#16a34a;color:#fff;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:999px}
 .find.nofix{grid-template-columns:1fr}.find:has(.pair.two){grid-template-columns:400px 1fr}
-.pair{display:grid;gap:10px}.pair.two{grid-template-columns:1fr 1fr}.pair .shot{margin:0;aspect-ratio:9/14;max-height:none}.pair .shot img{height:100%;max-height:none}
+.find .pair{display:grid;gap:10px}.find .pair.two{grid-template-columns:1fr 1fr}.find .pair .shot{margin:0;aspect-ratio:9/14;max-height:none}.find .pair .shot img{height:100%;max-height:none}
 .shot.now{border:3px solid #dc2626}.shot.now figcaption{position:absolute;left:8px;bottom:8px;background:#dc2626;color:#fff;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:999px}
 @media (max-width:860px){.find:has(.pair.two){grid-template-columns:1fr}.pair .shot{aspect-ratio:9/13}}
 .shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
