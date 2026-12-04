@@ -185,6 +185,16 @@ try {
       console.log("TEST_BUY " + JSON.stringify({ id: r.id, business: r.business_name, url: `${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/p/${r.token}` }));
     }
   }
+  else if (cmd === "test-buy-check") {
+    const q = async (sql: string) => (await pool.query(sql)).rows;
+    console.log("TEST_CHECK " + JSON.stringify({
+      customers: await q(`SELECT c.id, c.prospect_id, c.livemode, c.created_at, c.welcome_sent_at IS NOT NULL AS welcomed,
+        (SELECT json_agg(json_build_object('service', s.service, 'status', s.status, 'cancel_at_period_end', s.cancel_at_period_end)) FROM subscriptions s WHERE s.customer_id = c.id) AS subs
+        FROM customers c ORDER BY c.id DESC LIMIT 3`),
+      stripeEvents: await q(`SELECT type, created FROM billing_events WHERE stripe_event_id LIKE 'evt_%' ORDER BY created DESC LIMIT 12`),
+      ownerAlerts: await q(`SELECT detail->>'subject' AS subject, created_at FROM events WHERE track = 'owner_alert' AND created_at > now() - interval '3 hours' ORDER BY id DESC LIMIT 10`),
+    }));
+  }
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
