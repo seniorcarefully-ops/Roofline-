@@ -74,7 +74,7 @@ export async function checkCheckpoints(pool: pg.Pool) {
 export async function checkpointsHtml(pool: pg.Pool) {
   const { start, days, f } = await funnel(pool);
   if (!start) return `<p class="muted f">Starts counting at the first real cold email. Checks at week 2 (delivery, replies), week 4 (site views, buy clicks) and week 8 (first customers).</p>`;
-  const icon = { ok: "✅ On track", behind: "⚠️ Behind", waiting: "⏳ Too early" };
+  const icon = { ok: `<span class="pill ok">On track</span>`, behind: `<span class="pill behind">Behind</span>`, waiting: `<span class="pill waiting">Too early</span>` };
   return `<p class="f">Day <b>${days}</b> since the first cold email (${new Date(start).toLocaleDateString("en-US", { month: "short", day: "numeric" })}) · ${f.emailed.toLocaleString()} emailed · ${f.replied} replied · ${f.viewed} viewed · ${f.checkouts} clicked buy · <b>${f.customers} customers</b></p>
 <table><tr><th>Week</th><th>Check</th><th>Status</th><th>Numbers</th><th>If behind</th></tr>
 ${evaluate(f, days).map((c) => `<tr><td class="n">${c.week}</td><td>${c.name}</td><td>${icon[c.status]}</td><td class="f">${c.detail}</td><td class="f">${c.status === "behind" ? `<b>${c.action}</b>` : `<span class="muted">${c.action}</span>`}</td></tr>`).join("")}</table>

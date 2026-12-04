@@ -33,16 +33,51 @@ export async function isOwner(pool: pg.Pool, req: IncomingMessage) {
   return ((await pool.query(`SELECT 1 FROM owner_sessions WHERE id_hash = $1 AND expires_at > now()`, [sha(sid)])).rowCount ?? 0) > 0;
 }
 
-const PAGE = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(title)}</title><style>body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#111827;background:#f5f6f8}main{max-width:1100px;margin:0 auto;padding:22px 16px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 8px}.card{background:#fff;border:1px solid #e7e9ee;border-radius:16px;padding:16px;overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #eef0f3;text-align:left;vertical-align:top}th{color:#6b7380;font-weight:600;white-space:nowrap}
-td.n{text-align:right;font-variant-numeric:tabular-nums}.muted{color:#6b7380}input,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #d1d5db}button{background:#e4572e;color:#fff;border:0;cursor:pointer}
-a{color:#1d4ed8}.f{font-size:13px;color:#374151}.goal{display:flex;gap:10px;flex-wrap:wrap}.goal div{background:#fff;border:1px solid #e7e9ee;border-radius:14px;padding:12px 14px;min-width:150px}.goal b{display:block;font-size:24px}</style></head><body><main>${body}</main></body></html>`;
+const CSS = `
+:root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--ink2:#6e6e73;--ink3:#86868b;--line:rgba(0,0,0,.08);--accent:#0071e3;--accent-ink:#0066cc;--ok:#1d8a3a;--warn:#c93400;--tile:#fbfbfd;--shadow:0 1px 1px rgba(0,0,0,.02),0 4px 20px rgba(0,0,0,.04);--hdr:rgba(245,245,247,.72)}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--ink2:#a1a1a6;--ink3:#8e8e93;--line:rgba(255,255,255,.1);--accent:#0a84ff;--accent-ink:#2997ff;--ok:#30d158;--warn:#ff9f0a;--tile:#2c2c2e;--shadow:none;--hdr:rgba(0,0,0,.7)}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+header.top{position:sticky;top:0;z-index:10;background:var(--hdr);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+header.top .in{max-width:1080px;margin:0 auto;padding:0 24px;height:52px;display:flex;align-items:center;gap:28px}
+header.top .brand{font-weight:600;font-size:17px;letter-spacing:-.02em;white-space:nowrap}
+header.top nav{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 90%,transparent)}header.top nav::-webkit-scrollbar{display:none}
+header.top nav a{color:var(--ink2);text-decoration:none;font-size:13px;white-space:nowrap}header.top nav a:hover{color:var(--ink)}
+main{max-width:1080px;margin:0 auto;padding:56px 24px 96px}
+.hero{margin-bottom:28px}.eyebrow{font-size:13px;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px}
+h1{font-size:44px;line-height:1.08;font-weight:700;letter-spacing:-.035em;margin:0 0 10px}
+h2{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.025em;margin:0 0 4px}
+section{margin-top:64px}section.first{margin-top:0}.sub{color:var(--ink2);font-size:15px;margin:0 0 18px;max-width:680px}
+.muted{color:var(--ink2)}.f{font-size:13px;color:var(--ink2)}.f b{color:var(--ink)}
+.card{background:var(--card);border-radius:18px;padding:24px;box-shadow:var(--shadow);overflow-x:auto}.card>p:first-child{margin-top:0}.card>p:last-child{margin-bottom:0}.card>table+p{margin-top:16px}
+.goal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 4px}
+.card .goal{margin-bottom:18px}.card .goal div{background:var(--tile);box-shadow:none}
+.goal div{background:var(--card);border-radius:16px;padding:18px 20px;box-shadow:var(--shadow);font-size:13px;color:var(--ink2);line-height:1.35}
+.goal b{display:block;font-size:30px;line-height:1.1;font-weight:600;letter-spacing:-.03em;color:var(--ink);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.goal .muted{display:block;font-size:12px;color:var(--ink3)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}tr:last-child>td,tr:last-child>th{border-bottom:0}
+th{font-size:12px;font-weight:500;color:var(--ink3);white-space:nowrap}tr:first-child th{border-bottom:1px solid var(--line)}
+tbody tr:hover td,table tr:hover td{background:rgba(127,127,127,.04)}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+a{color:var(--accent-ink);text-decoration:none}a:hover{text-decoration:underline}
+.pill{display:inline-block;padding:3px 10px;border-radius:980px;font-size:12px;font-weight:500;white-space:nowrap}
+.pill.ok{background:rgba(48,209,88,.14);color:var(--ok)}.pill.behind{background:rgba(255,159,10,.16);color:var(--warn)}.pill.waiting{background:rgba(127,127,127,.12);color:var(--ink2)}
+input{font:inherit;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:260px}
+button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border:0;background:var(--accent);color:#fff;cursor:pointer}button:hover{filter:brightness(1.08)}
+.bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px;min-width:80px}.bar i{display:block;height:100%;background:var(--accent);border-radius:6px}
+@media (max-width:640px){main{padding:36px 16px 72px}h1{font-size:34px}h2{font-size:21px}section{margin-top:48px}.card{padding:18px;border-radius:16px}header.top .in{padding:0 16px;gap:18px}.goal{grid-template-columns:repeat(2,1fr)}.goal b{font-size:24px}.card table{min-width:600px}}
+`;
 
-export const ownerLoginPage = (sent = false) => PAGE("Owner login", `<h1>Owner login</h1>${sent
+const NAV: [string, string][] = [["overview", "Overview"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
+const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head><body>
+<header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
+<main>${body}</main></body></html>`;
+
+export const ownerLoginPage = (sent = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a one-time link.</p></div>${sent
   ? `<p>If that's the owner email, a login link is on its way.</p>`
-  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a link</button></p></form>`}`);
+  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a link</button></p></form>`}`, false);
 
 /** Business overview numbers. Live-mode only for money (test purchases never count). */
 export async function businessOverview(pool: pg.Pool) {
@@ -76,35 +111,33 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const goalPace = 74;   // ~1,000 in 18 months at 3% monthly churn
   const dd = ov.daily?.detail ?? {};
   const label: Record<string, string> = { anthropic: "AI (Claude)", google: "Google", twilio: "Texting (Twilio)" };
-  const overview = `<h1>Business</h1><p class="muted">Live customers only (test purchases don't count).</p>
+  const overview = `<section id="overview" class="first"><div class="hero"><p class="eyebrow">${esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }))}</p><h1>Business</h1><p class="sub">Live customers only. Test purchases don't count.</p></div>
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
-<h2>Launch checkpoints (weeks 2, 4, 8)</h2><div class="card">${await (await import("../owner/checkpoints.js")).checkpointsHtml(pool)}</div>
-<h2>Email plan (email carries the goal; calls are upside)</h2><div class="card">${await emailPlanHtml(pool)}</div>
-<h2>Offer test: $150 now vs. first month free</h2><div class="card">${await offerTestHtml(pool)}</div>
-<h2>Spending this month</h2><div class="card"><table><tr><th>Service</th><th>Spent (est.)</th><th>Allowance</th><th>Used</th></tr>
-${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%</td></tr>`).join("")}</table>
+</section><section id="checkpoints"><h2>Launch checkpoints</h2><p class="sub">Weeks 2, 4 and 8. You get an email if one falls behind.</p><div class="card">${await (await import("../owner/checkpoints.js")).checkpointsHtml(pool)}</div>
+</section><section id="email"><h2>Email plan</h2><p class="sub">Email carries the goal. Calls are upside.</p><div class="card">${await emailPlanHtml(pool)}</div>
+</section><section id="offer"><h2>Offer test</h2><p class="sub">$150 now vs. first month free.</p><div class="card">${await offerTestHtml(pool)}</div>
+</section><section id="spending"><h2>Spending this month</h2><div style="height:16px"></div><div class="card"><table><tr><th>Service</th><th class="n">Spent (est.)</th><th class="n">Allowance</th><th class="n">Used</th></tr>
+${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%<div class="bar"><i style="width:${b.allow ? Math.min(100, Math.round(b.spent / b.allow * 100)) : 0}%"></i></div></td></tr>`).join("")}</table>
 <p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
-<h2>Health</h2><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
-<p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div>`;
-  return PAGE("Business", overview + `<h1 style="margin-top:30px">Pipeline</h1><p class="muted">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
-<div class="goal"><div><b>${(tot.purchased ?? 0).toLocaleString()}</b>subscribers</div><div><b>${(tot.email_ready ?? 0).toLocaleString()}</b>ready to email</div><div><b>${(tot.call_ready ?? 0).toLocaleString()}</b>ready to call</div><div><b>${(tot.found ?? 0).toLocaleString()}</b>businesses found</div></div>
-<h2>By trade</h2><div class="card"><table><tr><th>Trade</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
+</section><section id="health"><h2>Health</h2><div style="height:16px"></div><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
+<p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div></section>`;
+  return PAGE("Business", overview + `<section id="pipeline"><h2>Pipeline</h2><p class="sub">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
+<div class="goal" style="margin-bottom:12px"><div><b>${(tot.purchased ?? 0).toLocaleString()}</b>subscribers</div><div><b>${(tot.email_ready ?? 0).toLocaleString()}</b>ready to email</div><div><b>${(tot.call_ready ?? 0).toLocaleString()}</b>ready to call</div><div><b>${(tot.found ?? 0).toLocaleString()}</b>businesses found</div></div>
+<div class="card"><table><tr><th>Trade</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
 ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.niche)}">${esc(r.niche)}</a></td>${cols.map(([k]) => `<td class="n">${Number(r[k]).toLocaleString()}</td>`).join("")}</tr>`).join("")}
 <tr><th>Total</th>${cols.map(([k]) => `<th class="n">${Number(tot[k] ?? 0).toLocaleString()}</th>`).join("")}</tr></table></div>
-<h2>Warm calls <span class="muted">(looked at their audit or site this week · call these first)</span></h2>
-<p class="muted f">Opening: "Hi, it's Roofline. You checked out the site we built for you; any questions?"</p>
+</section><section id="warm"><h2>Warm calls</h2><p class="sub">Looked at their audit or site this week. Call these first. Opening: "Hi, it's Roofline. You checked out the site we built for you; any questions?"</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What they did</th><th>Their site</th></tr>
 ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => `<tr><td><b>${esc(w.business_name)}</b>${w.contact_first_name ? `<div class="f">Owner: ${esc(w.contact_first_name)}</div>` : ""}</td>
 <td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
-<h2>Call list${niche ? ` · ${esc(niche)}` : ""} <span class="muted">(phone only, site built, best first)</span></h2>
-<p class="muted f">Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
+</section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only, site built, best first. Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Score</th></tr>
 ${calls.map((c: any) => `<tr><td><b>${esc(c.business_name)}</b>${c.contact_first_name ? `<div class="f">Owner: ${esc(c.contact_first_name)}</div>` : ""}<div class="f muted">${esc(c.address ?? "")}</div></td>
 <td><a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a></td><td class="f">${(c.findings ?? []).map((x: string) => `• ${esc(x)}`).join("<br>") || (c.website_url ? "" : "No website")}</td>
-<td>${c.token ? `<a href="${baseUrl}/s/${esc(c.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td><td class="n">${esc(c.fit_score ?? "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div>`);
+<td>${c.token ? `<a href="${baseUrl}/s/${esc(c.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td><td class="n">${esc(c.fit_score ?? "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`);
 }
 
 async function emailPlanHtml(pool: pg.Pool) {
