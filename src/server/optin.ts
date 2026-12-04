@@ -35,21 +35,21 @@ export interface OptinData {
 }
 
 /** Why each finding costs them work, and which part of the new site fixes it. */
-const WHY: Record<string, { why: string; fix?: string }> = {
+const WHY: Record<string, { why: string; fix?: string; solve?: string }> = {
   listing_link_broken: { why: "People who tap your website on Google hit a dead end and call someone else.", fix: "hero" },
-  no_tap_to_call: { why: "Most homeowners look you up on a phone. If they can't tap to call, many won't bother.", fix: "hero" },
-  slow_mobile: { why: "Slow sites lose visitors before they load, and Google ranks them lower." },
-  no_estimate_cta: { why: "Visitors who are ready to hire you need an obvious next step, or they leave.", fix: "estimate" },
-  mobile_overflow: { why: "When a page doesn't fit the screen, it looks broken and people leave.", fix: "hero" },
-  broken_form: { why: "A form that doesn't work means lost jobs you never even hear about.", fix: "estimate" },
-  unclear_services: { why: "If people can't quickly see you do their job, they assume you don't.", fix: "services" },
-  unclear_service_area: { why: "Homeowners want to know you work in their town before they call.", fix: "area" },
-  no_https: { why: "Browsers show \"Not secure\" on sites without HTTPS, which scares visitors off.", fix: "hero" },
-  broken_links: { why: "Broken links make a business look closed or careless.", fix: "hero" },
-  small_text: { why: "If people have to zoom to read, they leave.", fix: "services" },
-  no_reviews_shown: { why: "Reviews are the #1 thing homeowners check before calling a contractor. You have them on Google; your site should show them.", fix: "reviews" },
-  stale_copyright: { why: "An old date makes visitors wonder if you're still in business.", fix: "footer" },
-  heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up." },
+  no_tap_to_call: { why: "Most homeowners look you up on a phone. If they can't tap to call, many won't bother.", solve: 'A big "Call now" button stays on screen on every phone, so one tap rings you.', fix: "hero" },
+  slow_mobile: { why: "Slow sites lose visitors before they load, and Google ranks them lower.", solve: "Built light and fast: no heavy plugins or page builders, images sized for phones." },
+  no_estimate_cta: { why: "Visitors who are ready to hire you need an obvious next step, or they leave.", solve: "An estimate form sits right at the top. Every request goes straight to your email and your leads dashboard.", fix: "estimate" },
+  mobile_overflow: { why: "When a page doesn't fit the screen, it looks broken and people leave.", solve: "Designed phone-first, so every page fits the screen with no sideways scrolling.", fix: "hero" },
+  broken_form: { why: "A form that doesn't work means lost jobs you never even hear about.", solve: "A working estimate form, tested, that sends every request to your email and your dashboard.", fix: "estimate" },
+  unclear_services: { why: "If people can't quickly see you do their job, they assume you don't.", solve: "Your services are listed up front, in plain words homeowners search for.", fix: "services" },
+  unclear_service_area: { why: "Homeowners want to know you work in their town before they call.", solve: "Your towns are named on the site, so homeowners and Google know where you work.", fix: "area" },
+  no_https: { why: "Browsers show \"Not secure\" on sites without HTTPS, which scares visitors off.", solve: 'Secure (HTTPS) is included and renews automatically. No "Not secure" warning.', fix: "hero" },
+  broken_links: { why: "Broken links make a business look closed or careless.", solve: "Every link and button on the new site is checked before it goes live.", fix: "hero" },
+  small_text: { why: "If people have to zoom to read, they leave.", solve: "Large, easy-to-read text on phones. Nobody has to zoom.", fix: "services" },
+  no_reviews_shown: { why: "Reviews are the #1 thing homeowners check before calling a contractor. You have them on Google; your site should show them.", solve: "Your best Google reviews and star rating are shown front and center.", fix: "reviews" },
+  stale_copyright: { why: "An old date makes visitors wonder if you're still in business.", solve: "Kept current for you, so the site always looks active.", fix: "footer" },
+  heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up.", solve: "Lightweight pages that load quickly, even on a weak signal." },
 };
 
 /** Lighthouse-style circular score meter (the same colors and bands Google uses). */
@@ -69,7 +69,7 @@ function speedSection(d: OptinData, c: string) {
   const rows = t.metrics.map((m) => `<tr><td>${esc(m.label)}</td><td class="${m.score == null ? "" : speedBand(m.score)}"><i></i>${esc(m.value)}</td></tr>`).join("");
   return `<section class="speed"><div class="wrap">
 <span class="kicker">Google's speed test</span><h2>How fast ${c} loads on a phone</h2>
-<p class="sub">${verdict} This is Google's own PageSpeed test (mobile), not ours.</p>
+<p class="sub">${verdict} This is Google's own PageSpeed test (mobile), not ours.</p>${o && o.score > t.score ? `<p class="solve-box"><b>How your new site fixes it:</b> it's built light and phone-first, and scores <b>${o.score}</b> on the same Google test.</p>` : ""}
 <div class="meters">${speedGauge(t.score, "Your site today", true)}${o ? `<div class="arrow" aria-hidden="true">→</div>${speedGauge(o.score, "Your new site", true)}` : ""}</div>
 <div class="legend"><span class="poor"><i></i>0–49 slow</span><span class="ok"><i></i>50–89 needs work</span><span class="good"><i></i>90–100 fast</span></div>
 ${rows ? `<table class="metrics"><caption>Your site today, measured ${esc(new Date(t.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</caption>${rows}</table>` : ""}
@@ -146,7 +146,7 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
 <div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
   return `<article class="find${fix ? "" : " nofix"}">
 ${fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : ""}
-<div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
+<div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}${w?.solve ? `<p class="solve"><b>How your new site fixes it:</b> ${esc(w.solve)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
 </article>`; }).join("")}</div></div></section>`
     : d.template === "no_website"
       ? `<section class="audit"><div class="wrap"><span class="kicker">What I noticed</span>
@@ -237,6 +237,13 @@ form input[type=tel]:focus{outline:2px solid var(--accent);border-color:transpar
 footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
 .sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none;opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}.sticky.on{opacity:1;transform:none;pointer-events:auto}
 .sticky .btn{width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.solve{color:#166534;background:#f0fdf4;border-left:3px solid #16a34a;padding:8px 12px;border-radius:0 8px 8px 0}
+.solve-box{max-width:720px;margin:0 auto 18px;color:#166534;background:#f0fdf4;border-radius:12px;padding:12px 16px;text-align:left}
+.gap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;max-width:820px;margin:0 auto;text-align:left}
+.gap>div,.vals>div{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:18px 20px}.gap b,.vals b{display:block;font-size:17px;margin:8px 0 4px}.gap p,.vals p{margin:0;color:#4b5563;font-size:15px}
+.tag{display:inline-block;font:600 12px Inter,sans-serif;padding:3px 10px;border-radius:999px}.tag.inc{background:#dcfce7;color:#166534}.tag.soon{background:#fef3c7;color:#92400e}
+.value{background:#f8fafc}.value h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 10px}.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:22px 0}
+.addon{background:#fff;border:1px dashed #d1d5db;border-radius:16px;padding:16px 20px}.addon p{margin:8px 0 0;color:#4b5563}
 @media (max-width:860px){.hero .wrap,.cta .wrap{grid-template-columns:1fr}.find{grid-template-columns:1fr}.shot{aspect-ratio:4/3}.sticky{display:block}section{padding:56px 0}}
 </style></head><body>
 <div class="top"><div class="wrap"><span class="logo"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8"/><path d="M6 10.5V20h12v-9.5"/></svg></span>${esc(d.brand.name)}</div></div>
@@ -251,6 +258,7 @@ ${compare}
 ${audit}
 ${speedSection(d, c)}
 ${reviewsSection(d, c)}
+${valueSection(d)}
 ${faqSection(d)}
 <section class="cta" id="get"><div class="wrap">${d.hasThumb ? `<a class="phone cta-ph" href="${previewHref}"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website" loading="lazy"></div></a>` : ""}<div>
 <span class="kicker">See your new site</span><h2>${smsLive ? "Get the preview on your phone." : "Your new site is ready."}</h2>
@@ -282,7 +290,28 @@ function reviewsSection(d: OptinData, c: string) {
   return `<section class="speed"><div class="wrap"><span class="kicker">On Google</span><h2>How ${c} compares in ${esc(d.city)}</h2>
 <p class="sub">The busiest ${esc(d.niche === "roofing" ? "roofers" : "businesses")} near you average <b>${avg.toLocaleString("en-US")} Google reviews</b>. You have ${(d.reviews ?? 0).toLocaleString("en-US")}. Reviews are the first thing homeowners compare, and your new site shows yours front and center.</p>
 <div class="revs">${rows.map((r: any) => `<div class="rv${r.you ? " you" : ""}"><span>${esc(r.you ? `${r.name} (you)` : r.name)}</span><span class="bar" style="width:${Math.max(4, Math.round(r.reviews / max * 100))}%"></span><span class="n">${r.reviews.toLocaleString("en-US")}</span></div>`).join("")}</div>
-<p class="src">Counts from Google Maps when we checked.</p></div></section>`;
+<p class="src">Counts from Google Maps when we checked.</p>
+<h3 class="sub3">How we help you close the gap</h3>
+<div class="gap"><div><span class="tag inc">Included</span><b>Your reviews, front and center</b><p>Your new site shows your star rating and best Google reviews, so visitors trust you before they call.</p></div>
+<div><span class="tag soon">Add-on · starts January 2027</span><b>Automatic review requests</b><p>Upload your past customers once and each gets a friendly request with a direct link to your Google review page, plus one reminder. After each new job, one tap asks again. Part of the $200/month add-on with missed-call texting. Pre-order now.</p></div></div>
+</div></section>`;
+}
+
+/** What $150/month buys, each item tied to the problem it solves. Only things the product does today; the add-on is labelled as a pre-order. */
+function valueSection(d: OptinData) {
+  const items: [string, string][] = [
+    ["A site built to get calls", "Tap-to-call button and an estimate form on every page, designed for phones first."],
+    ["Every lead, in one place", "Estimate requests go straight to your email and your leads dashboard. Nothing gets lost."],
+    ["Fast, secure hosting", "Hosting, HTTPS and updates are handled. No plugins to patch, no surprise bills."],
+    ["Unlimited small edits", "Ask in plain words (\"add metal roofing\", \"new hours\") and it's done."],
+    ["A free .com domain", "Or connect the one you already own. Either way it's yours."],
+    ["Yours to keep", "No contract. Cancel anytime and download your whole site."],
+  ];
+  return `<section class="value"><div class="wrap"><span class="kicker">What you get</span><h2>Everything for $150/month.</h2>
+<p class="sub">$0 upfront${d.offer === "trial" ? ", first month free" : ""}, cancel anytime. ${d.niche === "roofing" ? "One extra roofing job a year more than covers it." : "One extra job a year more than covers it."}</p>
+<div class="vals">${items.map(([h, t]) => `<div><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join("")}</div>
+<div class="addon"><span class="tag soon">Optional add-on · $200/month · starts January 2027</span><p><b>Missed-call texting + automatic review requests.</b> When you miss a call, the caller gets a text right away so the job doesn't go to someone else. And your past and new customers get asked for a Google review automatically. Pre-order now; nothing is charged until it starts.</p></div>
+</div></section>`;
 }
 
 /** Straight answers to what careful owners ask before paying (owner decision 2026-12-03). Only true statements. */
