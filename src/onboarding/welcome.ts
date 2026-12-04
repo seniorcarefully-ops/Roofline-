@@ -2,6 +2,10 @@ import type pg from "pg";
 
 /** One-time welcome email after purchase: how to log in and the 3 first steps. */
 export async function sendWelcome(pool: pg.Pool, customerId: number) {
+  // Owner test purchases (prospect marked e2e_test) never email the real business behind the test preview.
+  const test = (await pool.query(`SELECT 1 FROM customers c JOIN events e ON e.subject_type = 'prospect' AND e.subject_id = c.prospect_id::text
+    AND e.track = 'e2e_test' WHERE c.id = $1 LIMIT 1`, [customerId])).rowCount;
+  if (test) return { sent: false };
   const c = (await pool.query(`UPDATE customers SET welcome_sent_at = now() WHERE id = $1 AND welcome_sent_at IS NULL
     RETURNING COALESCE(email, lead_email) AS email`, [customerId])).rows[0];
   if (!c?.email) return { sent: false };
