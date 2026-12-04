@@ -43,14 +43,36 @@ const WHY: Record<string, { why: string; fix?: string; solve?: string }> = {
   mobile_overflow: { why: "When a page doesn't fit the screen, it looks broken and people leave.", solve: "Designed phone-first, so every page fits the screen with no sideways scrolling.", fix: "hero" },
   broken_form: { why: "A form that doesn't work means lost jobs you never even hear about.", solve: "A working estimate form, tested, that sends every request to your email and your dashboard.", fix: "estimate" },
   unclear_services: { why: "If people can't quickly see you do their job, they assume you don't.", solve: "Your services are listed up front, in plain words homeowners search for.", fix: "services" },
-  unclear_service_area: { why: "Homeowners want to know you work in their town before they call.", solve: "Your towns are named on the site, so homeowners and Google know where you work.", fix: "area" },
+  unclear_service_area: { why: "Homeowners want to know you work in their town before they call, and Google uses it to decide who shows up for local searches.", solve: "Your new site names your town right in the headline and lists the areas you serve.", fix: "area" },
   no_https: { why: "Browsers show \"Not secure\" on sites without HTTPS, which scares visitors off.", solve: 'Secure (HTTPS) is included and renews automatically. No "Not secure" warning.', fix: "hero" },
   broken_links: { why: "Broken links make a business look closed or careless.", solve: "Every link and button on the new site is checked before it goes live.", fix: "hero" },
   small_text: { why: "If people have to zoom to read, they leave.", solve: "Large, easy-to-read text on phones. Nobody has to zoom.", fix: "services" },
   no_reviews_shown: { why: "Reviews are the #1 thing homeowners check before calling a contractor. You have them on Google; your site should show them.", solve: "Your best Google reviews and star rating are shown front and center.", fix: "reviews" },
   stale_copyright: { why: "An old date makes visitors wonder if you're still in business.", solve: "Kept current for you, so the site always looks active.", fix: "footer" },
+  no_license_shown: { why: "Careful homeowners check a contractor's license before they call. Showing it up front builds trust and answers the question before it's asked.", solve: "Your Washington license number, checked against the state's records, is shown on the site.", fix: "hero" },
+  no_work_photos: { why: "Homeowners want to see real roofs you've done before they trust you with theirs.", solve: "Your new site has a project gallery ready. Send job photos from your dashboard and we add them for you." },
   heavy_page: { why: "Heavy pages eat phone data and load slowly, so people give up.", solve: "Lightweight pages that load quickly, even on a weak signal." },
 };
+
+/** Plain, specific headlines for the audit page (the niche "phrases" stay as they are: cold emails use them). */
+const HEADLINE: Record<string, (d: string) => string> = {
+  listing_link_broken: () => "The website link on your Google listing doesn't work",
+  no_tap_to_call: () => "Phone visitors can't tap to call you",
+  no_estimate_cta: () => "There's no easy way to request an estimate",
+  mobile_overflow: () => "Your site doesn't fit on a phone screen",
+  broken_form: () => "Your contact form doesn't work",
+  unclear_services: () => "It's not clear which services you offer",
+  unclear_service_area: (d) => { const c = d.match(/^(.+?) isn't mentioned/); return c ? `${c[1]} isn't mentioned on your site` : "It's not clear which towns you serve"; },
+  no_https: () => "Browsers mark your site \"Not secure\"",
+  broken_links: () => "Some links on your site are broken",
+  small_text: () => "Text is too small to read on a phone",
+  no_reviews_shown: () => "Your reviews don't appear on your site",
+  stale_copyright: (d) => { const y = d.match(/says (\d{4})/); return y ? `Your site still says © ${y[1]}` : "Your site looks out of date"; },
+  heavy_page: (d) => { const mb = d.match(/([\d.]+) MB/); return mb ? `Your homepage is ${mb[1]} MB, too heavy for phones` : "Your homepage is too heavy for phones"; },
+  no_license_shown: () => "Your license number isn't on your site",
+  no_work_photos: () => "No photos of your past jobs",
+};
+export const headline = (code: string, detail: string, fallback?: string) => HEADLINE[code]?.(detail) ?? (fallback ? `Missing ${fallback}` : code);
 
 /** Lighthouse-style circular score meter (the same colors and bands Google uses). */
 export function speedGauge(score: number, label: string, big = false) {
@@ -101,11 +123,12 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
   const f = (await pool.query(
     `SELECT f.code, f.detail, f.evidence_path, f.captured_at, EXISTS(SELECT 1 FROM evidence_images e WHERE e.prospect_id = f.prospect_id AND e.key = f.evidence_path) AS has_img
      FROM audit_findings f WHERE f.prospect_id = $1 AND f.verified`, [row.prospect_id])).rows
-    .filter((x) => order.has(x.code) && x.code !== "slow_mobile").sort((a, b) => order.get(a.code)! - order.get(b.code)!).slice(0, 3);
+    .filter((x) => (order.has(x.code) || x.code in HEADLINE) && x.code !== "slow_mobile")
+    .sort((a, b) => (order.get(a.code) ?? 100) - (order.get(b.code) ?? 100)).slice(0, 6);
   return {
     token, brand: cfg.brand, niche: cfg.niche, company: row.business_name, firstName: row.contact_first_name,
     template: row.outreach_template,
-    findings: f.map((x) => ({ code: x.code, title: phrase.get(x.code)!, detail: x.detail,
+    findings: f.map((x) => ({ code: x.code, title: headline(x.code, x.detail, phrase.get(x.code)), detail: x.detail,
       image: x.has_img ? `/s/${token}/img/${encodeURIComponent(x.evidence_path)}` : null,
       captured: new Date(x.captured_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) })),
     rating: row.google_rating != null ? Number(row.google_rating) : null,
@@ -149,7 +172,7 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
 <div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
   return `<article class="find${fix ? "" : " nofix"}">
 ${fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : ""}
-<div class="txt"><span class="num">0${i + 1}</span><h3>Missing ${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}${w?.solve ? `<p class="solve"><b>How your new site fixes it:</b> ${esc(w.solve)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
+<div class="txt"><span class="num">0${i + 1}</span><h3>${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}${w?.solve ? `<p class="solve"><b>How your new site fixes it:</b> ${esc(w.solve)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
 </article>`; }).join("")}</div></div></section>`
     : d.template === "no_website"
       ? `<section class="audit"><div class="wrap"><span class="kicker">What I noticed</span>
@@ -240,6 +263,10 @@ form input[type=tel]:focus{outline:2px solid var(--accent);border-color:transpar
 footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5px;border-top:1px solid var(--line)}
 .sticky{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:none;opacity:0;transform:translateY(130%);pointer-events:none;transition:opacity .25s,transform .25s}.sticky.on{opacity:1;transform:none;pointer-events:auto}
 .sticky .btn{width:100%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.verdict{padding:0;margin-top:-34px;position:relative;z-index:2}.vcard{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:stretch;background:#fff;border-radius:22px;padding:22px;box-shadow:0 20px 50px rgba(15,22,33,.12)}
+.vside{border-radius:16px;padding:16px 18px}.vside.today{background:#fef2f2}.vside.new{background:#f0fdf4}.vlabel{font:600 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}
+.vside b{display:block;font:800 24px "Inter Tight",Inter,sans-serif;margin:4px 0 8px}.today b{color:#b91c1c}.new b{color:#15803d}.vside ul{margin:0;padding-left:18px;color:#374151;font-size:15px}.vside li{margin:3px 0}
+.varrow{align-self:center;font-size:26px;color:#9ca3af}@media (max-width:760px){.vcard{grid-template-columns:1fr}.varrow{transform:rotate(90deg);justify-self:center}.verdict{margin-top:-20px}}
 .solve{color:#166534;background:#f0fdf4;border-left:3px solid #16a34a;padding:8px 12px;border-radius:0 8px 8px 0}
 .solve-box{max-width:720px;margin:0 auto 18px;color:#166534;background:#f0fdf4;border-radius:12px;padding:12px 16px;text-align:left}
 .gap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;max-width:820px;margin:0 auto;text-align:left}
@@ -257,6 +284,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 <a class="btn" href="${previewHref}">See your new website</a>${d.offer === "trial" ? `<p class="trial">First month free · then $150/month · cancel anytime</p>` : ""}</div>
 <a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website">` : ""}</div></a>
 </div></div>
+${verdictCard(d, c)}
 ${compare}
 ${audit}
 ${speedSection(d, c)}
@@ -281,6 +309,20 @@ ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
 var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(x){vis[x.target===h?"h":"c"]=x.isIntersecting;});b.classList.toggle("on",!vis.h&&!vis.c);});
 io.observe(h);var c=document.getElementById("get");if(c)io.observe(c);})();</script>
 </body></html>`;
+}
+
+/** The 5-second version at the top: what's wrong today, and that the new site fixes it. Real findings and Google's test only. */
+function verdictCard(d: OptinData, c: string) {
+  if (d.template !== "website_audit" || !d.findings.length) return "";
+  const t = d.speed?.theirs, o = d.speed?.ours;
+  const items = d.findings.slice(0, 3).map((f) => f.title);
+  if (t && t.score < 50) items.unshift(`Slow on phones: ${t.score}/100 on Google's speed test`);
+  const n = d.findings.length + (t && t.score < 50 ? 1 : 0);
+  return `<section class="verdict"><div class="wrap"><div class="vcard">
+<div class="vside today"><span class="vlabel">${c} today</span><b>${n} problem${n === 1 ? "" : "s"} found</b><ul>${items.slice(0, 3).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+<div class="varrow" aria-hidden="true">→</div>
+<div class="vside new"><span class="vlabel">Your new site</span><b>Fixes ${n === 1 ? "it" : n === 2 ? "both" : `all ${n}`}</b><ul>${o ? `<li>${o.score}/100 on the same Google speed test</li>` : ""}<li>Tap-to-call and an estimate form on every page</li><li>Already built. See it below.</li></ul></div>
+</div></div></section>`;
 }
 
 /** "How you compare on Google": review counts of the busiest businesses in the same trade and town. Real Google numbers only. */

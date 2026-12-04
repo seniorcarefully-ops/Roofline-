@@ -1,3 +1,4 @@
+import { SOFT_FINDINGS } from "./inspect.js";
 import { readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type pg from "pg";
@@ -6,7 +7,8 @@ import { mobileSpeedScore } from "./pagespeed.js";
 import { agencyCredit, logoUsable, pickBrandColor } from "../build/branding.js";
 
 /** Bump when checks change; prospects are re-audited under the new version. */
-export const AUDIT_VERSION = 16; // v15: screenshot of every page checked // v13: facts from their own site (exact quotes)
+export const AUDIT_VERSION = 17; // v17: license shown, work photos, service area (page-only findings)
+// v16 and earlier: v15: screenshot of every page checked // v13: facts from their own site (exact quotes)
 export const _V12 = 12; // v12: whole-site check (up to 8 pages); missing = missing on every page // v10: English check by word frequency, stricter brand color
 export const _V7 = 7; // v7: page must show this business (blocks parked/placeholder pages)
 
@@ -19,7 +21,8 @@ export const EVIDENCE_DIR = process.env.EVIDENCE_DIR ?? join(process.cwd(), "dat
  */
 export async function auditProspects(pool: pg.Pool, limit = 50, states: string[] = ["discovered"], ids: number[] | null = null) {
   const ps = (await pool.query(
-    `SELECT id, website_url, business_name, phone, normalized_domain, prospect_state FROM prospects WHERE prospect_state = ANY($3) AND website_url IS NOT NULL
+    `SELECT id, website_url, business_name, phone, normalized_domain, prospect_state, license_number,
+       nullif(trim(split_part(address, ',', greatest(array_length(string_to_array(address, ','), 1) - 2, 1))), '') AS city FROM prospects WHERE prospect_state = ANY($3) AND website_url IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2)
      AND ($4::int[] IS NULL OR id = ANY($4)) ORDER BY id LIMIT $1`, [limit, AUDIT_VERSION, states, ids])).rows;
   let browser = await launchBrowser();
@@ -34,7 +37,7 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
       let r: Awaited<ReturnType<typeof inspectSite>>;
       if (tried) r = { ok: false, finalUrl: null, error: "inspector error: an earlier audit of this site never finished (likely crashed); skipped", findings: [] };
       else try {
-        r = await inspectSite(p.website_url, join(EVIDENCE_DIR, String(p.id)), browser, { name: p.business_name, phone: p.phone, domain: p.normalized_domain });
+        r = await inspectSite(p.website_url, join(EVIDENCE_DIR, String(p.id)), browser, { name: p.business_name, phone: p.phone, domain: p.normalized_domain, city: p.city, license: p.license_number });
       } catch (e) {
         r = { ok: false, finalUrl: null, error: `inspector error: ${e instanceof Error ? e.message.split("\n")[0] : e}`, findings: [] };
       }
@@ -80,7 +83,7 @@ export async function auditProspects(pool: pg.Pool, limit = 50, states: string[]
         summary.unreachable++;
         await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`,
           [String(p.id), `site unreachable: ${r.error}`]);
-      } else if (r.findings.length >= 2) {
+      } else if (r.findings.filter((f) => !SOFT_FINDINGS.has(f.code)).length >= 2) {
         summary.qualified++;
         if (p.prospect_state === "qualified") continue;
         await pool.query(`UPDATE prospects SET prospect_state='qualified', updated_at=now() WHERE id=$1`, [p.id]);

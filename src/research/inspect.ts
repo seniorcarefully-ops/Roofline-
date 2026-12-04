@@ -29,7 +29,9 @@ const ESTIMATE = /(free\s+)?(estimate|quote|inspection|bid)/i;
 interface PageMetrics { telCount: number; ctaCount: number; overflow: number; viewportMeta: boolean; links: string[];
   copyrightYear: number | null; reviewsShown: boolean; smallTextRatio: number; textNodes: number; pageText: string; branding: Branding; lang: string; formCount: number }
 
-export interface Expect { name: string; phone: string | null; domain: string | null }
+export interface Expect { name: string; phone: string | null; domain: string | null; city?: string | null; license?: string | null }
+/** Page-only findings: shown on the audit page, never counted for qualifying or used in cold emails. */
+export const SOFT_FINDINGS = new Set(["no_license_shown", "no_work_photos", "unclear_service_area"]);
 
 const GENERIC = new Set(["roof","roofs","roofing","roofers","roofer","repair","repairs","llc","inc","co","company","the","and","of","services","service","construction","contractors","contractor","exteriors","exterior","home","homes","pros","pro","group","solutions","gutters","gutter","siding","windows","corp","&"]);
 
@@ -200,6 +202,16 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
       add("small_text", `${Math.round(m.smallTextRatio * 100)}% of text blocks on the homepage are smaller than 12px on a phone, hard to read without zooming.`);
     if (bytes > 6_000_000)
       add("heavy_page", `Homepage downloads ${(bytes / 1e6).toFixed(1)} MB, slow on mobile data.`);
+
+    const allText = pages.map((p) => p.m.pageText).join("\n");
+    const lic = expect?.license?.replace(/[^A-Za-z0-9]/g, "");
+    if (lic && !allText.replace(/[^A-Za-z0-9]/g, "").toUpperCase().includes(lic.toUpperCase()) && !/licen[sc]e\s*(#|no\.?|number)|lic\.?\s*#|reg(istration)?\.?\s*(#|no\.?|number)/i.test(allText))
+      add("no_license_shown", `No contractor license number on ${onN}. Your Washington license (${expect!.license}) is active, but visitors can't see it.`, full);
+    if (!pages.some((p) => /gallery|portfolio|project/i.test(p.url)) && !/\b(gallery|portfolio|our work|our projects|recent (projects|work|jobs)|before\s*(&|and)\s*after)\b/i.test(allText))
+      add("no_work_photos", `No project gallery or photos of past jobs on ${onN}.`, full);
+    const city = expect?.city?.trim();
+    if (city && city.length > 2 && !allText.toLowerCase().includes(city.toLowerCase()))
+      add("unclear_service_area", `${city} isn't mentioned on ${onN}, so homeowners there can't tell you work in their town.`, full);
 
     const broken: string[] = [];
     const allLinks = [...new Set(pages.flatMap((p) => p.m.links))].slice(0, 60);

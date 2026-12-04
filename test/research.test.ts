@@ -15,7 +15,7 @@ const BAD = `<html><body style="margin:0"><div style="width:1200px;font-size:10p
   <a href="/missing">Gallery</a></div></body></html>`;
 const GOOD = `<html><head><meta name="viewport" content="width=device-width"></head><body>
   <a href="tel:+15095550100">Call now</a> <a href="/estimate">Get a free estimate</a>
-  <p>Read our 5-star customer reviews.</p> <p>&copy; 2026 Acme</p></body></html>`;
+  <p>Read our 5-star customer reviews.</p> <p>See our recent projects. Serving Spokane. WA License #ACMERL123AB.</p> <p>&copy; 2026 Acme</p></body></html>`;
 
 let server: Server; let base: string;
 beforeAll(async () => {
@@ -43,6 +43,16 @@ describe("inspector", () => {
     const r = await inspectSite(`${base}/good`, await mkdtemp(join(tmpdir(), "ev-")), b);
     await b.close();
     expect(r.findings.map((f) => f.code)).toEqual(["no_https"]);
+  });
+  it("page-only checks: license, work photos, service area", async () => {
+    const b = await chromium.launch();
+    const ok = await inspectSite(`${base}/good`, await mkdtemp(join(tmpdir(), "ev-")), b, { name: "Acme Roofing", phone: null, domain: null, city: "Spokane", license: "ACMERL123AB" });
+    const bad = await inspectSite(`${base}/good`, await mkdtemp(join(tmpdir(), "ev-")), b, { name: "Acme Roofing", phone: null, domain: null, city: "Yakima", license: "OTHER999ZZ" });
+    await b.close();
+    expect(ok.findings.map((f) => f.code)).toEqual(["no_https"]);
+    expect(bad.findings.map((f) => f.code)).toContain("unclear_service_area");
+    // The page says "License #", so a different number is not claimed as missing.
+    expect(bad.findings.map((f) => f.code)).not.toContain("no_license_shown");
   });
 });
 
