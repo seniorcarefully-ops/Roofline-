@@ -170,8 +170,10 @@ export function renderOptin(d: OptinData, state: { error?: string; phone?: strin
 <span class="kicker">The audit</span><h2>${d.findings.length === 1 ? "1 thing" : `${d.findings.length} things`} your website is missing</h2>
 <p class="sub">I checked ${d.pagesChecked && d.pagesChecked > 1 ? `${d.pagesChecked} pages of ${c}'s website` : `${c}'s website`} on an iPhone, the way most homeowners find you. Here's what came up.</p>
 <div class="finds">${d.findings.map((f, i) => { const w = WHY[f.code]; const fix = w?.fix ? d.newShots?.[w.fix] : null;
-  return `<article class="find${fix ? "" : " nofix"}">
-${fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : ""}
+  const today = f.image ? `<figure class="shot now"><img src="${f.image}" alt="Screenshot of the current ${c} website on a phone" loading="lazy"><figcaption>Your site today</figcaption></figure>` : "";
+  const fixed = fix ? `<figure class="shot fixed"><img src="${fix}" alt="The same part of ${c}'s new website" loading="lazy"><figcaption>✓ Fixed in your new site</figcaption></figure>` : "";
+  return `<article class="find${today || fixed ? "" : " nofix"}">
+${today || fixed ? `<div class="pair${today && fixed ? " two" : ""}">${today}${fixed}</div>` : ""}
 <div class="txt"><span class="num">0${i + 1}</span><h3>${esc(f.title)}</h3><p><b>What I found:</b> ${esc(f.detail)}</p>${w ? `<p><b>Why it matters:</b> ${esc(w.why)}</p>` : ""}${w?.solve ? `<p class="solve"><b>How your new site fixes it:</b> ${esc(w.solve)}</p>` : ""}<small>Checked ${esc(f.captured)}</small></div>
 </article>`; }).join("")}</div></div></section>`
     : d.template === "no_website"
@@ -223,7 +225,10 @@ section{padding:72px 0}.audit{background:var(--soft)}
 .shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:9/12;background:var(--soft);position:relative}
 .shot.fixed{margin:0;aspect-ratio:auto;max-height:420px;border:3px solid #16a34a}.shot.fixed img{height:auto;max-height:380px;object-position:top}
 .shot.fixed figcaption{position:absolute;left:8px;bottom:8px;background:#16a34a;color:#fff;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:999px}
-.find.nofix{grid-template-columns:1fr}
+.find.nofix{grid-template-columns:1fr}.find:has(.pair.two){grid-template-columns:400px 1fr}
+.pair{display:grid;gap:10px}.pair.two{grid-template-columns:1fr 1fr}.pair .shot{margin:0;aspect-ratio:9/14;max-height:none}.pair .shot img{height:100%;max-height:none}
+.shot.now{border:3px solid #dc2626}.shot.now figcaption{position:absolute;left:8px;bottom:8px;background:#dc2626;color:#fff;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:999px}
+@media (max-width:860px){.find:has(.pair.two){grid-template-columns:1fr}.pair .shot{aspect-ratio:9/13}}
 .shot img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .num{font:800 15px "Inter Tight",sans-serif;color:var(--bad);letter-spacing:.06em}
 .find h3{font-size:24px;margin:6px 0 8px}.find p{margin:0 0 8px;color:var(--ink2)}.find small{color:var(--muted)}
