@@ -173,6 +173,18 @@ try {
       areasDone: await q(`SELECT count(DISTINCT detail->>'query_area')::int n FROM events WHERE track='prospect_state' AND to_state='discovered'`),
     }));
   }
+  else if (cmd === "test-buy-link") {
+    // Owner's real test purchase: an approved preview on the $150-now side of the offer test (odd id), tagged e2e_test so it never counts.
+    const r = (await pool.query(`SELECT p.id, p.business_name, pv.token FROM prospects p JOIN previews pv ON pv.prospect_id = p.id
+      WHERE p.id % 2 = 1 AND p.prospect_state <> 'purchased' AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id)
+        AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved'
+      ORDER BY pv.id DESC LIMIT 1`)).rows[0];
+    if (!r) console.log("TEST_BUY none");
+    else {
+      await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'e2e_test','owner_test',$2)`, [String(r.id), { reason: "owner live test purchase" }]);
+      console.log("TEST_BUY " + JSON.stringify({ id: r.id, business: r.business_name, url: `${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/p/${r.token}` }));
+    }
+  }
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));
