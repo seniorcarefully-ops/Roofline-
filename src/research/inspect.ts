@@ -63,8 +63,9 @@ const PAGE_METRICS = `function (estimateSrc) {
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
   }
   var tel = Array.from(document.querySelectorAll('a[href^="tel:"]')).filter(visible);
-  var ctas = Array.from(document.querySelectorAll("a, button, input[type=submit]")).filter(visible)
-    .filter(function (e) { return est.test(e.innerText || e.value || ""); });
+  // Site builders (Duda, Wix...) often make buttons from divs, so look past a/button tags. Short text only, so big containers don't count.
+  var ctas = Array.from(document.querySelectorAll("a, button, input[type=submit], [role=button], [onclick], [class*=button], [class*=btn], [class*=cta], [class*=quote]")).filter(visible)
+    .filter(function (e) { var t = (e.innerText || e.value || "").trim(); return t.length > 0 && t.length <= 60 && est.test(t); });
   var host = location.hostname, seen = {};
   var links = Array.from(document.querySelectorAll("a[href]")).map(function (a) { try { return new URL(a.getAttribute("href"), location.href).href.split("#")[0]; } catch (e) { return ""; } })
     .filter(function (h) {

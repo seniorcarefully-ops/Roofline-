@@ -22,6 +22,7 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     if (req.url === "/bad") { res.end(BAD); return; }
     if (req.url === "/good" || req.url === "/estimate") { res.end(GOOD); return; }
+    if (req.url === "/divbtn") { res.end(`<html><head><meta name="viewport" content="width=device-width"></head><body><div class="quick-quote-button"><div>Instant Roof Quote</div></div><a href="tel:+15095550100">Call</a></body></html>`); return; }
     res.statusCode = 404; res.end("nope");
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -43,6 +44,12 @@ describe("inspector", () => {
     const r = await inspectSite(`${base}/good`, await mkdtemp(join(tmpdir(), "ev-")), b);
     await b.close();
     expect(r.findings.map((f) => f.code)).toEqual(["no_https"]);
+  });
+  it("counts div-built quote buttons (site builders) as an estimate button", async () => {
+    const b = await chromium.launch();
+    const r = await inspectSite(`${base}/divbtn`, await mkdtemp(join(tmpdir(), "ev-")), b);
+    await b.close();
+    expect(r.findings.map((f) => f.code)).not.toContain("no_estimate_cta");
   });
   it("page-only checks: license, work photos, service area", async () => {
     const b = await chromium.launch();
