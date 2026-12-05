@@ -201,6 +201,7 @@ try {
       console.log("APOLOGY sent " + mid);
     }
   }
+  else if (cmd === "vendor-check") console.log("VENDORS " + JSON.stringify(await (await import("./ops/vendors.js")).vendorChecks()));
   else if (cmd === "domain-e2e") {
     // Owner-approved (2026-12-04) end-to-end domain test on the owner's live test customer (e2e_test prospect only).
     // buy -> DNS -> Render custom domain -> verify -> HTTPS. The test domain serves a neutral page, never the business's site.
