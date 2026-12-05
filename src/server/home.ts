@@ -232,7 +232,7 @@ ${opts.error ? `<p style="margin:0;font-weight:600;color:#b91c1c">${esc(opts.err
 }
 
 // Legal identity on Terms/Privacy (owner 2026-12-05: Roofline Websites is a trade name of Carefinder; set LEGAL_ENTITY to the exact registered name).
-const LEGAL_ENTITY = process.env.LEGAL_ENTITY ?? "Carefinder";
+const LEGAL_ENTITY = process.env.LEGAL_ENTITY ?? "SeniorCarefully LLC";
 const POSTAL = "PO Box 2106, Woodinville, WA 98072";
 const CONTACT_EMAIL = "hello@rooflinewebsites.com";
 
