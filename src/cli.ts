@@ -201,6 +201,26 @@ try {
       console.log("APOLOGY sent " + mid);
     }
   }
+  else if (cmd === "domain-e2e") {
+    // Owner-approved (2026-12-04) end-to-end domain test on the owner's live test customer (e2e_test prospect only).
+    // buy -> DNS -> Render custom domain -> verify -> HTTPS. The test domain serves a neutral page, never the business's site.
+    const [sub, name] = args;
+    const c = (await pool.query(`SELECT c.id FROM customers c WHERE c.livemode AND EXISTS (SELECT 1 FROM events e WHERE e.subject_type = 'prospect'
+      AND e.subject_id = c.prospect_id::text AND e.track = 'e2e_test') ORDER BY c.id DESC LIMIT 1`)).rows[0];
+    if (!c) throw new Error("no live owner test customer");
+    const R = await import("./domains/registrar.js"), D = await import("./domains/domains.js");
+    if (sub === "options") console.log("E2E " + JSON.stringify(await R.availableDomains([name!])));
+    else if (sub === "buy") console.log("E2E " + JSON.stringify(await R.buyAndConnect(pool, Number(c.id), name!)));
+    else if (sub === "check") console.log("E2E " + JSON.stringify(await D.checkPendingDomains(pool)));
+    else if (sub === "cleanup") {
+      const d = (await pool.query(`SELECT id, domain, render_id FROM customer_domains WHERE customer_id = $1 AND domain = $2`, [c.id, name])).rows[0];
+      await R.pb(`/domain/updateAutoRenew/${name}`, { status: "off" }).catch((e) => console.log("autorenew", String(e)));
+      const key = process.env.RENDER_API_KEY;
+      const del = await fetch(`https://api.render.com/v1/services/${process.env.RENDER_SERVICE_ID ?? "srv-dbuui156e07s73enuvk0"}/custom-domains/${encodeURIComponent(d?.render_id ?? name!)}`, { method: "DELETE", headers: { Authorization: `Bearer ${key}` } });
+      if (d) await pool.query(`UPDATE customer_domains SET status = 'removed', auto_renew = false WHERE id = $1`, [d.id]);
+      console.log("E2E cleanup " + JSON.stringify({ render: del.status, row: !!d }));
+    }
+  }
   else if (cmd === "restore-check") {
     // Backup restore test: compare row counts of key tables in the live DB and a restored copy (RESTORE_TEST_DATABASE_URL).
     const url = process.env.RESTORE_TEST_DATABASE_URL; if (!url) throw new Error("RESTORE_TEST_DATABASE_URL not set");

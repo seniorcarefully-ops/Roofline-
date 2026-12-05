@@ -98,6 +98,8 @@ export function createApp(pool: pg.Pool) {
       if (req.headers.host && !/^(www\.)?rooflinewebsites\.com(:\d+)?$/i.test(req.headers.host)) {
         const { siteForHost } = await import("../domains/domains.js");
         const site = await siteForHost(pool, req.headers.host);
+        // Owner end-to-end test domains never show the real business behind the test preview.
+        if (site?.test) return send(res, 200, `<!doctype html><meta name="robots" content="noindex"><title>Domain check</title><body style="font:18px system-ui;padding:40px">Roofline domain check: this domain is connected and serving over HTTPS.</body>`, "text/html; charset=utf-8", { "X-Robots-Tag": "noindex" });
         if (site && !/^\/(l|a|t)\//.test(url.pathname)) {
           const origin = `https://${String(req.headers.host).toLowerCase().split(":")[0]}`;
           const pv = await approvedPreview(pool, site.token);

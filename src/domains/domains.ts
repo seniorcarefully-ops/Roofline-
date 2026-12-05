@@ -65,7 +65,8 @@ export async function checkDomain(pool: pg.Pool, domainId: number) {
     if (!verified) { await pool.query(`UPDATE customer_domains SET last_error = 'waiting for DNS' WHERE id = $1`, [domainId]); return { status: "pending" }; }
     if (d.status !== "live") {
       await pool.query(`UPDATE customer_domains SET status = 'live', live_at = now(), last_error = NULL WHERE id = $1`, [domainId]);
-      if (d.email) {
+      const test = (await pool.query(`SELECT 1 FROM customers c JOIN events e ON e.subject_type = 'prospect' AND e.subject_id = c.prospect_id::text AND e.track = 'e2e_test' WHERE c.id = $1`, [d.customer_id])).rowCount;
+      if (d.email && !test) {
         const { sendEmail } = await import("../leads/email.js");
         await sendEmail({ to: d.email, from: "Roofline Websites <hello@mail.rooflinewebsites.com>", subject: `Your website is live at ${d.domain}`,
           text: `Good news: your new website is live at https://${d.domain}\n\nNew estimate requests go straight to your email, and you can see them all in your dashboard: https://rooflinewebsites.com/dashboard`,
@@ -87,12 +88,13 @@ export async function checkPendingDomains(pool: pg.Pool) {
 }
 
 /** Which customer site does this Host header belong to? Null for our own hosts. */
-export async function siteForHost(pool: pg.Pool, host: string | undefined): Promise<{ token: string; prospectId: number } | null> {
+export async function siteForHost(pool: pg.Pool, host: string | undefined): Promise<{ token: string; prospectId: number; test?: boolean } | null> {
   const h = String(host ?? "").toLowerCase().split(":")[0]!.replace(/^www\./, "");
   // Our own hosts. (Other *.rooflinewebsites.com subdomains are allowed, which lets us test end to end.)
   if (!h || /^rooflinewebsites\.com$|onrender\.com$|^localhost$|^127\.0\.0\.1$/.test(h)) return null;
   const r = (await pool.query(`SELECT c.prospect_id,
+      EXISTS (SELECT 1 FROM events e WHERE e.subject_type = 'prospect' AND e.subject_id = c.prospect_id::text AND e.track = 'e2e_test') AS test,
       (SELECT pv.token FROM previews pv WHERE pv.prospect_id = c.prospect_id AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1) AS token
     FROM customer_domains cd JOIN customers c ON c.id = cd.customer_id WHERE cd.domain = $1 AND cd.status IN ('pending','live')`, [h])).rows[0];
-  return r?.token ? { token: r.token, prospectId: Number(r.prospect_id) } : null;
+  return r?.token ? { token: r.token, prospectId: Number(r.prospect_id), test: !!r.test } : null;
 }

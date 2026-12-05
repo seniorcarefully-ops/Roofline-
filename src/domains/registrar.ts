@@ -84,6 +84,11 @@ export async function registerIncludedDomain(pool: pg.Pool, customerId: number, 
   if (!c || c.st !== "active") return { ok: false as const, error: "The free domain comes with an active plan." };
   if (await includedDomainUsed(pool, customerId)) return { ok: false as const, error: "Your included domain is already set up. Ask us if you need a change." };
 
+  return buyAndConnect(pool, customerId, domain);
+}
+
+/** Buy + DNS + connect, after eligibility was checked by the caller. */
+export async function buyAndConnect(pool: pg.Pool, customerId: number, domain: string) {
   const [offer] = await availableDomains([domain]);
   if (!offer) return { ok: false as const, error: "That name was just taken or isn't available at the normal price. Pick another." };
   const idem = randomUUID();
