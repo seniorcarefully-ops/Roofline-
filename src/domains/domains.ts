@@ -46,7 +46,11 @@ export async function connectDomain(pool: pg.Pool, customerId: number, input: st
     const created = await render("POST", `/services/${SERVICE()}/custom-domains`, { name: domain });
     renderId = (Array.isArray(created) ? created[0] : created)?.id ?? null;
   } catch (e) {
-    if (!/already|exists/i.test(String(e))) return { ok: false as const, error: "We couldn't add that domain right now. We've been notified." };
+    if (!/already|exists/i.test(String(e))) {
+      await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`, [String(customerId), `connect ${domain}: ${String(e)}`.slice(0, 300)]).catch(() => {});
+      console.error("connectDomain failed:", String(e));
+      return { ok: false as const, error: "We couldn't add that domain right now. We've been notified." };
+    }
   }
   await pool.query(`INSERT INTO customer_domains(customer_id, domain, render_id, status) VALUES ($1,$2,$3,'pending')
     ON CONFLICT (domain) DO UPDATE SET customer_id = EXCLUDED.customer_id, render_id = COALESCE(EXCLUDED.render_id, customer_domains.render_id), status = 'pending', last_error = NULL`,

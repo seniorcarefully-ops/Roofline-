@@ -212,6 +212,7 @@ try {
     if (sub === "options") console.log("E2E " + JSON.stringify(await R.availableDomains([name!])));
     else if (sub === "buy") console.log("E2E " + JSON.stringify(await R.buyAndConnect(pool, Number(c.id), name!)));
     else if (sub === "check") console.log("E2E " + JSON.stringify(await D.checkPendingDomains(pool)));
+    else if (sub === "connect") console.log("E2E " + JSON.stringify(await D.connectDomain(pool, Number(c.id), name!)));
     else if (sub === "cleanup") {
       const d = (await pool.query(`SELECT id, domain, render_id FROM customer_domains WHERE customer_id = $1 AND domain = $2`, [c.id, name])).rows[0];
       await R.pb(`/domain/updateAutoRenew/${name}`, { status: "off" }).catch((e) => console.log("autorenew", String(e)));
