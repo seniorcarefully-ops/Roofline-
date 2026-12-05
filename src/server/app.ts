@@ -246,7 +246,7 @@ export function createApp(pool: pg.Pool) {
         return send(res, 200, `self.addEventListener("install",e=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respondWith(fetch(e.request).catch(()=>new Response("<meta name=viewport content='width=device-width'><body style='font:17px system-ui;padding:40px'><h2>You're offline</h2><p>Connect to the internet and try again.</p>",{headers:{"Content-Type":"text/html"}})))});`,
           "text/javascript", { "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" });
-      const im = url.pathname.match(/^\/app\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon)\.png$/);
+      const im = url.pathname.match(/^\/app\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon|og)\.png$/);
       if (req.method === "GET" && im) {
         const { readFile } = await import("node:fs/promises"); const { fileURLToPath } = await import("node:url");
         const f = await readFile(fileURLToPath(new URL(`../assets/app/${im[1]}.png`, import.meta.url))).catch(() => null);
