@@ -110,6 +110,9 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
         if (!(o.amount_paid > 0)) break;
         const cu = await c.query(`SELECT id FROM customers WHERE stripe_customer_id = $1`, [o.customer]);
         if (!cu.rowCount) break;
+        // Every real payment, for the sales-tax reserve and finance reports (owner decision 2026-12-05).
+        await c.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('customer',$1,'payment','stripe',$2)`,
+          [String(cu.rows[0].id), { invoice: o.id, cents: o.amount_paid, tax_cents: o.tax ?? 0, livemode: event.livemode !== false }]);
         await c.query(`UPDATE referrals SET status = 'credited' WHERE referred_customer_id = $1 AND status = 'signed_up'`, [cu.rows[0].id]);
         await recomputeReferrerOf(c, o.customer);
         break;

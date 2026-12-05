@@ -69,7 +69,7 @@ button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border
 @media (max-width:640px){main{padding:36px 16px 72px}h1{font-size:34px}h2{font-size:21px}section{margin-top:48px}.card{padding:18px;border-radius:16px}header.top .in{padding:0 16px;gap:18px}.goal{grid-template-columns:repeat(2,1fr)}.goal b{font-size:24px}.card table{min-width:600px}}
 `;
 
-const NAV: [string, string][] = [["overview", "Overview"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
+const NAV: [string, string][] = [["overview", "Overview"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
 const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
@@ -121,6 +121,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 </section><section id="spending"><h2>Spending this month</h2><div style="height:16px"></div><div class="card"><table><tr><th>Service</th><th class="n">Spent (est.)</th><th class="n">Allowance</th><th class="n">Used</th></tr>
 ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%<div class="bar"><i style="width:${b.allow ? Math.min(100, Math.round(b.spent / b.allow * 100)) : 0}%"></i></div></td></tr>`).join("")}</table>
 <p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
+</section><section id="tax"><h2>Sales tax set aside</h2><p class="sub">Not charged to customers yet. Until Washington confirms whether our subscription is taxable, keep this much aside.</p><div class="card">${await taxReserveHtml(pool)}</div>
 </section><section id="health"><h2>Health</h2><div style="height:16px"></div><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
 <p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div></section>`;
   return PAGE("Business", overview + `<section id="pipeline"><h2>Pipeline</h2><p class="sub">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
@@ -154,6 +155,25 @@ async function emailPlanHtml(pool: pg.Pool) {
 ${h ? `<p class="f">All real campaigns: ${h.contacted.toLocaleString()} businesses contacted · ${h.sent.toLocaleString()} emails · replies ${pct(h.replies, h.contacted)} · <b>bounces ${pct(h.bounced, h.sent)}</b> (keep under 2%) · unsubscribes ${pct(h.unsubscribed, h.contacted)}</p>` : `<p class="f muted">Instantly numbers unavailable right now.</p>`}
 ${h && h.mailboxes < needNext ? `<p class="f"><b>Buy ${needNext - h.mailboxes} more mailboxes this month</b> so they finish warming up (about 3 weeks) before next month's target.</p>` : ""}
 <p class="muted f">Targets: ${P.EMAIL_TARGETS.map(([m, n]) => `${m.slice(5)}/${m.slice(2, 4)} ${(n / 1000).toFixed(1)}k`).join(" · ")} · then 45k/month. Worst case 0.2% close reaches ~1,000 customers by May 2028.</p>`;
+}
+
+/** Owner decision 2026-12-05: don't charge sales tax yet; reserve ~10% of Washington customers' real payments. */
+export const WA_TAX_RESERVE = 0.10;
+export async function taxReserve(pool: pg.Pool) {
+  const r = (await pool.query(`SELECT
+      COALESCE(sum((e.detail->>'cents')::int) FILTER (WHERE e.created_at >= date_trunc('month', now())), 0)::int AS month,
+      COALESCE(sum((e.detail->>'cents')::int), 0)::int AS total
+    FROM events e JOIN customers c ON c.id = e.subject_id::bigint LEFT JOIN prospects p ON p.id = c.prospect_id
+    WHERE e.track = 'payment' AND (e.detail->>'livemode')::boolean AND COALESCE(p.address, '') ~ ',\\s*WA\\s+\\d{5}'
+      AND NOT EXISTS (SELECT 1 FROM events t WHERE t.track = 'e2e_test' AND t.subject_type = 'prospect' AND t.subject_id = c.prospect_id::text)`)).rows[0];
+  return { waPaidMonth: r.month, waPaidTotal: r.total, reserveMonth: Math.round(r.month * WA_TAX_RESERVE), reserveTotal: Math.round(r.total * WA_TAX_RESERVE) };
+}
+async function taxReserveHtml(pool: pg.Pool) {
+  const t = await taxReserve(pool).catch(() => null);
+  if (!t) return `<p class="muted f">Unavailable right now.</p>`;
+  const m = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `<div class="goal"><div><b>${m(t.reserveMonth)}</b>set aside this month</div><div><b>${m(t.reserveTotal)}</b>set aside in total</div><div><b>${m(t.waPaidTotal)}</b>paid by Washington customers</div></div>
+<p class="muted f">${Math.round(WA_TAX_RESERVE * 100)}% of real payments from Washington businesses (rates vary by city, about 9–10.5%). Out-of-state customers aren't included. Owner tests excluded.</p>`;
 }
 
 /** Pilot A/B: even prospect ids see "first month free", odd see the standard offer (see offerFor). */
