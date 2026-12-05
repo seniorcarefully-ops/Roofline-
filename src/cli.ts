@@ -201,6 +201,16 @@ try {
       console.log("APOLOGY sent " + mid);
     }
   }
+  else if (cmd === "restore-check") {
+    // Backup restore test: compare row counts of key tables in the live DB and a restored copy (RESTORE_TEST_DATABASE_URL).
+    const url = process.env.RESTORE_TEST_DATABASE_URL; if (!url) throw new Error("RESTORE_TEST_DATABASE_URL not set");
+    const copy = new (await import("pg")).default.Pool({ connectionString: url });
+    const tables = ["prospects", "previews", "customers", "subscriptions", "events", "messages", "audit_findings", "billing_events"];
+    const out: Record<string, [number, number]> = {};
+    for (const t of tables) out[t] = [Number((await pool.query(`SELECT count(*) FROM ${t}`)).rows[0].count), Number((await copy.query(`SELECT count(*) FROM ${t}`)).rows[0].count)];
+    await copy.end();
+    console.log("RESTORE_CHECK " + JSON.stringify(out));
+  }
   else if (cmd === "reaudit-sample") {
     // Owner review: re-audit a few previewed prospects that have problems a screenshot can show, then print their audit links.
     const n = Number(args[0] ?? 3);
