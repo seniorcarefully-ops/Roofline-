@@ -13,7 +13,8 @@ async function saveSecret(pool: pg.Pool, name: string, value: string) {
 }
 
 export const WEBHOOK_EVENTS = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated",
-  "customer.subscription.deleted", "invoice.payment_failed", "invoice.paid"];
+  "customer.subscription.deleted", "invoice.payment_failed", "invoice.paid",
+  "customer.subscription.trial_will_end", "charge.dispute.created"];
 
 /**
  * One-time live setup, run as a Render job (the server holds the live key; it is never printed).
@@ -34,6 +35,10 @@ export async function stripeLiveSetup(pool: pg.Pool, baseUrl: string) {
     hook = await stripe("POST", "/v1/webhook_endpoints", { url, enabled_events: WEBHOOK_EVENTS, description: "Roofline server" });
     await saveSecret(pool, "stripe_webhook_secret", hook.secret);
     webhook = "created";
+  } else if (WEBHOOK_EVENTS.some((e) => !(hook.enabled_events ?? []).includes(e))) {
+    // Keep the existing endpoint (and its secret); just subscribe it to events added since.
+    await stripe("POST", `/v1/webhook_endpoints/${hook.id}`, { enabled_events: WEBHOOK_EVENTS });
+    webhook = "events updated";
   }
 
   // Customers can update cards and see invoices, but cancel only through our dashboard (save offers).

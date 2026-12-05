@@ -28,10 +28,20 @@ export async function createCheckout(opts: {
     allow_promotion_codes: "true",
     metadata: meta,
     subscription_data: { metadata: { ...meta, preorder: opts.trialEnd ? "true" : undefined }, ...(opts.trialEnd ? { trial_end: String(opts.trialEnd) } : {}), ...(opts.trialDays ? { trial_period_days: String(opts.trialDays) } : {}) },
+    // Clear renewal terms right above the pay button (owner decision 2026-12-05).
+    custom_text: { submit: { message: renewalText(opts.service, opts.baseUrl, { preorder: !!opts.trialEnd, trialDays: opts.trialDays }) } },
     success_url: opts.successUrl ?? `${opts.baseUrl}/purchase/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: opts.cancelUrl ?? `${opts.baseUrl}/purchase/canceled${opts.previewToken ? `?t=${opts.previewToken}` : ""}`,
   });
   return { id: s.id, url: s.url };
+}
+
+/** Plain renewal disclosure shown above the Stripe pay button. Pure, tested. */
+export function renewalText(service: Service, baseUrl: string, o: { preorder?: boolean; trialDays?: number } = {}) {
+  const price = `$${SERVICES[service].cents / 100}/month`;
+  const first = o.preorder ? "Pre-order: nothing is charged until this service starts, and we'll email you first. Then "
+    : o.trialDays ? `Free for ${o.trialDays} days (we'll email you before your first charge), then ` : "";
+  return `${first}${price}, charged to this card and renewing every month until you cancel. Cancel anytime from your dashboard. Terms: ${baseUrl}/terms`;
 }
 
 /** Self-service billing (cancel, update card, invoices). */

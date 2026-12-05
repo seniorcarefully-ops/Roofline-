@@ -225,19 +225,39 @@ ${opts.error ? `<p style="margin:0;font-weight:600;color:#b91c1c">${esc(opts.err
 ` + foot(brand);
 }
 
+// Legal identity on Terms/Privacy (owner 2026-12-05: Roofline Websites is a trade name of Carefinder; set LEGAL_ENTITY to the exact registered name).
+const LEGAL_ENTITY = process.env.LEGAL_ENTITY ?? "Carefinder";
+const POSTAL = "PO Box 2106, Woodinville, WA 98072";
+const CONTACT_EMAIL = "hello@rooflinewebsites.com";
+
 export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
   const n = esc(brand.name);
   const body = kind === "privacy" ? `
-<h1>Privacy Policy</h1><p>Last updated November 19, 2026.</p>
+<h1>Privacy Policy</h1><p>Last updated December 5, 2026. ${n} is a trade name of ${esc(LEGAL_ENTITY)}, ${esc(POSTAL)}.</p>
 <h2>What we collect</h2><p>Business information that is publicly available (such as your business name, phone number, address, website and Google reviews), information you give us (such as your name, email, cell number and requests), and basic usage data when you visit our pages.</p>
 <h2>How we use it</h2><p>To build and show you a website preview, to communicate with you by email and text about that preview and our services, to provide and support the services you buy, and to process payments through our payment provider.</p>
 <h2>Text messaging</h2><p><b>We do not sell, rent, or share your mobile number or text messaging consent with third parties or affiliates for their marketing purposes.</b> Mobile information is shared only with service providers that help us deliver messages and run our services (for example, our messaging provider), and only for that purpose.</p>
 <h2>Service providers</h2><p>We use trusted providers for hosting, email delivery, text messaging, payments and data lookups. They may process data on our behalf under their own security obligations.</p>
 <h2>Your choices</h2><p>Reply STOP to any text to opt out. Use the unsubscribe link in any email. You can ask us to delete your information by replying to any of our messages.</p>
+<h2>Payments</h2><p>Payments are processed by Stripe. We never see or store your full card number.</p>
+<h2>Leads from your website</h2><p>When a homeowner contacts you through a website we host, we store their message and contact details only to deliver them to you and show them in your dashboard. We don't sell them or use them for our own marketing.</p>
+<h2>How long we keep it</h2><p>We keep account and billing records as long as you're a customer and as long afterward as needed for legal, tax and accounting purposes. Preview information for businesses that don't become customers is deleted on request.</p>
+<h2>Cookies</h2><p>We use only the cookies needed to keep you logged in and to run the site. We don't use advertising cookies.</p>
 <h2>Security</h2><p>We use encryption in transit (HTTPS) and limit access to personal information.</p>
-<h2>Contact</h2><p>Reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
-<h1>Terms &amp; SMS Terms</h1><p>Last updated November 19, 2026.</p>
+<h2>Changes</h2><p>If we make material changes to this policy, we'll update the date above and, for customers, email you.</p>
+<h2>Contact</h2><p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, write to ${esc(POSTAL)}, reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
+<h1>Terms &amp; SMS Terms</h1><p>Last updated December 5, 2026.</p>
+<h2>Who we are</h2><p>${n} is a trade name of ${esc(LEGAL_ENTITY)}, ${esc(POSTAL)}. Contact us at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. These terms apply to businesses that use our services; by subscribing you agree to them.</p>
 <h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($150/month) and AI missed-call texting with automated Google review requests ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
+<h2 id="billing">Automatic renewal and billing</h2><ul>
+<li><b>Each subscription renews automatically every month</b> and is charged to the card you added at checkout, on the same day each month, until you cancel.</li>
+<li><b>Free month:</b> if your offer includes a free first month, we email you a few days before your first charge. Cancel before then and you pay nothing.</li>
+<li><b>Pre-orders:</b> services marked "available starting" are not charged until they start for you. We email you before billing begins.</li>
+<li><b>Cancel anytime online</b> from your dashboard (Settings → Plan). No phone call or notice period. Your service continues through the end of the month you've paid for, and no further charges are made.</li>
+<li><b>Refunds:</b> monthly charges aren't refunded for partial months. If something went wrong on our side, contact us and we'll make it right.</li>
+<li><b>Price changes:</b> we'll email you at least 30 days before any price change takes effect. You can cancel before then.</li>
+<li><b>Failed payments:</b> our payment processor retries automatically and emails you to update your card. If payment can't be collected, we may pause the service until it is.</li>
+<li><b>Taxes:</b> prices don't include sales tax. If tax applies where you are, we'll show it before you're charged.</li></ul>
 <h2>SMS program</h2><ul>
 <li><b>Program:</b> ${n} website preview and customer messages.</li>
 <li><b>What you'll receive:</b> your website preview link, answers to your questions, follow-ups about your preview, and service and account messages if you become a customer.</li>
@@ -266,6 +286,11 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <li><b>Applies to:</b> the $150/month website plan only, not add-ons. Credit has no cash value and can't be transferred.</li>
 <li><b>Changes:</b> we may change or end the program with 30 days' notice; credits already active continue under the terms in place when they were earned until that referral cancels.</li></ul>
 <h2>Edits</h2><p>Unlimited small edits (services, hours, wording, phone, service areas, photos) are included with the website plan. Bigger projects, such as new pages or a full redesign, are quoted before any work.</p>
+<h2>Your content and information</h2><p>You're responsible for the information on your website being accurate (for example your license, insurance, services and prices) and for having the right to use photos and logos you send us. We build your site from public information and what you give us, and we'll correct anything you tell us is wrong. We may decline content that is unlawful or misleading.</p>
+<h2>No guarantees of results</h2><p>We work to make your website fast, clear and easy to contact you through, but we don't guarantee a number of calls, leads, jobs, reviews or search rankings. Results depend on your market, competition and reviews.</p>
+<h2>Availability</h2><p>We aim to keep your website online at all times, but service may occasionally be interrupted for maintenance or by problems with our hosting, email, payment or phone providers.</p>
+<h2>Limitation of liability</h2><p>To the extent the law allows, our total liability for any claim relating to the services is limited to the amount you paid us in the three months before the claim, and we aren't liable for lost profits or indirect damages.</p>
+<h2>Changes and disputes</h2><p>We may update these terms; we'll email customers about material changes at least 30 days before they apply. If you have a problem, contact us first and we'll try to resolve it. These terms are governed by the laws of the State of Washington.</p>
 <h2>Privacy</h2><p>See our <a href="/privacy">Privacy Policy</a>.</p>`;
   return head(brand, `${kind === "privacy" ? "Privacy Policy" : "Terms & SMS Terms"} · ${brand.name}`, `${brand.name} ${kind}`) +
     `<div class="sky">${navBar(brand)}</div><div class="doc">${body}</div>` + foot(brand);
