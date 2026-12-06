@@ -117,7 +117,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
 </section><section id="checkpoints"><h2>Launch checkpoints</h2><p class="sub">Weeks 2, 4 and 8. You get an email if one falls behind.</p><div class="card">${await (await import("../owner/checkpoints.js")).checkpointsHtml(pool)}</div>
 </section><section id="email"><h2>Email plan</h2><p class="sub">Email carries the goal. Calls are upside.</p><div class="card">${await emailPlanHtml(pool)}</div>
-</section><section id="offer"><h2>Offer test</h2><p class="sub">$150 now vs. first month free.</p><div class="card">${await offerTestHtml(pool)}</div>
+</section><section id="offer"><h2>Offer test</h2><p class="sub">$120 now vs. first month free.</p><div class="card">${await offerTestHtml(pool)}</div>
 </section><section id="spending"><h2>Spending this month</h2><div style="height:16px"></div><div class="card"><table><tr><th>Service</th><th class="n">Spent (est.)</th><th class="n">Allowance</th><th class="n">Used</th></tr>
 ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent)}</td><td class="n">${money(b.allow)}</td><td class="n">${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%<div class="bar"><i style="width:${b.allow ? Math.min(100, Math.round(b.spent / b.allow * 100)) : 0}%"></i></div></td></tr>`).join("")}</table>
 <p class="muted f">Estimates from list prices. Allowance = the larger of the starting amount or a share of revenue; prospecting pauses at 100%.</p></div>
@@ -189,6 +189,6 @@ async function offerTestHtml(pool: pg.Pool) {
     FROM p GROUP BY offer ORDER BY offer`)).rows;
   const pct = (a: number, b: number) => (b ? `${(a / b * 100).toFixed(2)}%` : "–");
   return `<table><tr><th>Offer</th><th>Emailed</th><th>Viewed audit</th><th>Clicked buy</th><th>Signed up</th><th>Paying</th><th>Paying rate</th></tr>
-${rows.map((r: any) => `<tr><td>${r.offer === "trial" ? "First month free" : "$150 now"}</td><td class="n">${r.emailed}</td><td class="n">${r.audit_views}</td><td class="n">${r.checkouts}</td><td class="n">${r.signed_up}</td><td class="n">${r.paying}</td><td class="n">${pct(r.paying, r.emailed)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No emails sent yet.</td></tr>`}</table>
+${rows.map((r: any) => `<tr><td>${r.offer === "trial" ? "First month free" : "$120 now"}</td><td class="n">${r.emailed}</td><td class="n">${r.audit_views}</td><td class="n">${r.checkouts}</td><td class="n">${r.signed_up}</td><td class="n">${r.paying}</td><td class="n">${pct(r.paying, r.emailed)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No emails sent yet.</td></tr>`}</table>
 <p class="muted f">"Paying" counts free-month customers only after their first real payment, so the fair comparison is ~30 days after sending.</p>`;
 }

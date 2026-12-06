@@ -12,7 +12,7 @@ const brand = { name: "Roofline Websites", domain: "rooflinewebsites.com", color
 describe("renewal disclosure", () => {
   it("states price, monthly renewal, how to cancel, and terms", () => {
     const t = renewalText("website", "https://rooflinewebsites.com");
-    expect(t).toContain("$150/month");
+    expect(t).toContain("$120/month");
     expect(t).toMatch(/renewing every month until you cancel/);
     expect(t).toContain("Cancel anytime from your dashboard");
     expect(t).toContain("https://rooflinewebsites.com/terms");

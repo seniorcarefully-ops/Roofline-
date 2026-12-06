@@ -47,7 +47,7 @@ export async function reviewPreview(htmlPath: string, brief: import("./brief.js"
         cardsNoImg: Array.from(document.querySelectorAll('.card')).filter(function(c){return !c.querySelector('img')}).map(function(c){return (c.innerText||'').trim().slice(0,40)}),
         imgsBroken: Array.from(document.images).filter(function(i){return !i.complete || i.naturalWidth===0}).map(function(i){return (i.currentSrc||i.src).slice(0,90)}),
         siteText: (function(){ var m=(document.querySelector("main")||document.body).cloneNode(true); var r=m.querySelector("#reviews .revs"); if(r) r.remove(); return m.innerText + " " + document.querySelector("footer").innerText; })(),
-        priceVisible: ((x) => x.indexOf("$150/month") >= 0)((document.querySelector('#rl-bar')||{}).innerText||""),
+        priceVisible: ((x) => x.indexOf("$120/month") >= 0)((document.querySelector('#rl-bar')||{}).innerText||""),
         forms: Array.from(document.forms).map(function(f){return {preview: f.dataset.preview, action: f.getAttribute("action")}}),
         buy: (document.querySelector('#rl-bar a')||{}).href || "",
         barVisible: (function(){var e=document.querySelector('#rl-bar'); if(!e) return false; var r=e.getBoundingClientRect(); return r.height>0 && r.top < window.innerHeight})()

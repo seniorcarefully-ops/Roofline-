@@ -29,7 +29,7 @@ async function upsertCustomer(db: Db, stripeCustomerId: string, livemode: boolea
   return Number(r.rows[0].id);
 }
 
-/** If this Stripe customer was referred, bring the referrer's $25/referral discount up to date. */
+/** If this Stripe customer was referred, bring the referrer's $20/referral discount up to date. */
 async function recomputeReferrerOf(db: Db, stripeCustomerId: string) {
   const r = await db.query(`SELECT r.referrer_customer_id FROM referrals r JOIN customers c ON c.id = r.referred_customer_id
     WHERE c.stripe_customer_id = $1`, [stripeCustomerId]);
@@ -80,7 +80,7 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
           const rc = await c.query(`SELECT id FROM customers WHERE referral_code = $1 AND id <> $2`, [ref, newCid]);
           if (rc.rowCount) {
             await c.query(`INSERT INTO referrals(referrer_customer_id, referred_customer_id) VALUES ($1,$2) ON CONFLICT (referred_customer_id) DO NOTHING`, [rc.rows[0].id, newCid]);
-            // The referrer's $25/mo credit starts once this customer's first invoice is paid (invoice.paid below).
+            // The referrer's $20/mo credit starts once this customer's first invoice is paid (invoice.paid below).
           }
         }
         if (pid) {

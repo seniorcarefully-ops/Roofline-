@@ -288,7 +288,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 <p class="hi">${hi}</p>
 <h1>I built ${c} a new website.</h1>
 <p>${d.template === "website_audit" ? "Below is a short audit of your current site, and the new one I built to fix it." : "It's built from your public business info and ready to see."}</p>
-<a class="btn" href="${previewHref}">See your new website</a>${d.offer === "trial" ? `<p class="trial">First month free · then $150/month · cancel anytime</p>` : ""}</div>
+<a class="btn" href="${previewHref}">See your new website</a>${d.offer === "trial" ? `<p class="trial">First month free · then $120/month · cancel anytime</p>` : ""}</div>
 <a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website">` : ""}</div></a>
 </div></div>
 ${verdictCard(d, c)}
@@ -349,7 +349,7 @@ function reviewsSection(d: OptinData, c: string) {
 </div></section>`;
 }
 
-/** What $150/month buys, each item tied to the problem it solves. Only things the product does today; the add-on is labelled as a pre-order. */
+/** What $120/month buys, each item tied to the problem it solves. Only things the product does today; the add-on is labelled as a pre-order. */
 function valueSection(d: OptinData) {
   const items: [string, string][] = [
     ["A site built to get calls", "Tap-to-call button and an estimate form on every page, designed for phones first."],
@@ -359,7 +359,7 @@ function valueSection(d: OptinData) {
     ["A free .com domain", "Or connect the one you already own. Either way it's yours."],
     ["Yours to keep", "No contract. Cancel anytime and download your whole site."],
   ];
-  return `<section class="value"><div class="wrap"><span class="kicker">What you get</span><h2>Everything for $150/month.</h2>
+  return `<section class="value"><div class="wrap"><span class="kicker">What you get</span><h2>Everything for $120/month.</h2>
 <p class="sub">$0 upfront${d.offer === "trial" ? ", first month free" : ""}, cancel anytime. ${d.niche === "roofing" ? "One extra roofing job a year more than covers it." : "One extra job a year more than covers it."}</p>
 <div class="vals">${items.map(([h, t]) => `<div><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join("")}</div>
 <div class="addon"><span class="tag soon">Optional add-on · $200/month · starts January 2027</span><p><b>Missed-call texting + automatic review requests.</b> When you miss a call, the caller gets a text right away so the job doesn't go to someone else. And your past and new customers get asked for a Google review automatically. Pre-order now; nothing is charged until it starts.</p></div>
@@ -373,7 +373,7 @@ function faqSection(d: OptinData) {
     ["How long have you been in business?", `Our team has been building websites for decades. Roofline is our service built just for ${nichePlural[d.niche] ?? "local businesses"}, which is why there's no setup fee and you can cancel anytime: you can judge us by the site we already built for you.`],
     ["Can you show me other sites you've built, or references?", `We'd rather show you yours: it's already built and ready to look through. As customers agree to share their sites, we'll list them here.`],
     ["Will I own my website and domain?", `Yes. Your domain is yours, and so is your website: your words, photos, logo and the site itself. You can download your complete site anytime from your dashboard.`],
-    ["What does it cost, upfront and monthly?", `$0 upfront. ${trial ? "Your first month is free, then $150/month." : "$150/month."} Cancel anytime. Included: hosting, security (HTTPS), unlimited small edits, your leads dashboard, and a free .com domain.`],
+    ["What does it cost, upfront and monthly?", `$0 upfront. ${trial ? "Your first month is free, then $120/month." : "$120/month."} Cancel anytime. Included: hosting, security (HTTPS), unlimited small edits, your leads dashboard, and a free .com domain.`],
     ["If I leave, can I take my website to another host?", `Yes. Download your full site as one file that works with any web host, and we'll transfer your domain to you. No fees, no hoops.`],
     ["How do I make changes?", `Ask in your dashboard in plain words ("add metal roofing", "update our hours") or just reply to my email. Unlimited small edits are included. Bigger projects, like new pages, are quoted first.`],
   ];

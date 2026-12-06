@@ -133,7 +133,7 @@ const foot = (brand: Brand) => `<footer><div class="wrap">
 export function renderHome(brand: Brand, niche: string, opts: { sent?: boolean; error?: string } = {}): string {
   const w = words(niche);
   const W = w.one[0]!.toUpperCase() + w.one.slice(1);
-  return head(brand, `${brand.name} · Websites built only for ${w.many}`, `${brand.name} builds and manages websites only for ${w.many}. $150/month, no setup fee, cancel anytime.`) + `
+  return head(brand, `${brand.name} · Websites built only for ${w.many}`, `${brand.name} builds and manages websites only for ${w.many}. $120/month, no setup fee, cancel anytime.`) + `
 <div class="sky">
 <span class="cloud" style="width:520px;height:160px;left:6%;top:120px"></span>
 <span class="cloud" style="width:420px;height:140px;right:4%;top:60px;animation-duration:80s"></span>
@@ -141,7 +141,7 @@ ${navBar(brand)}
 <div class="hero"><div class="wrap">
 <span class="pill"><b>New</b> We build your site before you even ask</span>
 <h1>Websites built only for ${esc(w.many)}.</h1>
-<p>A premium, mobile-first website for your ${esc(w.trade)} business, built from your real reviews and info. <b>$150/month.</b> No setup fee. Cancel anytime.</p>
+<p>A premium, mobile-first website for your ${esc(w.trade)} business, built from your real reviews and info. <b>$120/month.</b> No setup fee. Cancel anytime.</p>
 <div class="cta"><a class="btn accent" href="#get">Get my free preview</a><a class="btn ghost" href="#examples">See an example</a></div>
 <div class="stage">
 <div class="browser"><div class="bar"><i></i><i></i><i></i><span>your${esc(w.trade)}company.com</span></div><div class="frame"><iframe src="/demo" title="Demo website" loading="lazy" tabindex="-1"></iframe></div><span class="demo-tag">Demo business</span></div>
@@ -156,7 +156,7 @@ ${navBar(brand)}
 <article class="plan featured">
 <span class="ptag">Start here · Managed website</span>
 <h3>Get found and get the call.</h3>
-<div class="amt">$150<small>&nbsp;/ month</small></div>
+<div class="amt">$120<small>&nbsp;/ month</small></div>
 <p class="why">When a homeowner searches for a ${esc(w.one)}, your site is your first impression. Ours are built to make calling you the obvious next step.</p>
 <ul>
 <li><span><b>More calls from your site</b>: tap-to-call and an estimate button on every screen</span></li>
@@ -196,7 +196,7 @@ ${personaPhoto(niche) ? `<div class="portrait"><img src="/assets/persona/${niche
 <h2>${esc(w.trade[0]!.toUpperCase() + w.trade.slice(1))} runs in the family.</h2>
 <p>${PERSONA.first}'s dad was a ${esc(w.person)}. So was his grandpa, and his great-grandpa before him.</p>
 <p>${PERSONA.first}? He builds websites. Just for ${esc(w.many)}.</p>
-<p>That's the whole idea behind ${esc(brand.name)}: one trade, done right. We know what a ${esc(w.one)}'s customers look for, so every site we build is made to turn visitors into calls. Smart automation does the heavy lifting, which is how we build your site before you ask and keep it at $150 a month.</p>
+<p>That's the whole idea behind ${esc(brand.name)}: one trade, done right. We know what a ${esc(w.one)}'s customers look for, so every site we build is made to turn visitors into calls. Smart automation does the heavy lifting, which is how we build your site before you ask and keep it at $120 a month.</p>
 <p class="sig">${PERSONA.first} &amp; the ${esc(brand.name)} team</p></div></div></section>
 
 <section id="how"><div class="wrap center">
@@ -254,7 +254,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>Contact</h2><p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, write to ${esc(POSTAL)}, reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
 <h1>Terms &amp; SMS Terms</h1><p>Last updated December 5, 2026.</p>
 <h2>Who we are</h2><p>${n} is a trade name of ${esc(LEGAL_ENTITY)}, ${esc(POSTAL)}. Contact us at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. These terms apply to businesses that use our services; by subscribing you agree to them.</p>
-<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($150/month) and AI missed-call texting with automated Google review requests ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
+<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($120/month) and AI missed-call texting with automated Google review requests ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
 <h2 id="billing">Automatic renewal and billing</h2><ul>
 <li><b>Each subscription renews automatically every month</b> and is charged to the card you added at checkout, on the same day each month, until you cancel.</li>
 <li><b>Free month:</b> if your offer includes a free first month, we email you a few days before your first charge. Cancel before then and you pay nothing.</li>
@@ -285,11 +285,11 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <li>If you cancel and don't ask for a transfer, we keep it registered for at least 30 days so you can claim it, then may let it lapse.</li>
 <li>Premium or higher-priced names aren't included. Domains you already own can be connected free.</li></ul>
 <h2 id="referrals">Referral program</h2><ul>
-<li><b>Credit:</b> for each business you refer that subscribes to the managed website using your referral link, pays its first invoice, and keeps an active subscription, you receive $25 off your monthly website bill.</li>
-<li><b>Maximum:</b> credit is capped at 6 active referrals ($150/month), which makes your website $0/month. Additional referrals do not create a balance, cash, or credit toward other services.</li>
-<li><b>If a referral cancels:</b> that referral's $25 credit ends from your next bill. We'll email you when your credit changes.</li>
+<li><b>Credit:</b> for each business you refer that subscribes to the managed website using your referral link, pays its first invoice, and keeps an active subscription, you receive $20 off your monthly website bill.</li>
+<li><b>Maximum:</b> credit is capped at 6 active referrals ($120/month), which makes your website $0/month. Additional referrals do not create a balance, cash, or credit toward other services.</li>
+<li><b>If a referral cancels:</b> that referral's $20 credit ends from your next bill. We'll email you when your credit changes.</li>
 <li><b>Eligibility:</b> your own website subscription must be active. Referrals must be separate, real businesses that are not already customers; self-referrals and duplicate or fake accounts don't qualify and may be reversed.</li>
-<li><b>Applies to:</b> the $150/month website plan only, not add-ons. Credit has no cash value and can't be transferred.</li>
+<li><b>Applies to:</b> the $120/month website plan only, not add-ons. Credit has no cash value and can't be transferred.</li>
 <li><b>Changes:</b> we may change or end the program with 30 days' notice; credits already active continue under the terms in place when they were earned until that referral cancels.</li></ul>
 <h2>Edits</h2><p>Unlimited small edits (services, hours, wording, phone, service areas, photos) are included with the website plan. Bigger projects, such as new pages or a full redesign, are quoted before any work.</p>
 <h2>Your content and information</h2><p>You're responsible for the information on your website being accurate (for example your license, insurance, services and prices) and for having the right to use photos and logos you send us. We build your site from public information and what you give us, and we'll correct anything you tell us is wrong. We may decline content that is unlawful or misleading.</p>
@@ -450,15 +450,15 @@ ${navBar(brand, [...offer.steps.map((st, i) => [`/#${st.id}`, `${i + 1} · ${st.
 ${steps}
 <section id="refer" class="refer"><div class="wrap refer-grid">
 <div><span class="kicker">Referral program</span><h2>Refer 6. Pay $0.</h2>
-<p>Know another business that needs a website? For every business you refer that signs up and stays, you get <b>$25 off your monthly bill</b>. Reach <b>6 active referrals and your website is $0/month</b>.</p>
+<p>Know another business that needs a website? For every business you refer that signs up and stays, you get <b>$20 off your monthly bill</b>. Reach <b>6 active referrals and your website is $0/month</b>.</p>
 <p class="fine">Terms and conditions apply. <a href="/terms#referrals">See referral terms</a>.</p></div>
-<div class="ladder">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<div class="rung${n === 6 ? " free" : ""}"><b>${n}</b><span>referral${n === 1 ? "" : "s"}</span><i>$${150 - n * 25}/mo</i></div>`).join("")}</div>
+<div class="ladder">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<div class="rung${n === 6 ? " free" : ""}"><b>${n}</b><span>referral${n === 1 ? "" : "s"}</span><i>$${120 - n * 20}/mo</i></div>`).join("")}</div>
 </div></section>
 <section id="faq" class="faq2"><div class="wrap">
 <span class="kicker">Questions</span><h2>Good questions</h2>
 ${([
   ["Do I really see the site before paying?", "Yes. We build your website first from your public business info and send you a private preview. You only pay if you want it."],
-  ["What does $150/month include?", "Your website on your own domain, hosting, security (HTTPS), your estimate form with leads emailed to you, a dashboard with every lead, and unlimited small edits. No setup fee, no contract."],
+  ["What does $120/month include?", "Your website on your own domain, hosting, security (HTTPS), your estimate form with leads emailed to you, a dashboard with every lead, and unlimited small edits. No setup fee, no contract."],
   ["How do I make changes?", "Ask in your dashboard (or reply to any of our emails): new services, hours, wording, phone, service areas, photos. Small edits are unlimited. Bigger projects like new pages or a redesign are quoted first."],
   ["Where do my leads go?", "Every estimate request goes straight to your email, and you can see all of them in your dashboard. You choose the email."],
   ["Can I keep my domain?", "Yes. You keep your domain, and we walk you through connecting it."],

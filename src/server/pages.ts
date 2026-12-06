@@ -110,7 +110,7 @@ export function canceledPage(brand: Brand, previewUrl: string | null) {
     heading: "No problem. Your site is still here.",
     lead: "You weren't charged. Your preview link keeps working, so come back whenever you're ready.",
     icon: "info",
-    body: `<h2>Have a question first?</h2><p style="margin:0 0 20px;color:var(--ink2)">Reply to the text or email you got from us and a real answer comes right back. $150/month, no setup fee, cancel anytime, free edits.</p>`,
+    body: `<h2>Have a question first?</h2><p style="margin:0 0 20px;color:var(--ink2)">Reply to the text or email you got from us and a real answer comes right back. $120/month, no setup fee, cancel anytime, free edits.</p>`,
     actions: previewUrl ? [{ href: previewUrl, label: "Back to your site", primary: true }] : [],
   });
 }

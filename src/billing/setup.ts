@@ -27,6 +27,24 @@ export async function ensureCatalog(): Promise<Record<string, string>> {
   return out;
 }
 
+/**
+ * Owner-approved price change: create a new monthly price at the catalog amount on the same product,
+ * move the lookup key to it, and archive the old price. Existing subscriptions keep their current price.
+ */
+export async function repriceService(service: keyof typeof SERVICES) {
+  const s = SERVICES[service];
+  const found = await stripe("GET", "/v1/prices", { "lookup_keys[]": s.lookupKey, active: "true" });
+  const old = found.data[0];
+  if (!old) throw new Error(`no active price for ${s.lookupKey}`);
+  if (old.unit_amount === s.cents) return { unchanged: true, price: old.id };
+  const price = await stripe("POST", "/v1/prices", {
+    product: typeof old.product === "string" ? old.product : old.product.id, currency: "usd", unit_amount: s.cents,
+    recurring: { interval: "month" }, lookup_key: s.lookupKey, transfer_lookup_key: "true", metadata: { service },
+  }, `reprice:${s.lookupKey}:${s.cents}`);
+  await stripe("POST", `/v1/prices/${old.id}`, { active: "false" });
+  return { unchanged: false, from: old.unit_amount, to: s.cents, price: price.id, archived: old.id };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   ensureCatalog().then((c) => console.log(c));
 }

@@ -3,7 +3,7 @@ import { roofing } from "./roofing.js";
 
 /**
  * DRAFT niche for testing the multi-niche engine. Brand name is a placeholder
- * (not approved); no domain yet. Prices are the approved $150/$200.
+ * (not approved); no domain yet. Prices are the approved $120/$200.
  */
 export const leakDetection: NicheConfig = {
   niche: "leak_detection",
@@ -51,7 +51,7 @@ export const leakDetection: NicheConfig = {
           "<b>Clear services</b>: slab leaks, water lines, pools, non-invasive detection, whatever you actually do",
           "<b>Already built for you</b>: we make it from your public info, you see it before you pay",
           "<b>Zero upkeep</b>: hosting, security and free edits whenever you ask"],
-        price: "$150", per: "/ month", note: "No setup fee. Keep your domain. Cancel anytime.", cta: "See my free preview", visual: "website" },
+        price: "$120", per: "/ month", note: "No setup fee. Keep your domain. Cancel anytime.", cta: "See my free preview", visual: "website" },
       { id: "texting", chip: "Never miss a leak call", tag: "AI missed-call texting", title: "Every leak is urgent. Answer like it.",
         lead: "You're under a house or on a job when the phone rings. A homeowner watching water spread won't wait. They call the next company. This keeps them with you.",
         how: ["<b>Texts every missed caller back in seconds</b>, day or night",

@@ -1,7 +1,7 @@
 import type pg from "pg";
 
 /**
- * "First month free" customers get one email about 3 days before their first $150 charge
+ * "First month free" customers get one email about 3 days before their first $120 charge
  * (Stripe sends customer.subscription.trial_will_end). Owner test customers are never emailed.
  */
 export async function trialEndingReminder(pool: pg.Pool, sub: any) {
@@ -15,7 +15,7 @@ export async function trialEndingReminder(pool: pg.Pool, sub: any) {
   const base = process.env.APP_BASE_URL ?? "https://rooflinewebsites.com";
   const text = `Hi,
 
-A quick heads-up: your free month of Roofline Websites ends on ${when}. After that, your plan continues at $150/month, charged to the card you added.
+A quick heads-up: your free month of Roofline Websites ends on ${when}. After that, your plan continues at $120/month, charged to the card you added.
 
 Want to keep your website? There's nothing to do.
 Want to stop? Cancel anytime from your dashboard before ${when} and you won't be charged: ${base}/dashboard

@@ -30,7 +30,7 @@ describe("dashboard", () => {
     const ck = r.headers.get("set-cookie")!.split(";")[0]!;
     expect(await useLoginToken(pool, "tok_aaaaaaaaaaaaaaaaaaaaaaaa")).toBeNull();        // single use
     const page = await (await fetch(`${base}/dashboard`, { headers: { cookie: ck } })).text();
-    expect(page).toContain("Results &amp; leads"); expect(page).toContain("save $25/month"); expect(page).toContain("6 more to $0");
+    expect(page).toContain("Results &amp; leads"); expect(page).toContain("save $20/month"); expect(page).toContain("6 more to $0");
     const s = await fetch(`${base}/dashboard/settings`, { method: "POST", redirect: "manual", headers: { cookie: ck, "content-type": "application/x-www-form-urlencoded" }, body: "lead_email=Leads%40Roofer.test&lead_phone=" });
     expect(s.status).toBe(302);
     expect((await pool.query(`SELECT lead_email FROM customers WHERE id=1`)).rows[0].lead_email).toBe("leads@roofer.test");
@@ -151,7 +151,7 @@ describe("cost budgets", () => {
   it("scales allowances with revenue and prices Claude usage", async () => {
     const { allowance, anthropicCents } = await import("../src/costs/meter.js");
     expect(allowance("anthropic", 0)).toBe(5000);                    // $50 floor before revenue
-    expect(allowance("anthropic", 100 * 15000)).toBe(150000);        // 100 customers -> 10% of $15k = $1,500
+    expect(allowance("anthropic", 100 * 12000)).toBe(120000);        // 100 customers -> 10% of $15k = $1,500
     expect(anthropicCents({ input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(600);   // $4 + $2
   });
   it("records costs and pauses prospecting when over budget", async () => {
@@ -326,7 +326,7 @@ describe("state-based AI disclosure", () => {
 describe("owner alerts", () => {
   it("handles sales, cancellations, hot leads and the daily summary without errors", async () => {
     const A = await import("../src/owner/alerts.js");
-    await A.alertForStripeEvent(pool, { type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_t", mode: "subscription", customer: "cus_test1", amount_total: 15000, metadata: { service: "website" } } } });
+    await A.alertForStripeEvent(pool, { type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_t", mode: "subscription", customer: "cus_test1", amount_total: 12000, metadata: { service: "website" } } } });
     await A.alertForStripeEvent(pool, { type: "customer.subscription.deleted", livemode: false, data: { object: { id: "sub_t", customer: "cus_test1", metadata: {} } } });
     const pid = (await pool.query(`SELECT id FROM prospects ORDER BY id DESC LIMIT 1`)).rows[0]?.id;
     if (pid) await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail, created_at) VALUES ('prospect',$1,'checkout_started','visitor','{}', now() - interval '2 hours')`, [String(pid)]);

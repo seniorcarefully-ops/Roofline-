@@ -7,7 +7,7 @@ const ctx = (o: Partial<InboundContext> = {}): InboundContext => ({
   previewUrl: "https://rooflinewebsites.com/p/tok", optInUrl: null, smsPermission: false, history: [], today: "2026-11-19", ...o });
 
 describe("reply guard", () => {
-  it("allows approved prices", () => expect(guardReply("It's $150/month, cancel anytime.", ctx())).toBeTruthy());
+  it("allows approved prices", () => expect(guardReply("It's $120/month, cancel anytime.", ctx())).toBeTruthy());
   it("blocks the retired $500 price", () => expect(() => guardReply("Marketing is $500/month.", ctx())).toThrow(/price/));
   it("blocks unapproved prices and discounts", () => {
     expect(() => guardReply("Only $99 this week!", ctx())).toThrow(/price/);

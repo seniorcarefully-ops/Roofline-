@@ -49,7 +49,7 @@ export const roofing: NicheConfig = {
           "<b>Your real Google reviews</b>, shown live, so homeowners trust you before they call",
           "<b>Built from your business</b>: your services, your years, your highlights. You see it before you pay",
           "<b>Unlimited small edits</b> from your dashboard, plus hosting and security. Zero upkeep"],
-        price: "$150", per: "/ month", note: "No setup fee. Keep your domain. Cancel anytime.", cta: "See my free preview", visual: "website" },
+        price: "$120", per: "/ month", note: "No setup fee. Keep your domain. Cancel anytime.", cta: "See my free preview", visual: "website" },
       { id: "texting", chip: "Never miss a lead", tag: "AI missed-call texting", title: "Never lose a job to voicemail.",
         lead: "You're on a roof when the phone rings. Most callers won't leave a message, they call the next roofer. This keeps them talking to you.",
         how: ["<b>Texts every missed caller back in seconds</b>, day or night",
@@ -63,7 +63,7 @@ export const roofing: NicheConfig = {
   sales: {
     terminology: { job: "roofing job", customer: "homeowner" },
     faqs: [
-      { q: "How much is it?", a: "$150/month. No setup fee, no long-term commitment, cancel anytime." },
+      { q: "How much is it?", a: "$120/month. No setup fee, no long-term commitment, cancel anytime." },
       { q: "Do I keep my domain?", a: "Yes. We connect your existing domain; it stays in your account." },
       { q: "Can I request changes?", a: "Yes. Routine updates to text, photos, services, and hours are included." },
     ],

@@ -174,7 +174,7 @@ try {
     }));
   }
   else if (cmd === "test-buy-link") {
-    // Owner's real test purchase: an approved preview on the $150-now side of the offer test (odd id), tagged e2e_test so it never counts.
+    // Owner's real test purchase: an approved preview on the $120-now side of the offer test (odd id), tagged e2e_test so it never counts.
     const r = (await pool.query(`SELECT p.id, p.business_name, pv.token FROM prospects p JOIN previews pv ON pv.prospect_id = p.id
       WHERE p.id % 2 = 1 AND p.prospect_state <> 'purchased' AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id)
         AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved'
@@ -273,6 +273,7 @@ try {
       ownerAlerts: await q(`SELECT detail->>'subject' AS subject, created_at FROM events WHERE track = 'owner_alert' AND created_at > now() - interval '3 hours' ORDER BY id DESC LIMIT 10`),
     }));
   }
+  else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
   else if (cmd === "daily") console.log(JSON.stringify(await (await import("./automation/daily.js")).runDaily(pool)));

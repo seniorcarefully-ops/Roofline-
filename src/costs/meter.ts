@@ -20,7 +20,7 @@ export const RATES = {
 };
 
 export type Vendor = "anthropic" | "google" | "twilio";
-export const PRICE_CENTS = Number(process.env.PLAN_PRICE_CENTS ?? 15000);
+export const PRICE_CENTS = Number(process.env.PLAN_PRICE_CENTS ?? 12000);
 
 /** Allowances: floor (startup money) and share of monthly revenue. Pure, tested. */
 export const BUDGETS: Record<Vendor, { floor: number; share: number }> = {
