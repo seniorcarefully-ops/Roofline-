@@ -78,7 +78,13 @@ export function createApp(pool: pg.Pool) {
       const url = new URL(req.url ?? "/", "http://x");
       const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{16,64})(\/buy)?\/?$/);
 
-      if (req.method === "GET" && url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
+      if (req.method === "GET" && url.pathname === "/healthz") {
+        // Launch checklist: notice an outside uptime monitor (recorded at most once a day).
+        if (/uptimerobot|betteruptime|better stack|pingdom|statuscake|freshping|hetrixtools|uptime-kuma|cron-job\.org/i.test(String(req.headers["user-agent"] ?? "")))
+          void pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) SELECT 'system','uptime','uptime_ping','monitor',$1
+            WHERE NOT EXISTS (SELECT 1 FROM events WHERE track = 'uptime_ping' AND created_at > now() - interval '1 day')`, [{ ua: String(req.headers["user-agent"]).slice(0, 120) }]).catch(() => {});
+        return send(res, 200, "ok", "text/plain");
+      }
       // Phones often capitalize typed addresses ("/Owner"): send fixed page names to their lowercase form.
       if (req.method === "GET" && /^\/(owner|dashboard|login|caller|terms)\/?$/i.test(url.pathname) && url.pathname !== url.pathname.toLowerCase())
         return send(res, 301, "", "text/plain", { Location: url.pathname.toLowerCase().replace(/\/$/, "") + url.search });
@@ -204,6 +210,7 @@ export function createApp(pool: pg.Pool) {
           const pv = (await pool.query(`SELECT prospect_id FROM previews WHERE token = $1`, [token])).rows[0];
           await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'optin_view','visitor',$2)`,
             [String(pv.prospect_id), { ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
+          void import("../owner/views.js").then((v) => v.notifyView(pool, pv.prospect_id, "audit", req.headers["user-agent"])).catch(() => {});
           return send(res, 200, renderOptin(d), undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
         }
         if (req.method === "POST" && s[2] === "optin") {
@@ -557,6 +564,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           style, styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
         await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
           [String(pv.prospect_id), { version: pv.version, style, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
+        void import("../owner/views.js").then((v) => v.notifyView(pool, pv.prospect_id, "site", req.headers["user-agent"])).catch(() => {});
         return send(res, 200, html, undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
       }
 

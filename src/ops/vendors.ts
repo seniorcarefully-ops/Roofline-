@@ -60,6 +60,8 @@ export async function vendorChecks(): Promise<Check[]> {
 /** Daily step: email the owner about each failing vendor (once a day each). */
 export async function dailyVendorWatch(pool: pg.Pool) {
   const checks = await vendorChecks();
+  await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','vendors','vendor_watch','system',$1)`,
+    [{ checks: checks.map((c) => ({ vendor: c.vendor, ok: c.ok })) }]).catch(() => {});
   const { notifyOwner } = await import("../leads/email.js");
   for (const c of checks.filter((x) => !x.ok))
     await notifyOwner(pool, `vendor_${c.vendor}`, `URGENT: ${c.vendor} isn't working`, `The daily check of ${c.vendor} failed: ${c.detail}\n\nUntil this is fixed, the parts of Roofline that use it may stop.`).catch(() => {});
