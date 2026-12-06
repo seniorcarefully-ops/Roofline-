@@ -250,7 +250,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>How long we keep it</h2><p>We keep account and billing records as long as you're a customer and as long afterward as needed for legal, tax and accounting purposes. Preview information for businesses that don't become customers is deleted on request.</p>
 <h2>Cookies</h2><p>We use only the cookies needed to keep you logged in and to run the site. We don't use advertising cookies.</p>
 <h2>Security</h2><p>We use encryption in transit (HTTPS) and limit access to personal information.</p>
-<h2>Changes</h2><p>If we make material changes to this policy, we'll update the date above and, for customers, email you.</p>
+<h2>Changes</h2><p>If we make material changes to this policy, we'll update the date above and, for customers, email you. If Roofline Websites moves to a new company, your information moves with the service under this same policy, and we will tell you first.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, write to ${esc(POSTAL)}, reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
 <h1>Terms &amp; SMS Terms</h1><p>Last updated December 5, 2026.</p>
 <h2>Who we are</h2><p>${n} is a trade name of ${esc(LEGAL_ENTITY)}, ${esc(POSTAL)}. Contact us at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. These terms apply to businesses that use our services; by subscribing you agree to them.</p>
@@ -296,7 +296,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>No guarantees of results</h2><p>We work to make your website fast, clear and easy to contact you through, but we don't guarantee a number of calls, leads, jobs, reviews or search rankings. Results depend on your market, competition and reviews.</p>
 <h2>Availability</h2><p>We aim to keep your website online at all times, but service may occasionally be interrupted for maintenance or by problems with our hosting, email, payment or phone providers.</p>
 <h2>Limitation of liability</h2><p>To the extent the law allows, our total liability for any claim relating to the services is limited to the amount you paid us in the three months before the claim, and we aren't liable for lost profits or indirect damages.</p>
-<h2>Changes and disputes</h2><p>We may update these terms; we'll email customers about material changes at least 30 days before they apply. If you have a problem, contact us first and we'll try to resolve it. These terms are governed by the laws of the State of Washington.</p>
+<h2>Changes and disputes</h2><p>We may update these terms; we'll email customers about material changes at least 30 days before they apply. If you have a problem, contact us first and we'll try to resolve it. We may transfer your subscription and these terms to a company that takes over Roofline Websites (for example, if Roofline becomes its own company); your price and terms stay the same, and we will email you first. These terms are governed by the laws of the State of Washington.</p>
 <h2>Privacy</h2><p>See our <a href="/privacy">Privacy Policy</a>.</p>`;
   return head(brand, `${kind === "privacy" ? "Privacy Policy" : "Terms & SMS Terms"} · ${brand.name}`, `${brand.name} ${kind}`) +
     `<div class="sky">${navBar(brand)}</div><div class="doc">${body}</div>` + foot(brand);
