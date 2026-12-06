@@ -76,6 +76,9 @@ export function createApp(pool: pg.Pool) {
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://x");
+      // HEAD (uptime monitors, link checkers) = GET without a body; Node drops the body itself. Not for personal
+      // links (/s, /p, /u, /site): a HEAD there must not count as a view, send an alert or unsubscribe anyone.
+      if (req.method === "HEAD" && !/^\/(s|p|u|site|a|dashboard)\//.test(url.pathname)) req.method = "GET";
       const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{16,64})(\/buy)?\/?$/);
 
       if (req.method === "GET" && url.pathname === "/healthz") {
