@@ -273,6 +273,7 @@ try {
       ownerAlerts: await q(`SELECT detail->>'subject' AS subject, created_at FROM events WHERE track = 'owner_alert' AND created_at > now() - interval '3 hours' ORDER BY id DESC LIMIT 10`),
     }));
   }
+  else if (cmd === "price-subs") for (const p of args) console.log("PRICESUBS " + p + " " + JSON.stringify(((await (await import("./billing/stripe.js")).stripe("GET", "/v1/subscriptions", { price: p, status: "all", limit: 50 })).data).map((s: any) => [s.id, s.status, s.livemode])));
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
