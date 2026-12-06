@@ -257,7 +257,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($120/month) and AI missed-call texting with automated Google review requests ($100/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
 <h2 id="billing">Automatic renewal and billing</h2><ul>
 <li><b>Each subscription renews automatically every month</b> and is charged to the card you added at checkout, on the same day each month, until you cancel.</li>
-<li><b>Free month:</b> if your offer includes a free first month, we email you a few days before your first charge. Cancel before then and you pay nothing.</li>
+<li><b>Free month:</b> if your offer includes a free first month, your first charge is 30 days after you sign up, and the date is shown at checkout. Cancel before then and you pay nothing.</li>
 <li><b>Pre-orders:</b> services marked "available starting" are not charged until they start for you. We email you before billing begins.</li>
 <li><b>Cancel anytime online</b> from your dashboard (Settings → Plan). No phone call or notice period. Your service continues through the end of the month you've paid for, and no further charges are made.</li>
 <li><b>Refunds:</b> monthly charges aren't refunded for partial months. If something went wrong on our side, contact us and we'll make it right.</li>

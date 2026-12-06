@@ -40,7 +40,7 @@ export async function createCheckout(opts: {
 export function renewalText(service: Service, baseUrl: string, o: { preorder?: boolean; trialDays?: number } = {}) {
   const price = `$${SERVICES[service].cents / 100}/month`;
   const first = o.preorder ? "Pre-order: nothing is charged until this service starts, and we'll email you first. Then "
-    : o.trialDays ? `Free for ${o.trialDays} days (we'll email you before your first charge), then ` : "";
+    : o.trialDays ? `Free for ${o.trialDays} days (your first charge date is shown above), then ` : "";
   return `${first}${price}, charged to this card and renewing every month until you cancel. Cancel anytime from your dashboard. Terms: ${baseUrl}/terms`;
 }
 

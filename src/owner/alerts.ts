@@ -35,7 +35,7 @@ export async function alertForStripeEvent(pool: pg.Pool, ev: any) {
     await notifyOwner(pool, `payfail_${o.id}`, `${test}Payment failed: ${who}`,
       `A payment of $${((o.amount_due ?? 0) / 100).toFixed(2)} from ${who} failed. Stripe retries automatically and emails them to update their card.`);
   } else if (ev.type === "customer.subscription.trial_will_end" && o.metadata?.service === "website" && o.metadata?.preorder !== "true") {
-    await (await import("../billing/reminders.js")).trialEndingReminder(pool, o).catch((e) => console.error("trial reminder failed:", e?.message));
+    if (process.env.TRIAL_REMINDER === "1") await (await import("../billing/reminders.js")).trialEndingReminder(pool, o).catch((e) => console.error("trial reminder failed:", e?.message));
   } else if (ev.type === "charge.dispute.created") {
     await (await import("../billing/disputes.js")).handleDispute(pool, o, ev.livemode !== false).catch((e) => console.error("dispute helper failed:", e?.message));
   }

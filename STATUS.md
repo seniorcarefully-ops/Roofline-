@@ -193,3 +193,4 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 ## 2026-12-06 price change
 - Owner decision: website plan $120/month (was $150). Stripe price for lookup key roofline_website_monthly moved to $120 (old $150 price archived). Referral credit now $20 per active referral, 6 = free. Add-on stays $200. Cold email unchanged (no price in it). Previews built before this date show old prices; they are never sent: replies rebuild them first, no-website link emails are blocked by the gate until rebuilt, and the daily build step rebuilds stale no-website previews.
 - Same day: texting add-on $100/month (was $200), Stripe price moved the same way.
+- 2026-12-06: free-month reminder email turned off (owner decision); checkout and Terms now say the first charge date is shown at checkout. TRIAL_REMINDER=1 re-enables it.

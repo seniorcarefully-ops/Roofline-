@@ -18,7 +18,7 @@ describe("renewal disclosure", () => {
     expect(t).toContain("https://rooflinewebsites.com/terms");
   });
   it("free month and pre-order say when charging starts", () => {
-    expect(renewalText("website", "https://x", { trialDays: 30 })).toMatch(/^Free for 30 days .*before your first charge/);
+    expect(renewalText("website", "https://x", { trialDays: 30 })).toMatch(/^Free for 30 days .*first charge date/);
     expect(renewalText("sms", "https://x", { preorder: true })).toMatch(/^Pre-order: nothing is charged until/);
   });
 });
