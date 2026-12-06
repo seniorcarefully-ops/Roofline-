@@ -57,7 +57,7 @@ export const roofing: NicheConfig = {
           "<b>Collects the job details</b>: address, the problem, timing and photos",
           "<b>Sends you a ready-to-call lead</b> by text, with the whole conversation",
           "<b>A monthly report</b> of missed callers saved and jobs captured"],
-        price: "$200", per: "/ month", note: "Works with your current number. Add it anytime, cancel anytime.", cta: "Start with my free preview", visual: "sms" },
+        price: "$100", per: "/ month", note: "Works with your current number. Add it anytime, cancel anytime.", cta: "Start with my free preview", visual: "sms" },
     ],
   },
   sales: {

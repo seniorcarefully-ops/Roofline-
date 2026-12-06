@@ -474,7 +474,7 @@ ${opts.styleUrl ? `<div class="sty"><a class="sa" href="${esc(opts.styleUrl(styl
 <details><summary>Can I keep my domain?</summary><p>Yes. You keep your own domain. Connecting it is one step in most cases, and we walk you through it.</p></details>
 <details><summary>Is there a contract?</summary><p>No. It's month to month. Cancel anytime.</p></details>
 <details><summary>What happens after I sign up?</summary><p>We connect your domain, make any changes you want, and switch the site live. You don't need to do anything technical.</p></details>
-<details><summary>Anything else available?</summary><p>Optional: AI missed-call texting for $200/month. When you miss a call, it texts the customer back for you. Completely separate; add it any time or never.</p></details>
+<details><summary>Anything else available?</summary><p>Optional: AI missed-call texting for $100/month. When you miss a call, it texts the customer back for you. Completely separate; add it any time or never.</p></details>
 <a class="btn" href="${esc(opts.purchaseUrl)}" style="width:100%;margin-top:18px">Get this site</a>
 </dialog>`}
 </body></html>`, (b as any).hidden ?? [], (b as any).order ?? []);

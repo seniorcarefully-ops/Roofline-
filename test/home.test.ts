@@ -14,7 +14,7 @@ describe("per-niche offer page", () => {
   });
   it("roofing config renders the approved two steps with prices", () => {
     const html = renderHomeV2(roofing.brand, "roofing", {}, roofing.offer);
-    for (const p of ["$120", "$200"]) expect(html).toContain(`<span class="amt2">${p}</span>`);
+    for (const p of ["$120", "$100"]) expect(html).toContain(`<span class="amt2">${p}</span>`);
     expect(html).not.toContain("$500");
   });
 });

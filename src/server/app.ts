@@ -403,7 +403,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
               await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('customer',$1,'addon_interest','customer',$2)`, [String(cid), { addon: "sms" }]);
               const n = (await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'addon_interest' AND detail->>'addon' = 'sms'`)).rows[0].n;
               const { notifyOwner } = await import("../leads/email.js");
-              await notifyOwner(pool, `addon_sms_${cid}`, `a customer wants AI texting (${n} on the list)`, `Customer #${cid} joined the early-access list for AI missed-call texting ($200/mo). ${n} customer(s) are waiting.\n\nTexting goes live after the trade name filing and carrier (A2P) approval.`).catch(() => {});
+              await notifyOwner(pool, `addon_sms_${cid}`, `a customer wants AI texting (${n} on the list)`, `Customer #${cid} joined the early-access list for AI missed-call texting ($100/mo). ${n} customer(s) are waiting.\n\nTexting goes live after the trade name filing and carrier (A2P) approval.`).catch(() => {});
             }
           }
           return send(res, 302, "", "text/plain", { Location: "/dashboard?m=" + encodeURIComponent("You're on the early-access list. We'll email you before texting turns on.") + "#addon" });

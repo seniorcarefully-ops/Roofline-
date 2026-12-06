@@ -171,7 +171,7 @@ ${navBar(brand)}
 <article class="plan">
 <span class="ptag">AI texting + reviews</span>
 <h3>Never lose a job to voicemail.</h3>
-<div class="amt">$200<small>&nbsp;/ month</small></div>
+<div class="amt">$100<small>&nbsp;/ month</small></div>
 <p class="why">You're on a roof and the phone rings. Most callers won't leave a message. They call the next ${esc(w.one)}. This keeps that customer talking to you.</p>
 <ul>
 <li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
@@ -180,7 +180,7 @@ ${navBar(brand)}
 <li><span><b>Automatic Google review requests</b> to past and new customers</span></li>
 <li><span><b>See the value</b>: a clear report of callers reached, job details captured and review requests sent</span></li>
 </ul>
-<p class="why"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200 a month.</p>
+<p class="why"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $100 a month.</p>
 <p class="why"><b>Available starting January 2027.</b> Order now; you're not charged until it's on.</p>
 <a class="btn ghost" href="#get">Start with a free preview</a>
 </article>
@@ -254,7 +254,7 @@ export function renderDoc(brand: Brand, kind: "privacy" | "terms"): string {
 <h2>Contact</h2><p>Email <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, write to ${esc(POSTAL)}, reply to any message from ${n}, or text ${BRAND_PHONE.display}.</p>` : `
 <h1>Terms &amp; SMS Terms</h1><p>Last updated December 5, 2026.</p>
 <h2>Who we are</h2><p>${n} is a trade name of ${esc(LEGAL_ENTITY)}, ${esc(POSTAL)}. Contact us at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. These terms apply to businesses that use our services; by subscribing you agree to them.</p>
-<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($120/month) and AI missed-call texting with automated Google review requests ($200/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
+<h2>Services</h2><p>${n} offers independent monthly subscriptions: a managed website ($120/month) and AI missed-call texting with automated Google review requests ($100/month). No setup fee. Cancel anytime; service continues through the end of the paid period.</p>
 <h2 id="billing">Automatic renewal and billing</h2><ul>
 <li><b>Each subscription renews automatically every month</b> and is charged to the card you added at checkout, on the same day each month, until you cancel.</li>
 <li><b>Free month:</b> if your offer includes a free first month, we email you a few days before your first charge. Cancel before then and you pay nothing.</li>

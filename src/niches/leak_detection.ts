@@ -3,7 +3,7 @@ import { roofing } from "./roofing.js";
 
 /**
  * DRAFT niche for testing the multi-niche engine. Brand name is a placeholder
- * (not approved); no domain yet. Prices are the approved $120/$200.
+ * (not approved); no domain yet. Prices are the approved $120/$100.
  */
 export const leakDetection: NicheConfig = {
   niche: "leak_detection",
@@ -59,7 +59,7 @@ export const leakDetection: NicheConfig = {
           "<b>Collects the details and photos</b> so you show up prepared",
           "<b>Sends you a ready-to-call lead</b>, flagged urgent when water is active",
           "<b>A monthly report</b> of missed callers saved and jobs captured"],
-        price: "$200", per: "/ month", note: "Works with your current number. Add it anytime, cancel anytime.", cta: "Start with my free preview", visual: "sms" },
+        price: "$100", per: "/ month", note: "Works with your current number. Add it anytime, cancel anytime.", cta: "Start with my free preview", visual: "sms" },
     ],
   },
   sales: {

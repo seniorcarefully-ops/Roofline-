@@ -319,13 +319,13 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
   const wantsSms = ((await pool.query(`SELECT 1 FROM events WHERE track = 'addon_interest' AND subject_id = $1 AND detail->>'addon' = 'sms'`, [String(customerId)])).rowCount ?? 0) > 0;
   const pitch = `<h3>Never lose a job to voicemail, and turn finished jobs into 5-star reviews.</h3>
 <p class="muted">You're on a roof and the phone rings. Most callers won't leave a message; they call the next roofer. This keeps that customer talking to you.</p>
-<div class="amt">$200<small> / month</small></div>
+<div class="amt">$100<small> / month</small></div>
 <ul class="perks"><li><span><b>Instant text-back</b> to callers you miss, while you're on the job</span></li>
 <li><span><b>Answers common questions</b> using your approved info</span></li>
 <li><span><b>Collects the job details</b> (address, problem, timing) and sends them to you</span></li>
 <li><span><b>Automatic Google review requests</b> to past and new customers, with one tap to your review page</span></li>
 <li><span><b>See the value:</b> a clear report of callers reached, job details captured and review requests sent</span></li></ul>
-<p class="payoff"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $200, so catching just one caller a month who would have called the next roofer covers the cost, and the rest is profit.</p>`;
+<p class="payoff"><b>One saved job pays for it.</b> A single repair or replacement is usually worth far more than $100, so catching just one caller a month who would have called the next roofer covers the cost, and the rest is profit.</p>`;
   let addonCard: string;
   if (hasSms) {
     const { knowledgeFor } = await import("../sms/agent.js");
@@ -336,7 +336,7 @@ btn.onclick=async function(){var body=ta.value.trim();if(!body&&!files.length){m
   } else if (salesOpen) {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on</span>${pitch}
 ${smsLive ? "" : `<p class="soon"><b>Available starting January 2027.</b> Order now: you won't be charged until your texting is on, and review requests start working right away.</p>`}
-<form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">${smsLive ? "Add to my plan · $200/month" : "Order now · $200/month when it's on"}</button></form>
+<form method="post" action="/dashboard/addon/buy"><button class="btn" type="submit">${smsLive ? "Add to my plan · $100/month" : "Order now · $100/month when it's on"}</button></form>
 <p class="muted" style="font-size:13px;margin-top:8px">Separate monthly subscription, cancel anytime.</p></section>`;
   } else {
     addonCard = `<section class="card wide addon" id="addon"><span class="ptag">Add-on · coming soon</span>${pitch}

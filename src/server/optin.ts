@@ -345,7 +345,7 @@ function reviewsSection(d: OptinData, c: string) {
 <p class="src">Counts from Google Maps when we checked.</p>
 <h3 class="sub3">How we help you close the gap</h3>
 <div class="gap"><div><span class="tag inc">Included</span><b>Your reviews, front and center</b><p>Your new site shows your star rating and best Google reviews, so visitors trust you before they call.</p></div>
-<div><span class="tag soon">Add-on · starts January 2027</span><b>Automatic review requests</b><p>Upload your past customers once and each gets a friendly request with a direct link to your Google review page, plus one reminder. After each new job, one tap asks again. Part of the $200/month add-on with missed-call texting. Pre-order now.</p></div></div>
+<div><span class="tag soon">Add-on · starts January 2027</span><b>Automatic review requests</b><p>Upload your past customers once and each gets a friendly request with a direct link to your Google review page, plus one reminder. After each new job, one tap asks again. Part of the $100/month add-on with missed-call texting. Pre-order now.</p></div></div>
 </div></section>`;
 }
 
@@ -362,7 +362,7 @@ function valueSection(d: OptinData) {
   return `<section class="value"><div class="wrap"><span class="kicker">What you get</span><h2>Everything for $120/month.</h2>
 <p class="sub">$0 upfront${d.offer === "trial" ? ", first month free" : ""}, cancel anytime. ${d.niche === "roofing" ? "One extra roofing job a year more than covers it." : "One extra job a year more than covers it."}</p>
 <div class="vals">${items.map(([h, t]) => `<div><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join("")}</div>
-<div class="addon"><span class="tag soon">Optional add-on · $200/month · starts January 2027</span><p><b>Missed-call texting + automatic review requests.</b> When you miss a call, the caller gets a text right away so the job doesn't go to someone else. And your past and new customers get asked for a Google review automatically. Pre-order now; nothing is charged until it starts.</p></div>
+<div class="addon"><span class="tag soon">Optional add-on · $100/month · starts January 2027</span><p><b>Missed-call texting + automatic review requests.</b> When you miss a call, the caller gets a text right away so the job doesn't go to someone else. And your past and new customers get asked for a Google review automatically. Pre-order now; nothing is charged until it starts.</p></div>
 </div></section>`;
 }
 
