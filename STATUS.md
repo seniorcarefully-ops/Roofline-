@@ -189,3 +189,6 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Bug found and fixed (v18): buttons built from divs by site builders (e.g. Duda "Instant Roof Quote") were missed, producing a false "no way to request an estimate" finding. Prospects audited before v18 may carry this false finding; the daily job now re-audits qualified prospects first (owner approved 2026-12-04), up to DAILY_AUDITS a day.
 - A failed re-audit no longer wipes the last good findings. Browser re-audits must run as jobs on the cron service (the web service runs out of memory).
 - Customer dashboard: light theme refresh. Owner dashboard: redesign.
+
+## 2026-12-06 price change
+- Owner decision: website plan $120/month (was $150). Stripe price for lookup key roofline_website_monthly moved to $120 (old $150 price archived). Referral credit now $20 per active referral, 6 = free. Add-on stays $200. Cold email unchanged (no price in it). Previews built before this date still show $150 until rebuilt.
