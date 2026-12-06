@@ -57,7 +57,9 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
     [p.id, `email_in:${email.id}`, text, JSON.stringify({ subject: email.subject, eaccount: email.eaccount })]);
 
   const cfg = NicheConfig.parse((await pool.query(`SELECT config FROM niche_versions WHERE id = $1`, [p.niche_version_id])).rows[0].config);
-  const pv = (await pool.query(`SELECT token FROM previews WHERE prospect_id = $1 ORDER BY version DESC LIMIT 1`, [p.id])).rows[0];
+  // A preview built before the last price change is treated as missing, so it is rebuilt before the link goes out.
+  const { PRICES_SINCE } = await import("../billing/catalog.js");
+  const pv = (await pool.query(`SELECT token FROM previews WHERE prospect_id = $1 AND created_at >= $2 ORDER BY version DESC LIMIT 1`, [p.id, PRICES_SINCE])).rows[0];
   const history = (await pool.query(`SELECT direction, body FROM messages WHERE prospect_id = $1 AND channel = 'email' AND idempotency_key <> $2 ORDER BY id`, [p.id, `email_in:${email.id}`])).rows
     .map((m) => ({ from: m.direction === "outbound" ? "us" as const : "them" as const, text: m.body }));
   // Cost guard: at most 8 AI replies per prospect per day. Beyond that, a person looks at it.

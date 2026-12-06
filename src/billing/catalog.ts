@@ -5,6 +5,8 @@ export const SERVICES = {
   marketing: { name: "Roofline Automated Marketing", cents: 50000, lookupKey: "roofline_marketing_monthly" },
 } as const;
 export type Service = keyof typeof SERVICES;
+/** Prices last changed (owner decision 2026-12-06). Previews built before this show old prices and are rebuilt before any link goes out. */
+export const PRICES_SINCE = "2026-12-06T00:00:00Z";
 
 export function serviceForLookupKey(key: string | null | undefined): Service | null {
   for (const [s, v] of Object.entries(SERVICES)) if (v.lookupKey === key) return s as Service;

@@ -53,6 +53,11 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
     [prospectId],
   );
   if (!buildOnReply && rev.rows[0]?.verdict !== "approved") reasons.push("latest preview not approved by reviewer");
+  if (!buildOnReply) {
+    const { PRICES_SINCE } = await import("../billing/catalog.js");
+    const fresh = await db.query(`SELECT 1 FROM previews WHERE prospect_id = $1 AND created_at >= $2`, [prospectId, PRICES_SINCE]);
+    if (!fresh.rowCount) reasons.push("preview built before the price change: rebuild first");
+  }
   if (buildOnReply && rev.rows[0] && rev.rows[0].verdict !== "approved") reasons.push("last build attempt was not approved");
 
   if (p.outreach_template === "no_website") {
