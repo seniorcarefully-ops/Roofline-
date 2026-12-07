@@ -7,7 +7,7 @@ import { mobileSpeedScore } from "./pagespeed.js";
 import { agencyCredit, logoUsable, pickBrandColor } from "../build/branding.js";
 
 /** Bump when checks change; prospects are re-audited under the new version. */
-export const AUDIT_VERSION = 21; // v21: phone numbers on their site (compared with Google) // v20: brand color weighted toward what visitors see first // v19: red-outlined screenshot of each visible problem // v18: div-built quote buttons count as estimate buttons // v17: license shown, work photos, service area (page-only findings)
+export const AUDIT_VERSION = 22; // v22: phone mismatch shown as a page-only finding // v21: phone numbers on their site (compared with Google) // v20: brand color weighted toward what visitors see first // v19: red-outlined screenshot of each visible problem // v18: div-built quote buttons count as estimate buttons // v17: license shown, work photos, service area (page-only findings)
 // v16 and earlier: v15: screenshot of every page checked // v13: facts from their own site (exact quotes)
 export const _V12 = 12; // v12: whole-site check (up to 8 pages); missing = missing on every page // v10: English check by word frequency, stricter brand color
 export const _V7 = 7; // v7: page must show this business (blocks parked/placeholder pages)

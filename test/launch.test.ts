@@ -29,3 +29,19 @@ describe("launch checklist", () => {
     expect(await launchHtml(pool)).toContain("Next:");
   });
 });
+
+import { phoneMismatchDigest } from "../src/owner/phonereview.js";
+import { publishNicheVersion } from "../src/niches/registry.js";
+import { roofing } from "../src/niches/roofing.js";
+describe("phone mismatch review", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("lists a mismatch once for the owner without blocking anything", async () => {
+    const v = await publishNicheVersion(pool, roofing);
+    await pool.query(`INSERT INTO prospects(niche_version_id, business_name, phone, site_phones, prospect_state) VALUES
+      ($1,'Mismatch Roofing','(425) 671-5303',ARRAY['4256777070'],'qualified'), ($1,'Match Roofing','(425) 677-7070',ARRAY['4256777070'],'qualified')`, [v]);
+    expect(await phoneMismatchDigest(pool)).toEqual({ reported: 1 });
+    expect(await phoneMismatchDigest(pool)).toEqual({ reported: 0 });
+  });
+});

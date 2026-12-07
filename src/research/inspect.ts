@@ -31,7 +31,7 @@ interface PageMetrics { telCount: number; ctaCount: number; overflow: number; vi
 
 export interface Expect { name: string; phone: string | null; domain: string | null; city?: string | null; license?: string | null }
 /** Page-only findings: shown on the audit page, never counted for qualifying or used in cold emails. */
-export const SOFT_FINDINGS = new Set(["no_license_shown", "no_work_photos", "unclear_service_area"]);
+export const SOFT_FINDINGS = new Set(["no_license_shown", "no_work_photos", "unclear_service_area", "phone_mismatch"]);
 
 const GENERIC = new Set(["roof","roofs","roofing","roofers","roofer","repair","repairs","llc","inc","co","company","the","and","of","services","service","construction","contractors","contractor","exteriors","exterior","home","homes","pros","pro","group","solutions","gutters","gutter","siding","windows","corp","&"]);
 
@@ -297,6 +297,11 @@ async function inspectOne(url: string, outDir: string, browser?: Browser, expect
     const city = expect?.city?.trim();
     if (city && city.length > 2 && !allText.toLowerCase().includes(city.toLowerCase()))
       add("unclear_service_area", `${city} isn't mentioned on ${onN}, so homeowners there can't tell you work in their town.`, full);
+    // Owner request 2026-12-07: a Google number that isn't on their site is worth raising (calls may go to the wrong place).
+    const { phoneCheck, formatUs } = await import("./phones.js");
+    const pcheck = phoneCheck(expect?.phone ?? null, m.branding?.phones ?? null);
+    if (pcheck.status === "mismatch" && pcheck.google)
+      add("phone_mismatch", `Your Google listing shows ${formatUs(pcheck.google)}, but your website shows ${formatUs(pcheck.site!)}. Homeowners who find you on Google may be calling a different number.`, full);
 
     const broken: string[] = [];
     const allLinks = [...new Set(pages.flatMap((p) => p.m.links))].slice(0, 60);
