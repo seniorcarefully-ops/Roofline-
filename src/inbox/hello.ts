@@ -121,6 +121,10 @@ export async function handleReceived(pool: pg.Pool, emailId: string, deps = { ai
     const link = String(e.text ?? e.html ?? "").match(/https:\/\/[^\s"<>]*cloudflare\.com[^\s"<>]*verify[^\s"<>]*/i)?.[0];
     if (link) await fetch(link.replace(/&amp;/g, "&")).catch(() => {});
     await log({ action: "cloudflare_verify", clicked: !!link });
+    // Cloudflare's bot check usually blocks an automatic click, so the owner gets the link too.
+    if (link && process.env.OWNER_EMAIL) await sendEmail({ to: process.env.OWNER_EMAIL, from: "Roofline Inbox <hello@mail.rooflinewebsites.com>",
+      subject: "Action: confirm the hello@ routing address in Cloudflare", text: `Open this link (while logged in to Cloudflare) to confirm the routing address:\n\n${link.replace(/&amp;/g, "&")}`,
+      html: `<p>Open this link (while logged in to Cloudflare) to confirm the routing address:</p><p><a href="${link.replace(/"/g, "")}">Verify in Cloudflare</a></p>` }).catch(() => {});
     return { action: "cloudflare_verify", clicked: !!link };
   }
 
