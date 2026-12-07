@@ -37,17 +37,23 @@ const mix = (a: RGB, b: RGB, t: number): RGB => ({ r: a.r + (b.r - a.r) * t, g: 
  * near-white are ignored. Returns null when nothing qualifies.
  */
 export function pickBrandColor(samples: string[]): string | null {
-  const counts = new Map<string, { c: RGB; n: number }>();
-  for (const s of samples) {
+  // Samples may carry a weight prefix ("5|rgb(...)"); plain values weigh 1. Near-identical shades are grouped.
+  const groups = new Map<string, { w: number; best: Map<string, number> }>();
+  for (const raw of samples) {
+    const m = /^(\d+(?:\.\d+)?)\|(.*)$/.exec(raw);
+    const w = m ? Number(m[1]) : 1, s = m ? m[2]! : raw;
     const c = parseColor(s); if (!c) continue;
     const { s: sat, l } = hsl(c);
     if (sat < 0.41 || l < 0.18 || l > 0.78) continue;
     const k = hex(c);
     if (DEFAULT_LINK.has(k)) continue; // browser default link colors are not branding
-    const e = counts.get(k) ?? { c, n: 0 }; e.n++; counts.set(k, e);
+    const g = `${c.r >> 4},${c.g >> 4},${c.b >> 4}`;
+    const e = groups.get(g) ?? { w: 0, best: new Map() };
+    e.w += w; e.best.set(k, (e.best.get(k) ?? 0) + w); groups.set(g, e);
   }
-  const best = [...counts.values()].sort((a, b) => b.n - a.n)[0];
-  return best && best.n >= 2 ? hex(best.c) : null;
+  const top = [...groups.values()].sort((a, b) => b.w - a.w)[0];
+  if (!top || top.w < 2) return null;
+  return [...top.best.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
 /** Accent set that always reads well with white button text. */

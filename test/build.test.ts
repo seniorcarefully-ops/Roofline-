@@ -77,6 +77,8 @@ describe("branding fixes", () => {
     expect(displayName("Go Excel Construction : Roof Replacement Specialist")).toBe("Go Excel Construction");
     expect(displayName("Acme Roofing | Best Roofer in Tacoma")).toBe("Acme Roofing");
     expect(pickBrandColor(["rgb(0,0,238)", "rgb(0,0,238)", "rgb(0,0,238)"])).toBeNull();
+    // What a visitor sees first wins: 2 blue top buttons beat 5 green buttons further down plus green borders.
+    expect(pickBrandColor(["5|rgb(23,100,164)", "5|rgb(23,100,164)", ...Array(5).fill("1|rgb(28,173,112)"), ...Array(6).fill("0.3|rgb(27,174,112)")])).toBe("#1764a4");
   });
 });
 

@@ -105,10 +105,17 @@ const PAGE_METRICS = `function (estimateSrc) {
     var footerLinks = Array.from(f.querySelectorAll("a[href]")).map(function (a) { return a.href; }).filter(function (h) {
       try { return new URL(h).hostname !== location.hostname && /^https?:/.test(h); } catch (e) { return false; } }).slice(0, 30);
     var colors = [];
-    var tc = document.querySelector('meta[name="theme-color"]'); if (tc && tc.content) { colors.push(tc.content, tc.content); }
-    Array.from(document.querySelectorAll("header, nav, button, .btn, .button, a[class*=btn], a[class*=button], input[type=submit], [class*=cta]")).slice(0, 80).forEach(function (el) {
-      if (!visible(el)) return; var cs = getComputedStyle(el); colors.push(cs.backgroundColor); colors.push(cs.borderTopColor); });
-    Array.from(document.querySelectorAll("a, h1, h2, h3")).slice(0, 120).forEach(function (el) { if (visible(el)) colors.push(getComputedStyle(el).color); });
+    // Weighted samples "w|color": what a visitor sees first (header, top buttons, theme color) counts most;
+    // buttons further down, borders and text count little. Elements off-screen sideways or transparent are ignored.
+    var vh = window.innerHeight || 900, vw = window.innerWidth || 1280;
+    var seen = function (el) { var r = el.getBoundingClientRect(), cs = getComputedStyle(el); return visible(el) && Number(cs.opacity) > 0.1 && r.right > 0 && r.left < vw; };
+    var top = function (el) { return el.getBoundingClientRect().top + (window.scrollY || 0) < vh; };
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc && tc.content) colors.push("4|" + tc.content);
+    Array.from(document.querySelectorAll("header, nav, [class*=header]")).slice(0, 20).forEach(function (el) {
+      if (seen(el) && top(el)) colors.push("3|" + getComputedStyle(el).backgroundColor); });
+    Array.from(document.querySelectorAll("button, .btn, .button, a[class*=btn], a[class*=button], input[type=submit], [class*=cta]")).slice(0, 80).forEach(function (el) {
+      if (!seen(el)) return; var cs = getComputedStyle(el); colors.push((top(el) ? "5|" : "1|") + cs.backgroundColor); colors.push("0.3|" + cs.borderTopColor); });
+    Array.from(document.querySelectorAll("a, h1, h2, h3")).slice(0, 120).forEach(function (el) { if (seen(el)) colors.push((top(el) ? "1|" : "0.5|") + getComputedStyle(el).color); });
     var logo = null, best = 0;
     Array.from(document.images).forEach(function (im) {
       var r = im.getBoundingClientRect(); if (!im.currentSrc && !im.src) return;
