@@ -619,6 +619,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
+        if (pm && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const dec = new URLSearchParams(await readBody(req, 2_000)).get("decision");
+          if (dec === "send" || dec === "skip") await (await import("../owner/phonereview.js")).decideMismatch(pool, Number(pm[1]), dec);
+          return send(res, 303, "", "text/plain", { Location: "/owner#phones" });
+        }
         if ((url.pathname === "/owner" || url.pathname === "/owner/") && req.method === "GET")
           return send(res, 200, await O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche")), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         return send(res, 302, "", "text/plain", { Location: "/owner" });

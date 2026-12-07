@@ -35,7 +35,13 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
     reasons.push(`website is ${p.website_state}`);
   if (buildOnReply && !p.place_id) reasons.push("no Google listing: can't build their site reliably");
   if (p.email_state !== "eligible") reasons.push("email suppressed for prospect");
-  // Owner decision 2026-12-07: a phone mismatch doesn't block; it shows on the audit page and the owner reviews it (daily list).
+  // Owner decision 2026-12-07: a Google-vs-website phone mismatch is shown on the audit page, and the first email
+  // waits until the owner reviews it on the dashboard (Send anyway / Don't email).
+  const { phoneCheck } = await import("../research/phones.js");
+  if (phoneCheck(p.phone, p.site_phones).status === "mismatch") {
+    const dec = (await db.query(`SELECT detail->>'decision' AS d FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = 'phone_mismatch_decision' ORDER BY id DESC LIMIT 1`, [String(prospectId)])).rows[0]?.d;
+    if (dec !== "send") reasons.push(dec === "skip" ? "owner chose not to email (phone mismatch)" : "phone mismatch: waiting for owner review");
+  }
   if (p.website_url && p.outreach_template !== "no_website" && p.site_phones == null) reasons.push("website not re-checked since the phone check was added (re-audit first)");
   if (!p.contact_email || !p.contact_verified) reasons.push("no verified contact email");
 

@@ -69,7 +69,7 @@ button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border
 @media (max-width:640px){main{padding:36px 16px 72px}h1{font-size:34px}h2{font-size:21px}section{margin-top:48px}.card{padding:18px;border-radius:16px}header.top .in{padding:0 16px;gap:18px}.goal{grid-template-columns:repeat(2,1fr)}.goal b{font-size:24px}.card table{min-width:600px}}
 `;
 
-const NAV: [string, string][] = [["overview", "Overview"], ["launch", "Launch"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
+const NAV: [string, string][] = [["overview", "Overview"], ["launch", "Launch"], ["phones", "Phone check"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
 const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
@@ -116,6 +116,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
 </section><section id="launch"><h2>First 30 days</h2><p class="sub">Your launch checklist. Ticks itself as things happen.</p><div class="card">${await (await import("../owner/launch.js")).launchHtml(pool)}</div>
+</section><section id="phones"><h2>Phone numbers to review</h2><p class="sub">Their Google number differs from their website. Not emailed until you choose.</p><div class="card">${await (await import("../owner/phonereview.js")).mismatchHtml(pool, esc)}</div>
 </section><section id="checkpoints"><h2>Launch checkpoints</h2><p class="sub">Weeks 2, 4 and 8. You get an email if one falls behind.</p><div class="card">${await (await import("../owner/checkpoints.js")).checkpointsHtml(pool)}</div>
 </section><section id="email"><h2>Email plan</h2><p class="sub">Email carries the goal. Calls are upside.</p><div class="card">${await emailPlanHtml(pool)}</div>
 </section><section id="offer"><h2>Offer test</h2><p class="sub">$120 now vs. first month free.</p><div class="card">${await offerTestHtml(pool)}</div>
