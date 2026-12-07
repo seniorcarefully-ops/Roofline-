@@ -14,18 +14,34 @@ export async function ownerRequestLogin(pool: pg.Pool, email: string, baseUrl: s
   if (!owner || email.trim().toLowerCase() !== owner) return;            // same response either way
   const t = randomBytes(24).toString("base64url");
   await pool.query(`INSERT INTO owner_tokens(token_hash, expires_at) VALUES ($1, now() + interval '20 minutes')`, [sha(t)]);
+  // 6-digit code for the installed app (an emailed link opens in the browser, not the app).
+  const code = String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, "0");
+  await pool.query(`INSERT INTO owner_tokens(token_hash, expires_at) VALUES ($1, now() + interval '20 minutes')`, [sha("code:" + code)]);
   const { sendEmail } = await import("../leads/email.js");
   await sendEmail({ to: owner, from: "Roofline Alerts <hello@mail.rooflinewebsites.com>", subject: "Your Roofline owner login",
-    text: `Open the owner pipeline (link works once, 20 minutes):\n${baseUrl}/owner/login/${t}`,
-    html: `<p><a href="${baseUrl}/owner/login/${t}">Open the owner pipeline</a></p><p style="color:#6b7280;font-size:13px">Works once, expires in 20 minutes.</p>` });
+    text: `Your code: ${code}\n\nOr open the owner dashboard (link works once, 20 minutes):\n${baseUrl}/owner/login/${t}`,
+    html: `<p style="font-size:15px">Your code</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:0 0 16px">${code}</p><p><a href="${baseUrl}/owner/login/${t}">Or open the owner dashboard</a></p><p style="color:#6b7280;font-size:13px">Works once, expires in 20 minutes.</p>` });
 }
 
 export async function ownerUseToken(pool: pg.Pool, t: string): Promise<string | null> {
   const r = await pool.query(`UPDATE owner_tokens SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING 1`, [sha(t)]);
   if (!r.rowCount) return null;
   const sid = randomBytes(32).toString("base64url");
-  await pool.query(`INSERT INTO owner_sessions(id_hash, expires_at) VALUES ($1, now() + interval '30 days')`, [sha(sid)]);
+  await pool.query(`INSERT INTO owner_sessions(id_hash, expires_at) VALUES ($1, now() + interval '90 days')`, [sha(sid)]);
   return sid;
+}
+
+/** Code login. After 5 wrong codes in 20 minutes every pending code is voided (brute-force guard). */
+export async function ownerUseCode(pool: pg.Pool, raw: string): Promise<string | null> {
+  const code = raw.replace(/\D/g, "");
+  const fails = (await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'owner_code_fail' AND created_at > now() - interval '20 minutes'`)).rows[0].n;
+  if (fails >= 5) { await pool.query(`UPDATE owner_tokens SET used_at = now() WHERE used_at IS NULL`); return null; }
+  if (code.length === 6) {
+    const sid = await ownerUseToken(pool, "code:" + code);
+    if (sid) return sid;
+  }
+  await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','owner','owner_code_fail','visitor','{}')`);
+  return null;
 }
 
 export async function isOwner(pool: pg.Pool, req: IncomingMessage) {
@@ -71,13 +87,13 @@ button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border
 
 const NAV: [string, string][] = [["overview", "Overview"], ["launch", "Launch"], ["sent", "Sent"], ["phones", "Phone check"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
 const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><style>${CSS}</style></head><body>
+<meta name="color-scheme" content="light dark"><link rel="manifest" href="/owner.webmanifest"><link rel="apple-touch-icon" href="/app/owner-apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Roofline HQ"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2a37"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
-<main>${body}</main></body></html>`;
+<main>${body}</main><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script></body></html>`;
 
-export const ownerLoginPage = (sent = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a one-time link.</p></div>${sent
-  ? `<p>If that's the owner email, a login link is on its way.</p>`
-  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a link</button></p></form>`}`, false);
+export const ownerLoginPage = (sent = false, bad = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a 6-digit code.</p></div>${sent
+  ? `<p>${bad ? "That code didn't work. Check the newest email, or request a new one." : "If that's the owner email, a code is on its way."}</p><form method="post" action="/owner/code"><p><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" required style="font-size:22px;letter-spacing:4px;width:10em"> <button>Sign in</button></p></form><p class="f"><a href="/owner">Send a new code</a></p>`
+  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a code</button></p></form>`}`, false);
 
 /** Business overview numbers. Live-mode only for money (test purchases never count). */
 export async function businessOverview(pool: pg.Pool) {

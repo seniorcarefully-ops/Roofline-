@@ -80,3 +80,20 @@ describe("owner sent-email review", () => {
     expect(await sentHtml(pool, (s) => s)).toContain("stopped");
   });
 });
+
+import { ownerUseCode } from "../src/server/owner.js";
+import { createHash } from "node:crypto";
+describe("owner app code login", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("accepts the emailed code once, and voids codes after 5 wrong tries", async () => {
+    const add = (c: string) => pool.query(`INSERT INTO owner_tokens(token_hash, expires_at) VALUES ($1, now() + interval '20 minutes')`, [createHash("sha256").update("code:" + c).digest("hex")]);
+    await add("123456");
+    expect(await ownerUseCode(pool, "123 456")).toBeTruthy();
+    expect(await ownerUseCode(pool, "123456")).toBeNull();
+    await add("654321");
+    for (let i = 0; i < 4; i++) expect(await ownerUseCode(pool, "000000")).toBeNull();
+    expect(await ownerUseCode(pool, "654321")).toBeNull(); // 5 failures already (1 reuse + 4 wrong): the right code is refused too
+  });
+});

@@ -254,11 +254,16 @@ export function createApp(pool: pg.Pool) {
           background_color: "#f5f6f8", theme_color: "#1f2a37", description: "Your website, leads and updates.",
           icons: [{ src: "/app/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/app/icon-512.png", sizes: "512x512", type: "image/png" },
             { src: "/app/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }), "application/manifest+json", { "Cache-Control": "public, max-age=86400" });
+      if (req.method === "GET" && url.pathname === "/owner.webmanifest")
+        return send(res, 200, JSON.stringify({ id: "/owner", name: "Roofline Owner", short_name: "Roofline HQ", start_url: "/owner", scope: "/owner", display: "standalone",
+          background_color: "#f5f5f7", theme_color: "#1f2a37", description: "Owner dashboard.",
+          icons: [{ src: "/app/owner-icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/app/owner-icon-512.png", sizes: "512x512", type: "image/png" },
+            { src: "/app/owner-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }] }), "application/manifest+json", { "Cache-Control": "public, max-age=3600" });
       if (req.method === "GET" && url.pathname === "/sw.js")
         return send(res, 200, `self.addEventListener("install",e=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respondWith(fetch(e.request).catch(()=>new Response("<meta name=viewport content='width=device-width'><body style='font:17px system-ui;padding:40px'><h2>You're offline</h2><p>Connect to the internet and try again.</p>",{headers:{"Content-Type":"text/html"}})))});`,
           "text/javascript", { "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" });
-      const im = url.pathname.match(/^\/app\/(icon-192|icon-512|icon-maskable-512|apple-touch-icon|og)\.png$/);
+      const im = url.pathname.match(/^\/app\/((?:owner-)?(?:icon-192|icon-512|icon-maskable-512|apple-touch-icon)|og)\.png$/);
       if (req.method === "GET" && im) {
         const { readFile } = await import("node:fs/promises"); const { fileURLToPath } = await import("node:url");
         const f = await readFile(fileURLToPath(new URL(`../assets/app/${im[1]}.png`, import.meta.url))).catch(() => null);
@@ -611,6 +616,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) {
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
+        if (url.pathname === "/owner/code" && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const sid = await O.ownerUseCode(pool, new URLSearchParams(await readBody(req, 2_000)).get("code") ?? "");
+          if (!sid) return send(res, 200, O.ownerLoginPage(true, true), undefined, { "Cache-Control": "no-store" });
+          return send(res, 303, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
+        }
         if (url.pathname === "/owner/login" && req.method === "POST") {
           const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
           await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL).catch(() => {});
@@ -620,7 +631,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (lt && req.method === "GET") {
           const sid = await O.ownerUseToken(pool, lt[1]!);
           if (!sid) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store" });
-          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
+          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         const sm = url.pathname.match(/^\/owner\/stop\/(\d+)$/);
