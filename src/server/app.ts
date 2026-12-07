@@ -211,9 +211,11 @@ export function createApp(pool: pg.Pool) {
         if (!d) return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This link isn't available.", "It may have expired or been replaced."));
         if (req.method === "GET" && !s[2]) {
           const pv = (await pool.query(`SELECT prospect_id FROM previews WHERE token = $1`, [token])).rows[0];
+          if (!(await (await import("./owner.js")).isOwner(pool, req))) {
           await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'optin_view','visitor',$2)`,
             [String(pv.prospect_id), { ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
           void import("../owner/views.js").then((v) => v.notifyView(pool, pv.prospect_id, "audit", req.headers["user-agent"])).catch(() => {});
+        }
           return send(res, 200, renderOptin(d), undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
         }
         if (req.method === "POST" && s[2] === "optin") {
@@ -565,9 +567,11 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const { offerFor } = await import("../billing/catalog.js");
         const html = renderRidge(brief, pc.brand, { purchaseUrl: `${purchaseUrlFor(pv.token)}${style ? `?s=${style}` : ""}`, live, niche: pc.niche, offer: offerFor(Number(pv.prospect_id)),
           style, styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
-        await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
+        if (!(await (await import("./owner.js")).isOwner(pool, req))) {
+          await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
           [String(pv.prospect_id), { version: pv.version, style, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
         void import("../owner/views.js").then((v) => v.notifyView(pool, pv.prospect_id, "site", req.headers["user-agent"])).catch(() => {});
+        }
         return send(res, 200, html, undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
       }
 
@@ -619,6 +623,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        const sm = url.pathname.match(/^\/owner\/stop\/(\d+)$/);
+        if (sm && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          await (await import("../owner/review.js")).stopProspect(pool, Number(sm[1]));
+          return send(res, 303, "", "text/plain", { Location: "/owner#sent" });
+        }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {
           const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");

@@ -63,3 +63,20 @@ describe("phone mismatch waits for the owner", () => {
     expect((await checkInitialEmailGate(pool, Number(id))).reasons.join()).not.toMatch(/phone mismatch/);
   });
 });
+
+import { sentHtml, stopProspect } from "../src/owner/review.js";
+describe("owner sent-email review", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("shows the email as sent and Stop suppresses the address", async () => {
+    const v = await publishNicheVersion(pool, roofing);
+    const id = (await pool.query(`INSERT INTO prospects(niche_version_id, business_name, contact_email, website_url, prospect_state) VALUES ($1,'QA Roofing','qa@qaroof.test','https://qaroof.test','qualified') RETURNING id`, [v])).rows[0].id;
+    await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta) VALUES ($1,'email','outbound',$2,'queued','Hi Bob <b>',$3)`, [id, `initial_email:${id}`, { subject: "quick question" }]);
+    const html = await sentHtml(pool, (s) => s.replace(/</g, "&lt;"));
+    expect(html).toContain("QA Roofing"); expect(html).toContain("quick question"); expect(html).toContain("Hi Bob &lt;b>");
+    await stopProspect(pool, Number(id));
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = 'qa@qaroof.test'`)).rowCount).toBe(1);
+    expect(await sentHtml(pool, (s) => s)).toContain("stopped");
+  });
+});
