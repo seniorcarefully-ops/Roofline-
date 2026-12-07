@@ -93,7 +93,7 @@ export function createApp(pool: pg.Pool) {
         return send(res, 301, "", "text/plain", { Location: url.pathname.toLowerCase().replace(/\/$/, "") + url.search });
 
       // Rate limits (webhooks excluded: they are signature-checked and the senders retry).
-      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname)) {
+      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname) && url.pathname !== "/hooks/hello-inbox") {
         const { clientIp, limited } = await import("./ratelimit.js");
         const ip = clientIp(req);
         const bucket = m?.[2] ? "checkout"
@@ -659,6 +659,23 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, canceledPage(valid ? NicheConfig.parse(valid.config).brand : await currentBrand(pool), valid ? previewUrlFor(valid.token) : null));
       }
 
+      if (req.method === "POST" && url.pathname === "/hooks/hello-inbox") {
+        const secret = await (await import("../billing/livesetup.js")).appSecret(pool, "resend_inbox_secret", "RESEND_INBOX_SECRET");
+        if (!secret) return send(res, 503, "not configured", "text/plain");
+        const body = await readBody(req, 1_000_000);
+        const H = await import("../inbox/hello.js");
+        if (!H.verifySvix(body, { id: String(req.headers["svix-id"] ?? ""), timestamp: String(req.headers["svix-timestamp"] ?? ""), signature: String(req.headers["svix-signature"] ?? "") }, secret))
+          return send(res, 401, "unauthorized", "text/plain");
+        const ev = JSON.parse(body);
+        send(res, 200, "ok", "text/plain");
+        if (ev?.type === "email.received" && ev.data?.email_id) H.handleReceived(pool, String(ev.data.email_id)).catch(async (e) => {
+          console.error("hello inbox failed:", e instanceof Error ? e.message : e);
+          await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('hello_inbox',$1,$2)`, [String(ev.data.email_id), `inbox processing failed: ${e instanceof Error ? e.message : e}`]).catch(() => {});
+          const { notifyOwner } = await import("../leads/email.js");
+          await notifyOwner(pool, `inbox_fail_${ev.data.email_id}`, "an email to hello@ couldn't be processed", `Check the Resend dashboard (Emails → Receiving) for: ${ev.data.subject ?? ""} from ${ev.data.from ?? ""}.`).catch(() => {});
+        });
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/instantly/webhook") {
         const secret = process.env.INSTANTLY_WEBHOOK_SECRET ?? "";
         const got = String(req.headers["x-roofline-secret"] ?? "");
