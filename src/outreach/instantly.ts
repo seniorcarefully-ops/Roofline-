@@ -79,7 +79,12 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
   const catchAllCap = Math.floor(limit * 0.2); let catchAllQueued = 0;
   for (const p of rows) {
     if (p.contact_catch_all && catchAllQueued >= catchAllCap) { out.blocked.push({ id: p.id, reasons: ["catch-all daily cap reached"] }); continue; }
-    const g = await checkInitialEmailGate(pool, p.id);
+    let g = await checkInitialEmailGate(pool, p.id);
+    // Run the AI fit check only when it is the last thing missing (keeps model cost to real candidates).
+    if (!g.ok && g.reasons.every((r) => r === "fit check not run")) {
+      await (await import("../research/fitcheck.js")).judgeFit(pool, p.id).catch((e) => console.error("fit check failed:", e instanceof Error ? e.message : e));
+      g = await checkInitialEmailGate(pool, p.id);
+    }
     if (!g.ok) { out.blocked.push({ id: p.id, reasons: g.reasons }); continue; }
     const cfg = NicheConfig.parse(p.config);
     const optInUrl = `${APP_BASE_URL}/s/${p.token}`;
@@ -187,3 +192,4 @@ export async function emailHealth() {
     bounced: sum("bounced_count"), unsubscribed: sum("unsubscribed_count"),
   };
 }
+export const instantlyApi = (m: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown) => api(m, path, body);

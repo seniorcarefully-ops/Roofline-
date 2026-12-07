@@ -92,6 +92,12 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
     .sort((a, b) => order.get(a)! - order.get(b)!);
   const need = cfg.audit.requiredFindings;
   if (f.length < need) reasons.push(`only ${f.length} verified findings; ${need} required`);
+  // Owner rules 2026-12-07: at least one serious problem, mainly a roofer, and a site that clearly needs us.
+  const { SERIOUS, latestFit } = await import("../research/fitcheck.js");
+  if (!f.some((c) => SERIOUS.has(c))) reasons.push("only minor site problems");
+  const fit = await latestFit(db as any, prospectId);
+  if (!fit) reasons.push("fit check not run");
+  else { if (!fit.roofer) reasons.push("not mainly a roofer"); if (!fit.siteNeedsUs) reasons.push("site already looks good"); }
 
   const already = await db.query(
     `SELECT 1 FROM messages WHERE idempotency_key = $1`,

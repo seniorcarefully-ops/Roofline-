@@ -25,7 +25,6 @@ export function fitScore(p: ScoreInput): { score: number; reasons: string[] } {
   else if (p.findings > 0) { s += 10 * p.findings; r.push(`${p.findings} site problem(s) +${10 * p.findings}`); }
   if (p.emailVerified) { s += p.catchAll ? 12 : 20; r.push(p.catchAll ? "published email (catch-all domain) +12" : "verified email +20"); }
   if (p.ownerName) { s += 10; r.push("owner first name known +10"); }
-  if (/\b(inc|corp|corporation|national|usa|america)\b/i.test(p.name) && rev > 300) { s -= 20; r.push("likely large/chain -20"); }
   return { score: Math.max(0, Math.min(100, s)), reasons: r };
 }
 

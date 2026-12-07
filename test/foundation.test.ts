@@ -131,6 +131,13 @@ describe("send gate", () => {
   it("passes when every prerequisite is met, findings in priority order", async () => {
     const id = await prospect(await publishNicheVersion(pool, roofing));
     await makeSendable(id);
+    expect((await checkInitialEmailGate(pool, id)).reasons).toEqual(["fit check not run"]);
+    const fit = (v: object) => pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'fit_check','claude',$2)`, [String(id), v]);
+    await fit({ roofer: false, siteNeedsUs: true, reason: "siding company" });
+    expect((await checkInitialEmailGate(pool, id)).reasons).toEqual(["not mainly a roofer"]);
+    await fit({ roofer: true, siteNeedsUs: false, reason: "modern site" });
+    expect((await checkInitialEmailGate(pool, id)).reasons).toEqual(["site already looks good"]);
+    await fit({ roofer: true, siteNeedsUs: true, reason: "dated site" });
     const g = await checkInitialEmailGate(pool, id);
     expect(g.reasons).toEqual([]);
     expect(g.findings![0]).toBe("a tap-to-call button on mobile");

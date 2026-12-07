@@ -77,6 +77,28 @@ try {
       console.log("OUT campaign " + id + " status " + (await I.campaignStatus(id) as any).status);
     }
   }
+  else if (cmd === "recheck-queued") {
+    // Owner 2026-12-07: re-check queued-but-unsent first emails under the new fit rules; pull the ones that fail.
+    const I = await import("./outreach/instantly.js");
+    const { checkInitialEmailGate } = await import("./outreach/gate.js");
+    const { judgeFit } = await import("./research/fitcheck.js");
+    const sent = new Set<string>(((await I.instantlyApi("GET", "/api/v2/emails?limit=100&campaign_id=" + args[0])).items ?? []).map((e: any) => String(e.to_address_email_list).toLowerCase()));
+    const rows = (await pool.query(`SELECT m.id mid, p.id, p.business_name, lower(p.contact_email) email FROM messages m JOIN prospects p ON p.id = m.prospect_id
+      WHERE m.idempotency_key LIKE 'initial_email:%' AND NOT coalesce((m.meta->>'test')::bool, false) AND m.meta->>'campaign' = $1`, [args[0]])).rows;
+    for (const r of rows) {
+      if (sent.has(r.email)) { console.log("OUT sent " + r.business_name); continue; }
+      const v = await judgeFit(pool, Number(r.id)).catch(() => null);
+      const g = await checkInitialEmailGate(pool, Number(r.id));
+      const bad = g.reasons.filter((x) => x !== "initial email already sent");
+      if (!v) bad.push("fit check failed");
+      if (bad.length) {
+        await I.removeLeadEverywhere(r.email);
+        await pool.query(`DELETE FROM messages WHERE id = $1`, [r.mid]);
+        await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'unqueued','system',$2)`, [String(r.id), { reasons: bad }]);
+        console.log("OUT removed " + r.business_name + " :: " + bad.join("; ") + " :: " + (v?.reason ?? ""));
+      } else console.log("OUT keep " + r.business_name + " :: " + v?.reason);
+    }
+  }
   else if (cmd === "queued-list") {
     const r = await pool.query(`SELECT p.id, p.business_name, p.website_url, p.google_review_count rv, p.google_rating rt, p.fit_score, p.site_builder, p.page_speed->>'score' AS speed,
       (SELECT string_agg(f.code, ',') FROM audit_findings f WHERE f.prospect_id = p.id AND f.verified) AS f
