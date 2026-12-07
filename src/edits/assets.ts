@@ -88,8 +88,8 @@ export async function applyAssetsToSite(pool: pg.Pool, customerId: number) {
   await pool.query(`UPDATE prospects SET site_overrides = $2, website_state = 'none', revision_count = 0 WHERE id = $1`, [c.prospect_id, JSON.stringify(next)]);
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','customer_assets',$2)`,
     [String(c.prospect_id), { photos: photos.length, logo: !!logo, team: team.length, gallery: gallery.length }]);
-  const { buildAndReview } = await import("../build/pipeline.js");
-  const out: any = await buildAndReview(pool, Number(c.prospect_id)).catch((e) => ({ verdict: "error", error: String(e) }));
+  const { buildWithRetry } = await import("./editor.js");
+  const out: any = await buildWithRetry(pool, Number(c.prospect_id));
   if (out.verdict !== "approved") {
     await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [c.prospect_id, JSON.stringify(before)]);
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('customer',$1,$2)`,

@@ -76,9 +76,9 @@ async function handleReply(pool: pg.Pool, p: any, ev: any) {
   // Build-on-reply: they asked to see it and the site isn't built yet. Build it now (a few minutes), then answer with the link.
   const wantsSite = ["gave_phone_and_permission", "interested_no_phone", "question"].includes(d.intent);
   if (wantsSite && !pv) {
-    const { buildAndReview } = await import("../build/pipeline.js");
+    const { buildWithRetry } = await import("../edits/editor.js");
     await pool.query(`UPDATE prospects SET prospect_state = 'qualified' WHERE id = $1 AND prospect_state = 'discovered'`, [p.id]);
-    const built: any = await buildAndReview(pool, Number(p.id)).catch((e) => ({ verdict: "error", error: String(e) }));
+    const built: any = await buildWithRetry(pool, Number(p.id), 2);
     const pv2 = (await pool.query(`SELECT pv.token FROM previews pv WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1`, [p.id])).rows[0];
     if (pv2) {
       d = await decide({

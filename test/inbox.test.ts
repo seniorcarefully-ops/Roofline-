@@ -43,3 +43,19 @@ describe("hello@ inbox handling", () => {
     expect(await handleReceived(pool, "em_2", deps as any)).toMatchObject({ category: "billing", replied: false, escalate: true });
   });
 });
+
+import { buildWithRetry } from "../src/edits/editor.js";
+describe("edit rebuild retries", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("retries a failed rebuild and stops at the first approval", async () => {
+    let n = 0;
+    const out = await buildWithRetry(pool, 1, 3, async () => (++n < 2 ? { verdict: "error", error: "overloaded" } : { verdict: "approved" }));
+    expect(out).toMatchObject({ verdict: "approved", attempts: 2 });
+    let m = 0;
+    const bad = await buildWithRetry(pool, 1, 3, async () => { m++; return { verdict: "needs_edits" }; });
+    expect(bad).toMatchObject({ verdict: "needs_edits", attempts: 3 });
+    expect(m).toBe(3);
+  });
+});

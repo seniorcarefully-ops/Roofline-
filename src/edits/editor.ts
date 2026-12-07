@@ -85,6 +85,33 @@ export function siteLayout(brief: any, config: any) {
 
 const RISKY_CLAIM = /licen[sc]|insur|bond/i;
 
+/** Owner decision 2026-12-05: a failed rebuild is retried before anyone is bothered (builds can fail for passing reasons). */
+export const EDIT_BUILD_TRIES = 3;
+export async function buildWithRetry(pool: pg.Pool, prospectId: number, tries = EDIT_BUILD_TRIES, build?: (id: number) => Promise<any>) {
+  const run = build ?? (async (id: number) => (await import("../build/pipeline.js")).buildAndReview(pool, id));
+  let out: any = null;
+  for (let i = 1; i <= tries; i++) {
+    out = await run(prospectId).catch((e) => ({ verdict: "error", error: String(e) }));
+    if (out?.verdict === "approved") return { ...out, attempts: i };
+    await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'edit_build_retry','site_editor',$2)`,
+      [String(prospectId), { attempt: i, verdict: out?.verdict, error: String(out?.error ?? "").slice(0, 200) }]).catch(() => {});
+    if (i < tries) await pool.query(`UPDATE prospects SET website_state = 'none', revision_count = 0 WHERE id = $1`, [prospectId]).catch(() => {});
+  }
+  return { ...out, attempts: tries };
+}
+
+/** Tell the customer their change is taking longer, so they're never left wondering. */
+async function tellCustomerDelayed(pool: pg.Pool, requestId: number, email: string | null) {
+  if (!email) return;
+  const sent = await pool.query(`SELECT 1 FROM events WHERE track = 'edit_delay_email' AND subject_id = $1`, [String(requestId)]);
+  if (sent.rowCount) return;
+  const { sendEmail } = await import("../leads/email.js");
+  const text = "We got your website change. It needs a closer look before it goes live, so it's with our team now. We'll email you as soon as it's live, and you can see its status anytime in your dashboard: https://rooflinewebsites.com/dashboard";
+  await sendEmail({ to: email, from: "Roofline Websites <hello@mail.rooflinewebsites.com>", replyTo: "hello@rooflinewebsites.com", subject: "Your website change: a quick update", text,
+    html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>${text.replace("https://rooflinewebsites.com/dashboard", '<a href="https://rooflinewebsites.com/dashboard">your dashboard</a>')}</p></div>` }).catch(() => {});
+  await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('change_request',$1,'edit_delay_email','site_editor','{}')`, [String(requestId)]).catch(() => {});
+}
+
 export async function processChangeRequest(pool: pg.Pool, requestId: number, textOverride?: string, prefix = ""): Promise<{ status: string; note: string }> {
   const r = (await pool.query(`SELECT cr.*, c.prospect_id, COALESCE(c.email, c.lead_email) AS email FROM change_requests cr JOIN customers c ON c.id = cr.customer_id WHERE cr.id = $1`, [requestId])).rows[0];
   if (!r || r.status !== "open") return { status: "skipped", note: "not open" };
@@ -97,7 +124,8 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number, tex
     const urgent = /phone|number|address|e-?mail|wrong|down|broken|not working/i.test(body);
     const { notifyOwner } = await import("../leads/email.js");
     await notifyOwner(pool, `edit_${requestId}`, `${urgent ? "URGENT: " : ""}a customer's site edit needs a person`,
-      `Customer ${r.customer_id} asked: "${body.slice(0, 600)}"\n\nWhy it needs you: ${why}\nThey were told a team member will make the change.\n\n${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/owner`).catch(() => {});
+      `Customer ${r.customer_id} asked: "${body.slice(0, 600)}"\n\nWhy it needs you: ${why}\nThey were told a team member will make the change, and emailed that it's with the team.\n\n${process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"}/owner`).catch(() => {});
+    await tellCustomerDelayed(pool, requestId, r.email);
     return { status: "escalated", note: why };
   };
   if (!r.prospect_id) return escalate("customer has no site");
@@ -134,11 +162,10 @@ export async function processChangeRequest(pool: pg.Pool, requestId: number, tex
   await pool.query(`UPDATE prospects SET website_state = 'none', revision_count = 0 WHERE id = $1`, [r.prospect_id]);
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, to_state, actor, detail) VALUES ('prospect',$1,'website_state','none','site_editor',$2)`,
     [String(r.prospect_id), { change_request: requestId }]);
-  const { buildAndReview } = await import("../build/pipeline.js");
-  const out: any = await buildAndReview(pool, Number(r.prospect_id)).catch((e) => ({ verdict: "error", error: String(e) }));
+  const out: any = await buildWithRetry(pool, Number(r.prospect_id));
   if (out.verdict !== "approved") {
     await pool.query(`UPDATE prospects SET site_overrides = $2 WHERE id = $1`, [r.prospect_id, JSON.stringify(before)]); // undo
-    return escalate(`rebuild not approved: ${JSON.stringify(out.checks?.filter((c: any) => !c.pass) ?? out.error).slice(0, 300)}`);
+    return escalate(`rebuild not approved after ${out.attempts} tries: ${JSON.stringify(out.checks?.filter((c: any) => !c.pass) ?? out.error).slice(0, 300)}`);
   }
   const note = `${prefix}${String(d.summary || "Your change is live.")}`.slice(0, 500);
   await pool.query(`UPDATE change_requests SET status = 'done', note = $2, updated_at = now() WHERE id = $1`, [requestId, note]);
@@ -189,6 +216,9 @@ export async function processMessage(pool: pg.Pool, requestId: number, images: {
     const out = await applyAssetsToSite(pool, Number(r.customer_id));
     if (out.status !== "live") {
       await pool.query(`UPDATE change_requests SET status = 'in_progress', note = $2, updated_at = now() WHERE id = $1`, [requestId, "We're on it. A team member will finish this one."]);
+      const { notifyOwner } = await import("../leads/email.js");
+      await notifyOwner(pool, `edit_${requestId}`, "a customer's photo update needs a person", `Customer ${r.customer_id}'s photo/section update didn't pass review after retries. They were emailed that it's with the team.`).catch(() => {});
+      await tellCustomerDelayed(pool, requestId, r.email);
       return { status: "escalated", note: "media rebuild not approved" };
     }
   }
