@@ -146,13 +146,13 @@ export async function handleReceived(pool: pg.Pool, emailId: string, deps = { ai
   }
   await log({ who: who.kind, category: d.category, replied, escalate: d.escalate, reason: d.reason });
 
-  // Owner copy of every message that isn't skipped as automated, with what the AI did.
+  // Owner copy of every message (vendor and automated mail too, labelled FYI), with what the AI did. Only our own loop is dropped.
   const to = process.env.OWNER_EMAIL;
-  if (to && !skip) {
-    const head = d.escalate ? "NEEDS YOU: no reply was sent. Answer them from hello@ (reply to this email to write back to them)."
+  if (to && !(skip && /loop/.test(skip))) {
+    const head = skip ? `FYI (${skip}): no AI reply.` : d.escalate ? "NEEDS YOU: no reply was sent. Answer them from hello@ (reply to this email to write back to them)."
       : replied ? "The AI replied (below). Nothing to do unless it's wrong." : `No reply needed (${d.category}).`;
     const text = `${head}\n\nFrom: ${e.from}\nWho: ${who.kind}${who.business ? ` (${who.business})` : ""}\nSubject: ${subject}\n\n${body.slice(0, 4000)}${replied ? `\n\n--- AI reply sent ---\n${d.reply}` : ""}\n\nWhy: ${d.reason}`;
-    await sendEmail({ to, subject: `${d.escalate ? "NEEDS YOU · " : ""}hello@: ${subject}`.slice(0, 180), text,
+    await sendEmail({ to, subject: `${d.escalate ? "NEEDS YOU · " : skip ? "FYI · " : ""}hello@: ${subject}`.slice(0, 180), text,
       html: `<div style="font:15px/1.5 system-ui,sans-serif;white-space:pre-line">${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`,
       from: "Roofline Inbox <hello@mail.rooflinewebsites.com>", replyTo: from }).catch(() => {});
   }
