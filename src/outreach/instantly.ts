@@ -112,6 +112,7 @@ export async function removeLeadEverywhere(email: string) {
   for (const l of found.items ?? []) if (l.email?.toLowerCase() === email.toLowerCase()) await api("DELETE", `/api/v2/leads/${l.id}`).catch(() => {});
 }
 
+export const activateCampaign = (id: string) => api("POST", `/api/v2/campaigns/${id}/activate`, {});
 export const campaignStatus = (id: string) => api("GET", `/api/v2/campaigns/${id}`);
 
 /**

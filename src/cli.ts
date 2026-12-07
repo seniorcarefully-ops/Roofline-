@@ -56,6 +56,25 @@ try {
   else if (cmd === "ai-eval") console.log(JSON.stringify(await (await import("./ai/eval.js")).runEval()));
   else if (cmd === "find-emails") console.log(await (await import("./research/emails.js")).findEmails(pool, Number(args[0] ?? 50), { verify: args[1] !== "noverify" }));
   else if (cmd === "verify-emails") console.log(await (await import("./research/emails.js")).verifyPending(pool, Number(args[0] ?? 100)));
+  else if (cmd === "outreach-check" || cmd === "outreach-on") {
+    // Owner go-live (2026-12-07): outreach-check reports only; outreach-on unpauses, queues today's batch and starts the campaign.
+    const I = await import("./outreach/instantly.js");
+    const { checkInitialEmailGate } = await import("./outreach/gate.js");
+    console.log("OUT health " + JSON.stringify(await I.emailHealth()));
+    const ids = (await pool.query(`SELECT id FROM prospects WHERE (website_state = 'ready_to_send' OR (website_state = 'none' AND outreach_template IS DISTINCT FROM 'no_website' AND prospect_state = 'qualified')) AND contact_verified AND fit_score >= 60 ORDER BY fit_score DESC LIMIT 300`)).rows;
+    const tally: Record<string, number> = {}; let ok = 0;
+    for (const r of ids) { const g = await checkInitialEmailGate(pool, r.id); const rs = g.reasons.filter((x) => x !== "outreach is paused"); if (!rs.length) ok++; else for (const x of rs) tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] = (tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] ?? 0) + 1; }
+    console.log("OUT ready " + ok + " of " + ids.length + " blocked " + JSON.stringify(tally));
+    if (cmd === "outreach-on") {
+      await pool.query(`UPDATE settings SET outreach_paused = false`);
+      await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','outreach','outreach_unpaused','owner',$1)`, [{ via: "owner request in chat 2026-12-07" }]);
+      console.log("OUT queued " + JSON.stringify(await I.queueLeads(pool, { minScore: 60, limit: 40, niche: "roofing" }), (k, v) => k === "blocked" ? v.length : v));
+      const id = await I.ensureCampaign("roofing");
+      const c: any = await I.campaignStatus(id);
+      if (c.status !== 1) await (await import("./outreach/instantly.js")).activateCampaign(id);
+      console.log("OUT campaign " + id + " status " + (await I.campaignStatus(id) as any).status);
+    }
+  }
   else if (cmd === "email-report") {
     const r = await pool.query(`SELECT detail->>'status' AS status, (detail->>'catch_all')::bool AS catch_all, split_part(detail->>'email','@',2) AS domain_kind,
       count(*) FROM events WHERE track='email_verify' GROUP BY 1,2,3 ORDER BY 4 DESC`);
