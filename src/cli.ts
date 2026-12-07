@@ -70,7 +70,7 @@ try {
     if (cmd === "outreach-on") {
       await pool.query(`UPDATE settings SET outreach_paused = false`);
       await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','outreach','outreach_unpaused','owner',$1)`, [{ via: "owner request in chat 2026-12-07" }]);
-      console.log("OUT queued " + JSON.stringify(await I.queueLeads(pool, { minScore: 60, limit: 40, niche: "roofing" }), (k, v) => k === "blocked" ? v.length : v));
+      console.log("OUT queued " + JSON.stringify(await I.queueLeads(pool, { minScore: 60, limit: Number(process.env.DAILY_QUEUE) || 40, niche: "roofing" }), (k, v) => k === "blocked" ? v.length : v));
       const id = await I.ensureCampaign("roofing");
       const c: any = await I.campaignStatus(id);
       if (c.status !== 1) await (await import("./outreach/instantly.js")).activateCampaign(id);

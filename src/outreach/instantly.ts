@@ -32,6 +32,9 @@ export const SEQUENCE = [{ steps: [
   { type: "email", delay: 0, variants: [{ subject: "", body: "{{fu2}}" }] },
 ] }];
 
+/** Campaign-wide daily send cap across all inboxes (owner set 70 on 2026-12-07). */
+const SEND_LIMIT = () => Number(process.env.DAILY_QUEUE) > 0 ? Number(process.env.DAILY_QUEUE) : 40;
+
 export async function ensureCampaign(niche: string): Promise<string> {
   const name = CAMPAIGN_NAME(niche);
   const found = await api("GET", `/api/v2/campaigns?search=${encodeURIComponent(name)}&limit=10`);
@@ -39,6 +42,7 @@ export async function ensureCampaign(niche: string): Promise<string> {
   if (hit) {
     // Keep the sequence in sync with the approved emails (only while the campaign has not started sending).
     if (hit.status === 0) await api("PATCH", `/api/v2/campaigns/${hit.id}`, { sequences: SEQUENCE });
+    if (hit.daily_limit !== SEND_LIMIT()) await api("PATCH", `/api/v2/campaigns/${hit.id}`, { daily_limit: SEND_LIMIT() });
     return hit.id;
   }
   const c = await api("POST", "/api/v2/campaigns", {
@@ -47,7 +51,7 @@ export async function ensureCampaign(niche: string): Promise<string> {
       days: { "1": true, "2": true, "3": true, "4": true, "5": true }, timezone: "America/Boise" }] },
     sequences: SEQUENCE,
     email_list: SENDERS,
-    daily_limit: 40,
+    daily_limit: SEND_LIMIT(),
     stop_on_reply: true, stop_on_auto_reply: true,
     link_tracking: false, open_tracking: false, text_only: true, first_email_text_only: true,
     insert_unsubscribe_header: false, // plain person-to-person email; opt-out is by reply
