@@ -77,6 +77,12 @@ try {
       console.log("OUT campaign " + id + " status " + (await I.campaignStatus(id) as any).status);
     }
   }
+  else if (cmd === "queued-list") {
+    const r = await pool.query(`SELECT p.id, p.business_name, p.website_url, p.google_review_count rv, p.google_rating rt, p.fit_score, p.site_builder, p.page_speed->>'score' AS speed,
+      (SELECT string_agg(f.code, ',') FROM audit_findings f WHERE f.prospect_id = p.id AND f.verified) AS f
+      FROM messages m JOIN prospects p ON p.id = m.prospect_id WHERE m.idempotency_key LIKE 'initial_email:%' AND NOT coalesce((m.meta->>'test')::bool, false) ORDER BY p.google_review_count DESC NULLS LAST`);
+    for (const x of r.rows) console.log("OUT " + JSON.stringify(x));
+  }
   else if (cmd === "email-report") {
     const r = await pool.query(`SELECT detail->>'status' AS status, (detail->>'catch_all')::bool AS catch_all, split_part(detail->>'email','@',2) AS domain_kind,
       count(*) FROM events WHERE track='email_verify' GROUP BY 1,2,3 ORDER BY 4 DESC`);
