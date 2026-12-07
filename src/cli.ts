@@ -62,9 +62,11 @@ try {
     const { checkInitialEmailGate } = await import("./outreach/gate.js");
     console.log("OUT health " + JSON.stringify(await I.emailHealth()));
     const ids = (await pool.query(`SELECT id FROM prospects WHERE (website_state = 'ready_to_send' OR (website_state = 'none' AND outreach_template IS DISTINCT FROM 'no_website' AND prospect_state = 'qualified')) AND contact_verified AND fit_score >= 60 ORDER BY fit_score DESC LIMIT 300`)).rows;
-    const tally: Record<string, number> = {}; let ok = 0;
-    for (const r of ids) { const g = await checkInitialEmailGate(pool, r.id); const rs = g.reasons.filter((x) => x !== "outreach is paused"); if (!rs.length) ok++; else for (const x of rs) tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] = (tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] ?? 0) + 1; }
+    const tally: Record<string, number> = {}; let ok = 0; const stale: number[] = [];
+    for (const r of ids) { const g = await checkInitialEmailGate(pool, r.id); const rs = g.reasons.filter((x) => x !== "outreach is paused"); if (rs.some((x) => x.startsWith("website not re-checked"))) stale.push(r.id); if (!rs.length) ok++; else for (const x of rs) tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] = (tally[x.replace(/[0-9]+/g, "#").slice(0, 80)] ?? 0) + 1; }
     console.log("OUT ready " + ok + " of " + ids.length + " blocked " + JSON.stringify(tally));
+    if (args[0] === "reaudit" && stale.length) { const st = (await pool.query(`SELECT DISTINCT prospect_state FROM prospects WHERE id = ANY($1)`, [stale])).rows.map((r) => r.prospect_state);
+      console.log("OUT reaudit " + JSON.stringify(await auditProspects(pool, stale.length, st, stale, true))); }
     if (cmd === "outreach-on") {
       await pool.query(`UPDATE settings SET outreach_paused = false`);
       await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','outreach','outreach_unpaused','owner',$1)`, [{ via: "owner request in chat 2026-12-07" }]);
