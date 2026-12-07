@@ -277,6 +277,7 @@ try {
   else if (cmd === "launch-status") console.log("LAUNCH " + JSON.stringify((await (await import("./owner/launch.js")).launchChecklist(pool)).map((i) => [i.name, i.done])));
   else if (cmd === "inbox-setup") console.log("INBOX " + JSON.stringify(await (await import("./inbox/hello.js")).setupInboxWebhook(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "inbox-log") console.log("INBOXLOG " + JSON.stringify((await pool.query(`SELECT created_at, subject_id, detail FROM events WHERE track = 'hello_inbox' ORDER BY id DESC LIMIT 10`)).rows));
+  else if (cmd === "test-candidates") console.log("CANDS " + JSON.stringify((await pool.query(`SELECT p.id, p.business_name, p.fit_score, (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token FROM prospects p WHERE p.prospect_state = 'qualified' AND p.place_id IS NOT NULL AND COALESCE(p.outreach_template,'website_audit') <> 'no_website' AND p.website_state IN ('none','approved','ready_to_send') AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id) ORDER BY p.fit_score DESC NULLS LAST LIMIT 8`)).rows));
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
@@ -284,7 +285,7 @@ try {
   else if (cmd === "import-supersearch") console.log(await (await import("./research/supersearch.js")).importSupersearch(pool, args[0]!));
   else if (cmd === "supersearch-report") console.log(JSON.stringify(await (await import("./research/supersearch.js")).supersearchReport(pool)));
   else if (cmd === "test-send" || cmd === "test-restore") {
-    const r = await pool.query(`SELECT p.id FROM prospects p JOIN previews pv ON pv.prospect_id = p.id WHERE pv.token = $1`, [args[0]]);
+    const r = /^\d+$/.test(args[0] ?? "") ? { rows: [{ id: args[0] }] } : await pool.query(`SELECT p.id FROM prospects p JOIN previews pv ON pv.prospect_id = p.id WHERE pv.token = $1`, [args[0]]);
     const m = await import("./outreach/instantly.js");
     console.log(JSON.stringify(cmd === "test-send" ? await m.testSend(pool, Number(r.rows[0].id), args[1]!) : await m.testRestore(pool, Number(r.rows[0].id))));
   }
