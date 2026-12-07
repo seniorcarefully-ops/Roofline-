@@ -56,12 +56,20 @@ export function pickBrandColor(samples: string[]): string | null {
   return [...top.best.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
-/** Accent set that always reads well with white button text. */
-export function accentPalette(brandHex: string): { accent: string; accent2: string; tint: string; light: string } {
-  let c = parseColor(brandHex)!;
-  for (let i = 0; i < 12 && contrastWithWhite(c) < 3.2; i++) c = mix(c, { r: 0, g: 0, b: 0 }, 0.1);
-  return { accent: hex(c), accent2: hex(mix(c, { r: 0, g: 0, b: 0 }, 0.14)), tint: hex(mix(c, { r: 255, g: 255, b: 255 }, 0.9)),
-    light: hex(mix(c, { r: 255, g: 255, b: 255 }, 0.55)) };
+/**
+ * Owner rule 2026-12-07: a business's brand color is used EXACTLY on buttons and fills. Readability is handled by
+ * the text on top (white or near-black, whichever contrasts better), never by changing their color.
+ * Only text drawn in the brand color on a white page uses a darker shade when the exact one would be unreadable.
+ */
+export function accentPalette(brandHex: string): { accent: string; accent2: string; tint: string; light: string; on: string; text: string } {
+  const c = parseColor(brandHex)!;
+  const dark = { r: 17, g: 24, b: 39 };
+  const contrast = (a: RGB, b: RGB) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
+  const on = contrastWithWhite(c) >= 3 || contrastWithWhite(c) >= contrast(c, dark) ? "#ffffff" : "#111827";
+  let t = c;
+  for (let i = 0; i < 12 && contrastWithWhite(t) < 4.5; i++) t = mix(t, { r: 0, g: 0, b: 0 }, 0.1);
+  return { accent: hex(c), accent2: hex(mix(c, { r: 0, g: 0, b: 0 }, 0.12)), tint: hex(mix(c, { r: 255, g: 255, b: 255 }, 0.9)),
+    light: hex(mix(c, { r: 255, g: 255, b: 255 }, 0.55)), on, text: hex(t) };
 }
 
 /** Display name: drop legal suffixes and join spaced initials ("M G Wagner Co Inc Roofing" -> "MG Wagner Roofing"). */

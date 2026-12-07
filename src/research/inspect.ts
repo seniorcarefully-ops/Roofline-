@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { chromium, devices, type Browser } from "playwright";
 
 export interface Finding { code: string; detail: string; sourceUrl: string; evidencePath: string }
-export interface Branding { builder: string | null; footer: string; footerLinks: string[]; colors: string[]; logo: { src: string; w: number; h: number } | null }
+export interface Branding { builder: string | null; footer: string; footerLinks: string[]; colors: string[]; phones?: string[]; logo: { src: string; w: number; h: number } | null }
 export interface Inspection { ok: boolean; finalUrl: string | null; error?: string; findings: Finding[]; screenshot?: string; branding?: Branding; pages?: string[]; pageShots?: { url: string; path: string }[]; pageTexts?: { url: string; text: string }[] }
 
 /** Launch Chromium through the environment proxy when one is set, so DNS matches the public internet. */
@@ -124,7 +124,13 @@ const PAGE_METRICS = `function (estimateSrc) {
       var score = (key.indexOf("logo") >= 0 ? 3 : 0) + (inHeader ? 2 : 0) + (r.top < 250 ? 1 : 0);
       if (score >= 3 && score > best && im.naturalWidth > 0) { best = score; logo = { src: im.currentSrc || im.src, w: im.naturalWidth, h: im.naturalHeight }; }
     });
-    return { builder: builder, footer: footer, footerLinks: footerLinks, colors: colors, logo: logo };
+    // Phone numbers the business publishes on its own site (tel: links count double), most used first. 10-digit US.
+    var pc = {};
+    var addP = function (s, w) { var d = String(s).replace(/\\D/g, ""); if (d.length === 11 && d[0] === "1") d = d.slice(1); if (d.length === 10 && /^[2-9]/.test(d)) pc[d] = (pc[d] || 0) + w; };
+    Array.from(document.querySelectorAll('a[href^="tel:"]')).forEach(function (a) { addP(a.getAttribute("href").slice(4), 2); });
+    ((document.body && document.body.innerText) || "").replace(/\\(?\\b[2-9]\\d{2}\\)?[\\s.-]?\\d{3}[\\s.-]\\d{4}\\b/g, function (m) { addP(m, 1); return m; });
+    var phones = Object.keys(pc).sort(function (a, b) { return pc[b] - pc[a]; }).slice(0, 5);
+    return { builder: builder, footer: footer, footerLinks: footerLinks, colors: colors, logo: logo, phones: phones };
   }
 }`;
 

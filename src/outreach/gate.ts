@@ -35,6 +35,11 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
     reasons.push(`website is ${p.website_state}`);
   if (buildOnReply && !p.place_id) reasons.push("no Google listing: can't build their site reliably");
   if (p.email_state !== "eligible") reasons.push("email suppressed for prospect");
+  // A Google number that doesn't appear on their own site may mean the listing is another business, or a stale number.
+  const { phoneCheck, formatUs } = await import("../research/phones.js");
+  const pc = phoneCheck(p.phone, p.site_phones);
+  if (p.website_url && p.outreach_template !== "no_website" && p.site_phones == null) reasons.push("website not re-checked since the phone check was added (re-audit first)");
+  if (pc.status === "mismatch") reasons.push(`phone mismatch: Google listing ${pc.google ? formatUs(pc.google) : "has none"}, their website ${formatUs(pc.site!)}; may be a different business`);
   if (!p.contact_email || !p.contact_verified) reasons.push("no verified contact email");
 
   if (p.contact_email) {

@@ -57,9 +57,14 @@ describe("branding", () => {
     expect(pickBrandColor(["rgb(255,255,255)", "rgb(30,30,30)", "rgb(200,30,40)", "rgb(200,30,40)", "rgb(120,120,120)"])).toBe("#c81e28");
     expect(pickBrandColor(["rgb(255,255,255)", "rgb(0,0,0)", "rgb(200,30,40)"])).toBeNull();
   });
-  it("always keeps white button text readable", () => {
-    const p = accentPalette("#ffd400");
-    expect(contrastWithWhite(parseColor(p.accent)!)).toBeGreaterThanOrEqual(3);
+  it("uses the brand color exactly and picks readable text for it", () => {
+    const y = accentPalette("#ffd400");
+    expect(y.accent).toBe("#ffd400");
+    expect(y.on).toBe("#111827");
+    expect(contrastWithWhite(parseColor(y.text)!)).toBeGreaterThanOrEqual(4.5);
+    const b = accentPalette("#1764a4");
+    expect(b.accent).toBe("#1764a4");
+    expect(b.on).toBe("#ffffff");
   });
   it("detects agency credits but not site builders", () => {
     expect(agencyCredit("© 2024 Acme Roofing. Website by Hook Agency", [])).toMatch(/Hook Agency/);
@@ -190,5 +195,14 @@ describe("SEO + AEO", () => {
     expect(page).toContain("<title>Roof Repair in Spokane"); expect(page).toContain("What to know"); expect(page).toContain('href="https://acme.test/services/roof-repair"');
     const preview = renderRidge(b, roofing.brand, { purchaseUrl: buy });
     expect(preview).not.toContain("application/ld+json");
+  });
+});
+
+import { phoneCheck } from "../src/research/phones.js";
+describe("phone check", () => {
+  it("matches, flags a different number, and stays unknown without site data", () => {
+    expect(phoneCheck("(425) 677-7070", ["4256777070", "8005551234"]).status).toBe("match");
+    expect(phoneCheck("+1 425-671-5303", ["4256777070"])).toMatchObject({ status: "mismatch", site: "4256777070" });
+    expect(phoneCheck("(425) 671-5303", []).status).toBe("unknown");
   });
 });

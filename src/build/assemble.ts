@@ -34,13 +34,17 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
   const comp = (t: string) => d.addressComponents?.find((c: any) => c.types?.includes(t));
   const city = comp("locality")?.longText ?? null;
   const state = comp("administrative_area_level_1")?.shortText ?? null;
-  const e164 = d.internationalPhoneNumber ? "+" + d.internationalPhoneNumber.replace(/\D/g, "") : null;
+  // Their own website's number wins when it differs from Google's (owner rule 2026-12-07).
+  const { phoneCheck, formatUs } = await import("../research/phones.js");
+  const pc = phoneCheck(d.nationalPhoneNumber ?? p.phone, p.site_phones);
+  const usePhone = pc.status === "mismatch" ? formatUs(pc.site!) : d.nationalPhoneNumber ?? null;
+  const e164 = pc.status === "mismatch" ? `+1${pc.site}` : d.internationalPhoneNumber ? "+" + d.internationalPhoneNumber.replace(/\D/g, "") : null;
   const { applyOverrides } = await import("../edits/overrides.js");
   const brief = applyOverrides({
     prospectId,
     version,
     businessName: d.displayName?.text ?? p.business_name,
-    phone: d.nationalPhoneNumber ?? null,
+    phone: usePhone,
     phoneE164: e164,
     city: city && state ? `${city}, ${state}` : city,
     serviceArea: sf ? sf.serviceAreas.map((x: any) => x.name).slice(0, 10) : [],
