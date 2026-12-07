@@ -8,7 +8,7 @@ import { funnel } from "./checkpoints.js";
 export type Item = { phase: string; who: "You" | "Claude" | "System"; name: string; done: boolean; detail: string };
 
 /** Features still being built. Flip to true only when the feature is live and tested. */
-export const FEATURES = { inboxAi: false, editRetry: true };
+export const FEATURES = { inboxAi: true, editRetry: true };
 
 export async function launchChecklist(pool: pg.Pool): Promise<Item[]> {
   const q = async (sql: string, args: unknown[] = []) => (await pool.query(sql, args).catch(() => ({ rows: [] as any[] }))).rows[0] ?? {};
