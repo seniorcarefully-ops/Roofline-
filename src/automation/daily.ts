@@ -100,7 +100,8 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));
   await step("domainRenewals", async () => (await import("../domains/registrar.js")).syncAutoRenew(pool));
   await step("googleListings", async () => (await import("../reviews/gbp.js")).findMissingListings(pool));
-  await step("phoneMismatches", async () => (await import("../owner/phonereview.js")).phoneMismatchDigest(pool));
+  // Owner 2026-12-07: daily mismatch email paused; the Phone check tab still lists them.
+  if (process.env.PHONE_DIGEST === "1") await step("phoneMismatches", async () => (await import("../owner/phonereview.js")).phoneMismatchDigest(pool));
   await step("reviewRequests", async () => (await import("../reviews/requests.js")).sendDueReviewRequests(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com"));
   await step("edits", async () => (await import("../edits/editor.js")).processOpenRequests(pool));
   await step("vendors", async () => (await import("../ops/vendors.js")).dailyVendorWatch(pool));

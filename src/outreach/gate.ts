@@ -40,7 +40,8 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
   const { phoneCheck } = await import("../research/phones.js");
   if (phoneCheck(p.phone, p.site_phones).status === "mismatch") {
     const dec = (await db.query(`SELECT detail->>'decision' AS d FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = 'phone_mismatch_decision' ORDER BY id DESC LIMIT 1`, [String(prospectId)])).rows[0]?.d;
-    if (dec !== "send") reasons.push(dec === "skip" ? "owner chose not to email (phone mismatch)" : "phone mismatch: waiting for owner review");
+    // Owner 2026-12-07: mismatches no longer wait for review; only an explicit "Don't email" holds one back.
+    if (dec === "skip") reasons.push("owner chose not to email (phone mismatch)");
   }
   if (p.website_url && p.outreach_template !== "no_website" && p.site_phones == null) reasons.push("website not re-checked since the phone check was added (re-audit first)");
   if (!p.contact_email || !p.contact_verified) reasons.push("no verified contact email");

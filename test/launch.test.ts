@@ -52,11 +52,11 @@ describe("phone mismatch waits for the owner", () => {
   let pool: pg.Pool;
   beforeAll(async () => { pool = await freshDb(); });
   afterAll(async () => { await pool?.end(); });
-  it("blocks the first email until the owner chooses Send anyway", async () => {
+  it("sends normally unless the owner chooses Don't email", async () => {
     const v = await publishNicheVersion(pool, roofing);
     const id = (await pool.query(`INSERT INTO prospects(niche_version_id, business_name, phone, site_phones, website_url, prospect_state) VALUES
       ($1,'Mismatch Roofing','(425) 671-5303',ARRAY['4256777070'],'https://x.com','qualified') RETURNING id`, [v])).rows[0].id;
-    expect((await checkInitialEmailGate(pool, Number(id))).reasons).toContain("phone mismatch: waiting for owner review");
+    expect((await checkInitialEmailGate(pool, Number(id))).reasons.join()).not.toMatch(/phone mismatch/);
     await decideMismatch(pool, Number(id), "skip");
     expect((await checkInitialEmailGate(pool, Number(id))).reasons).toContain("owner chose not to email (phone mismatch)");
     await decideMismatch(pool, Number(id), "send");
