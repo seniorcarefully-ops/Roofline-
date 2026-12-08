@@ -113,6 +113,7 @@ try {
       SELECT DISTINCT p.id, 'email', 'outbound', 'initial_email:' || p.id, 'sent', '(sent before the fit check; text not kept)', jsonb_build_object('campaign', $1::text, 'note', 'restored')
       FROM events e JOIN prospects p ON p.id::text = e.subject_id WHERE e.track = 'unqueued' ON CONFLICT (idempotency_key) DO NOTHING`, [args[0]]);
     console.log("OUT restored " + r.rowCount);
+    await pool.query(`UPDATE messages SET created_at = '2026-12-07T22:30:00Z' WHERE meta->>'note' = 'restored'`);
   }
   else if (cmd === "stats") console.log("OUT " + JSON.stringify(await (await import("./owner/stats.js")).ownerStats(pool)));
   else if (cmd === "opens") {

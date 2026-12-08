@@ -122,6 +122,7 @@ describe("owner outreach numbers", () => {
     await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta) VALUES ($1,'email','outbound',$2,'sent','x','{"campaign":"c1"}')`, [id, `initial_email:${id}`]);
     const ev = (track: string, ua: string) => pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,$2,'visitor',$3)`, [String(id), track, { ua }]);
     const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+    await pool.query(`UPDATE messages SET created_at = now() - interval '1 hour' WHERE prospect_id = $1`, [id]);
     await ev("optin_view", iphone); await ev("optin_view", iphone); await ev("preview_view", "Slackbot-LinkExpanding");
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
     const ps = await ownerStats(pool, { daily: async () => [{ date: "2026-01-02", sent: 30, unique_replies: 1 }, { date: today, sent: 10, unique_replies: 2 }] });

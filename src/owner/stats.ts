@@ -23,7 +23,8 @@ export async function ownerStats(pool: pg.Pool, deps: { daily?: (campaignId: str
   const views = (await pool.query(`SELECT e.subject_id, e.track, e.created_at, e.detail->>'ua' ua FROM events e
     WHERE e.subject_type = 'prospect' AND e.track IN ('optin_view','preview_view','checkout_started')
       AND e.subject_id NOT IN (SELECT t.subject_id FROM events t WHERE t.track = 'e2e_test' AND t.subject_type = 'prospect')
-      AND e.subject_id IN (SELECT m.prospect_id::text FROM messages m WHERE m.idempotency_key LIKE 'initial_email:%' AND NOT coalesce((m.meta->>'test')::bool, false))`)).rows
+      AND EXISTS (SELECT 1 FROM messages m WHERE m.prospect_id::text = e.subject_id AND m.idempotency_key LIKE 'initial_email:%'
+        AND NOT coalesce((m.meta->>'test')::bool, false) AND m.created_at <= e.created_at)`)).rows
     .filter((v) => v.track === "checkout_started" || !isBot(v.ua));
 
   const period = (label: string, from: string | null): Period => {
