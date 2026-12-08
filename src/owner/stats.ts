@@ -16,7 +16,7 @@ export async function ownerStats(pool: pg.Pool, deps: { daily?: (campaignId: str
   const camps = (await pool.query(`SELECT DISTINCT meta->>'campaign' c FROM messages WHERE idempotency_key LIKE 'initial_email:%'
     AND NOT coalesce((meta->>'test')::bool, false) AND meta->>'campaign' IS NOT NULL`)).rows.map((r) => r.c as string);
   const daily = deps.daily ?? (async (id: string) => (await import("../outreach/instantly.js")).instantlyApi("GET",
-    `/api/v2/campaigns/analytics/daily?campaign_id=${id}&start_date=2026-01-01&end_date=${today}`));
+    `/api/v2/campaigns/analytics/daily?campaign_id=${id}&start_date=2026-01-01&end_date=${pacificDay(new Date(Date.now() + 2 * 86400000))}`));
   const days: { date: string; sent: number; replies: number }[] = [];
   for (const c of camps) for (const d of (await daily(c).catch(() => [])) ?? []) days.push({ date: d.date, sent: Number(d.sent ?? 0), replies: Number(d.unique_replies ?? 0) });
 

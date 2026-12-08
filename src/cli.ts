@@ -115,6 +115,12 @@ try {
     console.log("OUT restored " + r.rowCount);
   }
   else if (cmd === "stats") console.log("OUT " + JSON.stringify(await (await import("./owner/stats.js")).ownerStats(pool)));
+  else if (cmd === "opens") {
+    const { isBot } = await import("./owner/views.js");
+    const r = await pool.query(`SELECT p.business_name, e.track, e.created_at, e.detail->>'ua' ua FROM events e JOIN prospects p ON p.id::text = e.subject_id
+      WHERE e.track IN ('optin_view','preview_view') AND e.created_at > now() - interval '2 days' ORDER BY e.id`);
+    for (const x of r.rows) console.log("OUT " + (isBot(x.ua) ? "bot " : "REAL ") + x.business_name + " " + x.track + " " + x.created_at.toISOString() + " " + String(x.ua).slice(0, 90));
+  }
   else if (cmd === "views") {
     const r = await pool.query(`SELECT track, created_at, detail->>'ua' ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped') ORDER BY id`, [args[0]]);
     for (const x of r.rows) console.log("OUT " + JSON.stringify(x));
