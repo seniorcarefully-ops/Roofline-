@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { NicheConfig } from "../niches/schema.js";
 import { checkInitialEmailGate } from "./gate.js";
-import { emailFooter, emailFooterA, renderEmailA, renderFollowUps, renderNoWebsiteEmail } from "./template.js";
+import { confirmedFirstName, emailFooter, emailFooterA, LOCKED_A_SUBJECT_B, renderEmailA, renderFollowUps, renderNoWebsiteEmail } from "./template.js";
 import { displayName } from "../build/branding.js";
 import { APP_BASE_URL } from "../build/pipeline.js";
 import { words, PERSONA } from "../server/home.js";
@@ -28,7 +28,7 @@ export const SENDERS = ["cole@tryrooflinesites.com", "cole.b@tryrooflinesites.co
  */
 /** First email + 2 approved follow-ups (business days 3 and 8). Empty subject = same thread. Stops on reply. */
 export const SEQUENCE = [{ steps: [
-  { type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }] },
+  { type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }, { subject: LOCKED_A_SUBJECT_B, body: "{{body}}" }] },
   { type: "email", delay: 5, variants: [{ subject: "", body: "{{fu1}}" }] },
   { type: "email", delay: 0, variants: [{ subject: "", body: "{{fu2}}" }] },
 ] }];
@@ -93,14 +93,14 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
     const email = g.template === "no_website"
       ? renderNoWebsiteEmail({ company: p.business_name, firstName: p.contact_first_name, reviewCount: p.google_review_count,
           rating: Number(p.google_rating), senderName: PERSONA.first, optInUrl })
-      : renderEmailA({ firstName: p.contact_first_name, senderName: PERSONA.first, findings: g.findings!, codes: g.codes!,
+      : renderEmailA({ firstName: confirmedFirstName(p.contact_first_name, p.contact_email), company: displayName(p.business_name), senderName: PERSONA.first, findings: g.findings!, codes: g.codes!,
           reviewCount: p.google_review_count, rating: p.google_rating == null ? null : Number(p.google_rating) });
     const body = email.body + (g.template === "no_website" ? emailFooter(cfg.brand.postalAddress, unsubUrl) : emailFooterA(cfg.brand.postalAddress));
-    const fu = renderFollowUps({ firstName: p.contact_first_name, senderName: PERSONA.first, company: displayName(p.business_name) });
+    const fu = renderFollowUps({ firstName: confirmedFirstName(p.contact_first_name, p.contact_email), senderName: PERSONA.first, company: displayName(p.business_name) });
     const footA = emailFooterA(cfg.brand.postalAddress);
     if (!campaigns.has(cfg.niche)) campaigns.set(cfg.niche, await ensureCampaign(cfg.niche));
     const lead = await api("POST", "/api/v2/leads", {
-      campaign: campaigns.get(cfg.niche), email: p.contact_email, first_name: p.contact_first_name ?? undefined,
+      campaign: campaigns.get(cfg.niche), email: p.contact_email, first_name: confirmedFirstName(p.contact_first_name, p.contact_email) ?? undefined,
       company_name: p.business_name, website: p.website_url ?? undefined, skip_if_in_workspace: true,
       custom_variables: { subject: email.subject, body, fu1: fu.fu1 + footA, fu2: fu.fu2 + footA, prospect_id: String(p.id) },
     });

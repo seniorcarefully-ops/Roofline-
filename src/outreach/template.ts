@@ -143,17 +143,20 @@ export function renderMainEmailAny(v: Omit<EmailVars, "findings"> & { findings: 
  * Opt-out is by reply. The detail line uses only verified data: Google review
  * count/rating from the listing and audit findings from screenshots.
  */
-export const LOCKED_A_SUBJECT = "There's an issue with your website";
+/** Subject test approved by Micah 2026-12-08 (data: 4-7 words, normal case, no person's name, no alarm). Instantly splits A/B. */
+export const LOCKED_A_SUBJECT = "Built a new site for [Company]";
+export const LOCKED_A_SUBJECT_B = "Question about your website";
 export const LOCKED_A_BODY = `Hi [Greeting],
 
 Pulled up your site on my phone. [Detail]
 
-I went ahead and built you a new version that fixes that. Want me to send it over?
+I went ahead and built you a new version that fixes that. Can I send it over?
 
 [Name]`;
 
 export interface EmailAVars {
   firstName: string | null;
+  company?: string;              // display name for subject A
   senderName: string;
   findings: string[];            // niche phrases, priority order (2+)
   codes: string[];               // matching finding codes
@@ -178,7 +181,8 @@ export function renderEmailA(v: EmailAVars): { subject: string; body: string } {
   const greeting = first && /^[A-Za-z][A-Za-z'-]{1,20}$/.test(first) ? first[0]!.toUpperCase() + first.slice(1).toLowerCase() : "there";
   const body = LOCKED_A_BODY.replace("[Greeting]", greeting).replace("[Detail]", detailLine(v)).replace("[Name]", v.senderName);
   if (/\[[A-Z][^\]]*\]/.test(body) || /https?:\/\//.test(body)) throw new Error("unfilled placeholder or link in version A");
-  return { subject: LOCKED_A_SUBJECT, body };
+  const subject = v.company?.trim() ? LOCKED_A_SUBJECT.replace("[Company]", v.company.trim()) : LOCKED_A_SUBJECT_B;
+  return { subject, body };
 }
 
 /**
@@ -214,4 +218,15 @@ export function renderFollowUps(v: { firstName: string | null; senderName: strin
 export function emailFooterA(postalAddress: string | null): string {
   if (!postalAddress?.trim()) throw new Error("postal address missing: cannot send commercial email");
   return `\n\n${postalAddress}\nReply "no" and I won't email again.`;
+}
+
+/**
+ * Owner rule 2026-12-08: only greet by first name when it's confirmed. A guessed name ("Jesus" for an owner who
+ * goes by Jesse) reads as junk. Confirmed = their own email address starts with that name (jesse@, jesse.q@).
+ * Otherwise the email says "Hi there".
+ */
+export function confirmedFirstName(first: string | null | undefined, email: string | null | undefined): string | null {
+  const f = String(first ?? "").trim().toLowerCase(), local = String(email ?? "").split("@")[0]!.toLowerCase();
+  if (f.length < 2 || !local) return null;
+  return local === f || local.startsWith(f + ".") || local.startsWith(f + "_") || local.startsWith(f + "-") || (local.startsWith(f) && local.length <= f.length + 2) ? first!.trim() : null;
 }

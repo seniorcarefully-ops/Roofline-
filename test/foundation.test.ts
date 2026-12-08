@@ -277,7 +277,7 @@ describe("email version A", () => {
   const base = { firstName: "ben", senderName: "Cole", reviewCount: 87, rating: 4.9 };
   it("uses the reviews hook only when the audit proved reviews are missing", () => {
     const e = renderEmailA({ ...base, findings: ["customer reviews on the site", "a tap-to-call button"], codes: ["no_reviews_shown", "no_tap_to_call"] });
-    expect(e.subject).toBe("There's an issue with your website");
+    expect(e.subject).toBe("Question about your website");
     expect(e.body).toContain("Hi Ben,");
     expect(e.body).toContain("You've got 87 great Google reviews, but none of them show up on the site, and it's missing a tap-to-call button.");
     const g = renderEmailA({ ...base, firstName: null, findings: ["a tap-to-call button", "a way to request an estimate"], codes: ["no_tap_to_call", "no_estimate_cta"] });
@@ -376,5 +376,23 @@ describe("approved follow-ups", () => {
     expect(f.fu2).toContain("the site I built for Summit Ridge Roofing"); expect(f.fu2).toContain('Just reply "send it" anytime.');
     expect(f.fu1 + f.fu2).not.toMatch(/https?:/);
     expect(renderFollowUps({ firstName: null, senderName: "Cole", company: "A Roofing" }).fu1).toContain("Hi there,");
+  });
+});
+
+import { confirmedFirstName, LOCKED_A_SUBJECT_B } from "../src/outreach/template.js";
+describe("email A subject test and confirmed names", () => {
+  it("subject A names the company; B is the neutral question; body asks 'Can I send it over?'", () => {
+    const e = renderEmailA({ firstName: "Erik", company: "Mears Roofing", senderName: "Cole", findings: ["a tap-to-call button", "a way to request an estimate"], codes: ["no_tap_to_call", "no_estimate_cta"], reviewCount: null, rating: null });
+    expect(e.subject).toBe("Built a new site for Mears Roofing");
+    expect(e.body).toContain("Can I send it over?");
+    expect(LOCKED_A_SUBJECT_B).toBe("Question about your website");
+  });
+  it("only uses a first name their own email address confirms", () => {
+    expect(confirmedFirstName("Erik", "erik@nwemerald.com")).toBe("Erik");
+    expect(confirmedFirstName("Jesse", "jesse.q@x.com")).toBe("Jesse");
+    expect(confirmedFirstName("Jesus", "info@exteriorsdoctor.com")).toBeNull();
+    expect(confirmedFirstName("Bruce", "bruce@tacomaroofco.com")).toBe("Bruce");
+    expect(confirmedFirstName("Al", "alpharoofing@gmail.com")).toBeNull();
+    expect(confirmedFirstName(null, "erik@x.com")).toBeNull();
   });
 });
