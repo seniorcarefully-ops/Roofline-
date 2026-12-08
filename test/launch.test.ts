@@ -151,3 +151,25 @@ describe("guided audit variant", () => {
     expect(Object.keys(SOURCES).length).toBe(5);
   });
 });
+
+import { variantStats } from "../src/owner/stats.js";
+describe("audit split test numbers", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("buckets each emailed business by its version and counts what happened after the audit", async () => {
+    const v = await publishNicheVersion(pool, roofing);
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+    const ids: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const id = Number((await pool.query(`INSERT INTO prospects(niche_version_id, business_name, prospect_state) VALUES ($1,$2,'qualified') RETURNING id`, [v, `R${i}`])).rows[0].id); ids.push(id);
+      await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta, created_at) VALUES ($1,'email','outbound',$2,'sent','x','{}', now() - interval '1 hour')`, [id, `initial_email:${id}`]);
+      await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'optin_view','visitor',$2)`, [String(id), { ua: iphone }]);
+    }
+    await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`, [String(ids[0]), { ua: iphone }]);
+    const s = await variantStats(pool);
+    expect(s.classic.emailed + s.guided.emailed).toBe(6);
+    expect(s.classic.audits + s.guided.audits).toBe(6);
+    expect(s.classic.sites + s.guided.sites).toBe(1);
+  });
+});
