@@ -369,6 +369,14 @@ body{padding-bottom:84px}
 .L-light .hero .wrap{padding-top:28px;padding-bottom:48px}.L-light .hero .wrap>div:first-child,.L-split .hero .wrap>div:first-child{max-width:100%}
 .L-split .hero{flex-direction:column;align-items:stretch}.L-split .hero>img{position:relative;left:0;width:100%;height:300px;object-fit:cover;margin-top:0}
 .L-split .hero .wrap{padding-top:36px}.L-split .badge{display:none}.L-split header{color:#fff}}
+/* Rule (owner 2026-12-08): never stretch a wide photo behind text on a phone. A full-bleed landscape photo on a tall
+   screen gets zoomed ~3x into a blurry, unrecognizable patch. On phones the photo becomes a clear band on top and the
+   text sits on a solid color below (same pattern as the split layout). */
+@media (max-width:700px){.L-bold .hero,.L-classic .hero{flex-direction:column;align-items:stretch;min-height:auto;background:var(--night)}
+.L-bold .hero>img,.L-classic .hero>img{position:relative;inset:auto;width:100%;height:min(62vw,300px);object-fit:cover;transform:none}
+.L-bold .hero::after,.L-classic .hero::after{display:none}
+.L-bold .hero .wrap,.L-classic .hero .wrap{padding-top:30px;padding-bottom:44px}
+.L-bold header::before{content:"";position:absolute;inset:0 0 auto;height:110px;background:linear-gradient(180deg,rgba(15,22,33,.55),rgba(15,22,33,0));z-index:-1;pointer-events:none}}
 </style>${live ? `<style>@media (max-width:700px){header,.L-classic header{top:0!important}.trust{margin-top:0}}</style>` : ""}<style>:root{--accent:${pal.accent};--accent2:${pal.accent2};--tint:${pal.tint};--accentl:${pal.light};--on-accent:${pal.on};--accentt:${pal.text}}${pal.on !== "#ffffff" ? ".L-split .hero{background:#111827}.av{color:#111827}" : ""}</style></head>
 <body class="L-${D.layout}">
 <div class="trust"><div class="wrap">${cityShort ? `<span class="lic">Serving ${cityShort} & nearby</span>` : ""}${has247 ? `<span><b>24/7</b> emergency service</span>` : ""}${hasFinancing ? `<span class="lic">Financing available</span>` : ""}${lic ? `<span class="lic">WA license #${esc(lic.number)}</span>` : ""}${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> ${count} Google reviews</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
