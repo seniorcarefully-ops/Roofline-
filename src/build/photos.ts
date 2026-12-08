@@ -38,6 +38,9 @@ export function serviceTag(service: string): string {
   if (s.includes("inspect")) return "inspection";
   if (s.includes("gutter")) return "gutters";
   if (s.includes("metal")) return "metal";
+  if (/tile|clay|slate/.test(s)) return "tile";
+  if (/commercial|flat|tpo|epdm|membrane|coating/.test(s)) return "commercial";
+  if (/storm|hail|wind|insurance|emergency/.test(s)) return "storm";
   return "shingles";
 }
 
