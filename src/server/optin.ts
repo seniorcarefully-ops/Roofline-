@@ -207,14 +207,17 @@ h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.025em;line-
 .kicker{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 .kicker::before{content:"";width:24px;height:2px;background:currentColor}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:16px 24px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:600 17px Inter,sans-serif;text-decoration:none;cursor:pointer}
-.phone{position:relative;justify-self:center;width:min(300px,78vw);aspect-ratio:390/664;border-radius:42px;background:#0b0f17;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.45),inset 0 0 0 2px #2a3240}
-.phone .scr{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:#1b2533}
+.phone{position:relative;justify-self:center;width:min(300px,78vw);border-radius:42px;background:#0b0f17;padding:12px;box-shadow:0 30px 70px rgba(0,0,0,.45),inset 0 0 0 2px #2a3240}
+/* The screen is exactly the screenshot's shape (iPhone 13 viewport 390x664), so nothing is ever cropped; a small radius keeps corner text visible. */
+.phone .scr{position:relative;width:100%;aspect-ratio:390/664;border-radius:22px;overflow:hidden;background:#1b2533}
 .phone{display:block}.phone img{width:100%;height:100%;object-fit:cover;object-position:top center}
 .vs h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 30px}.pair{display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap}
 .pair figure{margin:0;text-align:center}.pair figcaption{margin-top:14px;font-weight:600;color:var(--ink2)}
-.phone.sm{width:min(250px,40vw)}.phone.new{box-shadow:0 30px 70px rgba(0,0,0,.35),0 0 0 4px var(--accent)}
+.phone.sm{width:min(250px,40vw)}.phone.new{box-shadow:0 30px 70px rgba(0,0,0,.35),0 0 18px 4px rgba(245,190,60,.55);animation:glow 2.6s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 30px 70px rgba(0,0,0,.35),0 0 14px 3px rgba(245,190,60,.45)}50%{box-shadow:0 30px 70px rgba(0,0,0,.35),0 0 36px 10px rgba(255,205,80,.85)}}
+@media (prefers-reduced-motion:reduce){.phone.new{animation:none}}
 .arrow{font:800 40px "Inter Tight",sans-serif;color:var(--accent)}.alt{background:var(--soft);border-radius:22px;padding:30px}.alt p{margin:14px 0 0;color:var(--ink2);text-align:center}
-@media (max-width:600px){.phone.sm{width:42vw;border-radius:26px;padding:7px}.phone.sm .scr{border-radius:20px}.pair{gap:10px;flex-wrap:nowrap}.arrow{font-size:26px}}
+@media (max-width:600px){.phone.sm{width:42vw;border-radius:26px;padding:7px}.phone.sm .scr{border-radius:16px}.pair{gap:10px;flex-wrap:nowrap}.arrow{font-size:26px}}
 .lock{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;color:#fff;background:linear-gradient(180deg,rgba(15,22,33,.15),rgba(15,22,33,.65));padding:20px}
 .lock b{font:800 22px/1.15 "Inter Tight",sans-serif}.lock span{font-size:14px;color:rgba(255,255,255,.85)}
 .lock i{width:48px;height:48px;border-radius:50%;background:var(--accent);display:grid;place-items:center;margin:0 auto}

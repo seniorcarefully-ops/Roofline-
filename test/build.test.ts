@@ -52,6 +52,10 @@ describe("branding", () => {
   it("cleans legal suffixes from names", () => {
     expect(displayName("M G Wagner Co Inc Roofing")).toBe("MG Wagner Roofing");
     expect(displayName("Farha Roofing, LLC")).toBe("Farha Roofing");
+    expect(displayName("Elite roofing LLC")).toBe("Elite Roofing");
+    expect(displayName("Valiant Roofing & construction")).toBe("Valiant Roofing & Construction");
+    expect(displayName("WD construction solutions llc")).toBe("WD Construction Solutions");
+    expect(displayName("Bob and the roof guys")).toBe("Bob and the Roof Guys");
   });
   it("picks a used, clearly colored brand color and ignores greys", () => {
     expect(pickBrandColor(["rgb(255,255,255)", "rgb(30,30,30)", "rgb(200,30,40)", "rgb(200,30,40)", "rgb(120,120,120)"])).toBe("#c81e28");

@@ -79,6 +79,8 @@ export function displayName(name: string): string {
   n = n.replace(/,?\s*\b(inc|llc|l\.l\.c|corp|corporation|ltd|pllc)\b\.?/gi, "").replace(/\s+/g, " ").trim();
   n = n.replace(/\bco\b\.?(?=\s+(roofing|construction|exteriors)\b)/i, "").replace(/\s+/g, " ").trim();
   n = n.replace(/\b([A-Z])\s+(?=[A-Z]\b)/g, "$1");
+  // "Elite roofing" -> "Elite Roofing": capitalize all-lowercase words (except small joiners after the first word).
+  n = n.split(" ").map((w, i) => /^[a-z][a-z']*$/.test(w) && !(i > 0 && /^(and|of|the|a|in|on|for|at|to|by)$/.test(w)) ? w[0]!.toUpperCase() + w.slice(1) : w).join(" ");
   return n || name;
 }
 

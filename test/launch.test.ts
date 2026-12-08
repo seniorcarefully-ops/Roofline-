@@ -97,3 +97,14 @@ describe("owner app code login", () => {
     expect(await ownerUseCode(pool, "654321")).toBeNull(); // 5 failures already (1 reuse + 4 wrong): the right code is refused too
   });
 });
+
+describe("audit page phone frames", () => {
+  it("the screen is exactly the thumbnail's shape, so it can never crop", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/server/optin.ts", "utf8");
+    const { devices } = await import("playwright");
+    const vp = devices["iPhone 13"].viewport;
+    expect(css).toContain(`.phone .scr{position:relative;width:100%;aspect-ratio:${vp.width}/${vp.height}`);
+    expect(css).not.toMatch(/\.phone\{[^}]*aspect-ratio/);
+  });
+});
