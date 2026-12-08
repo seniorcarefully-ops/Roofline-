@@ -9,7 +9,10 @@ export const BOT_UA = /bot|crawl|spider|preview|scanner|facebookexternalhit|slac
 
 export function isBot(ua: string | undefined | null): boolean {
   const u = String(ua ?? "");
-  return !u || BOT_UA.test(u);
+  if (!u || BOT_UA.test(u)) return true;
+  // Automated browsers (Playwright's iPhone profile) claim iOS 15 with a much newer Safari version; real iPhones keep them in step.
+  const os = u.match(/iPhone OS (\d+)_/), sv = u.match(/Version\/(\d+)/);
+  return !!(os && sv && Number(sv[1]) - Number(os[1]) >= 4);
 }
 
 export async function notifyView(pool: pg.Pool, prospectId: number | string, kind: "audit" | "site", ua: string | undefined) {
