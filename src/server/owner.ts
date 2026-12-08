@@ -85,7 +85,7 @@ button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border
 @media (max-width:640px){main{padding:36px 16px 72px}h1{font-size:34px}h2{font-size:21px}section{margin-top:48px}.card{padding:18px;border-radius:16px}header.top .in{padding:0 16px;gap:18px}.goal{grid-template-columns:repeat(2,1fr)}.goal b{font-size:24px}.card table{min-width:600px}}
 `;
 
-const NAV: [string, string][] = [["overview", "Overview"], ["launch", "Launch"], ["sent", "Sent"], ["phones", "Phone check"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
+const NAV: [string, string][] = [["overview", "Overview"], ["stats", "Numbers"], ["launch", "Launch"], ["sent", "Sent"], ["phones", "Phone check"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
 const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark"><link rel="manifest" href="/owner.webmanifest"><link rel="apple-touch-icon" href="/app/owner-apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Roofline HQ"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2a37"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
@@ -131,6 +131,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
+</section><section id="stats"><h2>Outreach numbers</h2><p class="sub">How the emails are doing.</p><div class="card">${await (await import("../owner/stats.js")).statsHtml(pool)}</div>
 </section><section id="launch"><h2>First 30 days</h2><p class="sub">Your launch checklist. Ticks itself as things happen.</p><div class="card">${await (await import("../owner/launch.js")).launchHtml(pool)}</div>
 </section><section id="sent"><h2>Sent emails</h2><p class="sub">Every first email as sent, with the audit and site behind it.</p><div class="card">${await (await import("../owner/review.js")).sentHtml(pool, esc)}</div>
 </section><section id="phones"><h2>Phone numbers to review</h2><p class="sub">Their Google number differs from their website. Not emailed until you choose.</p><div class="card">${await (await import("../owner/phonereview.js")).mismatchHtml(pool, esc)}</div>

@@ -107,6 +107,14 @@ try {
       AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.prospect_id = p.id AND x.direction = 'inbound')`);
     for (const x of r.rows) console.log("OUT " + x.business_name + " removed=" + await I.removeLeadEverywhere(x.contact_email).catch((e) => "ERR " + e.message));
   }
+  else if (cmd === "restore-unqueued-msgs") {
+    // The 25 pulled on 2026-12-07 had in fact been emailed (removal failed); put their first-email records back so they count and are never emailed twice.
+    const r = await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta)
+      SELECT DISTINCT p.id, 'email', 'outbound', 'initial_email:' || p.id, 'sent', '(sent before the fit check; text not kept)', jsonb_build_object('campaign', $1::text, 'note', 'restored')
+      FROM events e JOIN prospects p ON p.id::text = e.subject_id WHERE e.track = 'unqueued' ON CONFLICT (idempotency_key) DO NOTHING`, [args[0]]);
+    console.log("OUT restored " + r.rowCount);
+  }
+  else if (cmd === "stats") console.log("OUT " + JSON.stringify(await (await import("./owner/stats.js")).ownerStats(pool)));
   else if (cmd === "views") {
     const r = await pool.query(`SELECT track, created_at, detail->>'ua' ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped') ORDER BY id`, [args[0]]);
     for (const x of r.rows) console.log("OUT " + JSON.stringify(x));

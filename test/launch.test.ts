@@ -110,3 +110,22 @@ describe("audit page phone frames", () => {
     expect(css).not.toMatch(/\.phone\{[^}]*aspect-ratio/);
   });
 });
+
+import { ownerStats } from "../src/owner/stats.js";
+describe("owner outreach numbers", () => {
+  let pool: pg.Pool;
+  beforeAll(async () => { pool = await freshDb(); });
+  afterAll(async () => { await pool?.end(); });
+  it("counts sends from Instantly and real opens only", async () => {
+    const v = await publishNicheVersion(pool, roofing);
+    const id = (await pool.query(`INSERT INTO prospects(niche_version_id, business_name, prospect_state) VALUES ($1,'Stat Roofing','qualified') RETURNING id`, [v])).rows[0].id;
+    await pool.query(`INSERT INTO messages(prospect_id, channel, direction, idempotency_key, status, body, meta) VALUES ($1,'email','outbound',$2,'sent','x','{"campaign":"c1"}')`, [id, `initial_email:${id}`]);
+    const ev = (track: string, ua: string) => pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,$2,'visitor',$3)`, [String(id), track, { ua }]);
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+    await ev("optin_view", iphone); await ev("optin_view", iphone); await ev("preview_view", "Slackbot-LinkExpanding");
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+    const ps = await ownerStats(pool, { daily: async () => [{ date: "2026-01-02", sent: 30, unique_replies: 1 }, { date: today, sent: 10, unique_replies: 2 }] });
+    expect(ps[0]).toMatchObject({ label: "Today", sent: 10, replies: 2, audits: 1, sites: 0 });
+    expect(ps[2]).toMatchObject({ label: "All time", sent: 40, replies: 3, audits: 1 });
+  });
+});
