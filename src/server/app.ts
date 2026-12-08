@@ -55,6 +55,7 @@ async function currentBrand(pool: pg.Pool): Promise<Brand> {
 }
 
 /** The style the customer picked on their preview (saved at checkout); 0 = the original. */
+import { lookFor } from "../build/looks.js";
 async function chosenStyle(pool: pg.Pool, prospectId: number | string) {
   const v = (await pool.query(`SELECT (site_overrides->>'style')::int AS s FROM prospects WHERE id = $1`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows[0]?.s;
   return Number.isInteger(v) ? v : undefined;
@@ -123,7 +124,7 @@ export function createApp(pool: pg.Pool) {
           if (req.method !== "GET" || (url.pathname !== "/" && !(sm && slugs.includes(sm[1]!)))) return send(res, 301, "", "text/plain", { Location: "/" });
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
-          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id),
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id), look: await lookFor(pool, pv.prospect_id),
             siteUrl: origin, servicePage: sm?.[1] }), undefined, { "Cache-Control": "no-store" });
         }
       }
@@ -536,7 +537,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           const brief = BuildBrief.parse(pv.brief);
           const liveReviews = brief.placeId ? await fetchLiveReviews(brief.placeId).catch(() => null) : null;
           const pc = NicheConfig.parse(pv.config);
-          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id) }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 200, renderRidge(brief, pc.brand, { purchaseUrl: "#", live: liveReviews, niche: pc.niche, leadUrl: `/l/${pv.token}`, style: await chosenStyle(pool, pv.prospect_id), look: await lookFor(pool, pv.prospect_id) }), undefined, { "Cache-Control": "no-store" });
         }
         if (lm[1] === "t" && req.method === "POST") {
           // Visit / phone-tap counter for the owner's dashboard. Bots and crawlers don't run the beacon script.
@@ -572,7 +573,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const style = Number.isInteger(sv) ? ((sv % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT : 0;
         const { offerFor } = await import("../billing/catalog.js");
         const html = renderRidge(brief, pc.brand, { purchaseUrl: `${purchaseUrlFor(pv.token)}${style ? `?s=${style}` : ""}`, live, niche: pc.niche, offer: offerFor(Number(pv.prospect_id)),
-          style, styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
+          style, look: await lookFor(pool, pv.prospect_id), styleUrl: (k) => `/p/${pv.token}?s=${((k % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT}` });
         if (!(await (await import("./owner.js")).isOwner(pool, req))) {
           await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'preview_view','visitor',$2)`,
           [String(pv.prospect_id), { version: pv.version, style, ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);

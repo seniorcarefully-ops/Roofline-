@@ -62,6 +62,17 @@ async function upsertSubscription(db: Db, sub: any): Promise<void> {
 
 /** Apply one Stripe event exactly once. Returns false if already processed. */
 export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
+  const done = await handleEventTx(pool, event);
+  // No-repeat rule: freeze the purchased site's look and photos so nobody nearby gets the same site.
+  const o = event?.data?.object;
+  if (done && event.type === "checkout.session.completed" && o?.mode === "subscription" && o.client_reference_id) {
+    try { await (await import("../build/looks.js")).lockLook(pool, Number(o.client_reference_id)); }
+    catch (e) { await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(o.client_reference_id), `lock look failed: ${e instanceof Error ? e.message : e}`]).catch(() => {}); }
+  }
+  return done;
+}
+
+async function handleEventTx(pool: pg.Pool, event: any): Promise<boolean> {
   return tx(pool, async (c) => {
     const ins = await c.query(
       `INSERT INTO billing_events(stripe_event_id, type, created) VALUES ($1,$2,to_timestamp($3))

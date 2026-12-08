@@ -16,7 +16,7 @@ export async function exportSite(pool: pg.Pool, customerId: number) {
   const { NicheConfig } = await import("../niches/schema.js");
   const cfg = NicheConfig.parse(pv.config);
   const style = (await pool.query(`SELECT (site_overrides->>'style')::int AS s FROM prospects WHERE id = $1`, [c.prospect_id])).rows[0]?.s ?? undefined;
-  let html = renderRidge(BuildBrief.parse(pv.brief), cfg.brand, { purchaseUrl: "#", niche: cfg.niche, leadUrl: "/l/export", style });
+  let html = renderRidge(BuildBrief.parse(pv.brief), cfg.brand, { purchaseUrl: "#", niche: cfg.niche, leadUrl: "/l/export", style, look: await (await import("../build/looks.js")).lookFor(pool, c.prospect_id) });
   html = toPortable(html, c.email ?? "");
   // Embed images so the file has no dependency on our servers.
   const srcs = [...new Set([...html.matchAll(/<img[^>]+src="(https?:[^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&")))].slice(0, 60);

@@ -115,6 +115,20 @@ try {
     console.log("OUT restored " + r.rowCount);
     await pool.query(`UPDATE messages SET created_at = '2026-12-07T22:30:00Z' WHERE meta->>'note' = 'restored'`);
   }
+  else if (cmd === "geo-backfill") {
+    // Map location for prospects that have a preview (needed for the no-repeat radius). One cheap Places lookup each.
+    const { placeDetails } = await import("./build/assemble.js");
+    const rows = (await pool.query(`SELECT id, place_id FROM prospects WHERE lat IS NULL AND place_id IS NOT NULL AND id IN (SELECT prospect_id FROM previews)`)).rows;
+    let n = 0;
+    for (const r of rows) { try { const d = await placeDetails(r.place_id); if (d.location) { await pool.query(`UPDATE prospects SET lat=$2, lng=$3 WHERE id=$1`, [r.id, d.location.latitude, d.location.longitude]); n++; } } catch (e) { console.error(r.id, e instanceof Error ? e.message : e); } }
+    console.log(`OUT located ${n}/${rows.length}`);
+  }
+  else if (cmd === "lock-looks") {
+    // Lock the look of every existing customer's site (no-repeat rule), then report.
+    const { lockLook } = await import("./build/looks.js");
+    const rows = (await pool.query(`SELECT prospect_id FROM customers WHERE prospect_id IS NOT NULL`)).rows;
+    for (const r of rows) console.log("OUT " + r.prospect_id + " " + JSON.stringify(await lockLook(pool, r.prospect_id).catch((e) => String(e))));
+  }
   else if (cmd === "stats") console.log("OUT " + JSON.stringify(await (await import("./owner/stats.js")).ownerStats(pool)));
   else if (cmd === "opens") {
     const { isBot } = await import("./owner/views.js");

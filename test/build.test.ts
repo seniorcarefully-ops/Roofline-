@@ -220,3 +220,26 @@ describe("live review numbers in headlines", () => {
     expect(liveHeadline("Rated 4.9 stars by 110 customers.", null, null)).toBe("Rated 4.9 stars by 110 customers.");
   });
 });
+
+import { milesBetween } from "../src/build/looks.js";
+describe("no-repeat rule near purchased sites", () => {
+  const b = { ...brief, businessName: "Test Ridge Roofing", placeId: "pid-norepeat", city: "Tacoma, WA", services: ["Roof replacement", "Roof repair", "Gutters"] } as any;
+  it("locks a purchased look and steers a nearby preview off its layout, color and photos", () => {
+    let sold: any = null;
+    renderRidge(b, roofing.brand, { purchaseUrl: "#", collectLook: (l) => { sold = l; } });
+    expect(sold.photos.filter(Boolean).length).toBeGreaterThan(3);
+    // The same business, rendered as a locked purchased site, keeps exactly that look.
+    let again: any = null;
+    renderRidge({ ...b, placeId: "someone-else" }, roofing.brand, { purchaseUrl: "#", look: { locked: sold }, collectLook: (l) => { again = l; } });
+    expect(again).toEqual(sold);
+    // A neighbour that would naturally get the same design is moved off it.
+    let near: any = null;
+    renderRidge(b, roofing.brand, { purchaseUrl: "#", look: { avoid: { combos: [`${sold.layout}|${sold.font}`], accents: [sold.accent], photos: sold.photos } }, collectLook: (l) => { near = l; } });
+    expect(`${near.layout}|${near.font}`).not.toBe(`${sold.layout}|${sold.font}`);
+    expect(near.accent).not.toBe(sold.accent);
+    expect(near.photos.filter((p: string) => p && sold.photos.includes(p))).toEqual([]);
+  });
+  it("measures distance in miles", () => {
+    expect(Math.round(milesBetween({ lat: 47.2529, lng: -122.4443 }, { lat: 47.6062, lng: -122.3321 }))).toBe(25); // Tacoma–Seattle
+  });
+});

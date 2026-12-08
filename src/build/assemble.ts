@@ -5,7 +5,7 @@ import type { BuildBrief } from "./brief.js";
 /** Fetch verified listing details for a place (hours, maps link, city, phone). */
 export async function placeDetails(placeId: string): Promise<any> {
   const headers: Record<string, string> = {
-    "X-Goog-FieldMask": "displayName,nationalPhoneNumber,internationalPhoneNumber,addressComponents,regularOpeningHours.weekdayDescriptions,googleMapsUri,rating,userRatingCount,websiteUri",
+    "X-Goog-FieldMask": "displayName,nationalPhoneNumber,internationalPhoneNumber,addressComponents,regularOpeningHours.weekdayDescriptions,googleMapsUri,rating,userRatingCount,websiteUri,location",
   };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
   (await import("../costs/meter.js")).meter("google", (await import("../costs/meter.js")).RATES.placesDetails, "places details");
@@ -31,6 +31,8 @@ export async function assembleBrief(db: Db, prospectId: number, version: number)
     } catch (e) { console.error("site facts failed:", e instanceof Error ? e.message : e); }
   }
   const d = await placeDetails(p.place_id);
+  if (typeof d.location?.latitude === "number")
+    await db.query(`UPDATE prospects SET lat = $2, lng = $3 WHERE id = $1`, [prospectId, d.location.latitude, d.location.longitude]);
   const comp = (t: string) => d.addressComponents?.find((c: any) => c.types?.includes(t));
   const city = comp("locality")?.longText ?? null;
   const state = comp("administrative_area_level_1")?.shortText ?? null;

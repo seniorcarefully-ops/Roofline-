@@ -53,3 +53,8 @@ export function pickAny(seed: string, skip: Set<string> = new Set(), niche = "ro
   const n = parseInt(createHash("sha1").update(`${seed}:any:${skip.size}`).digest("hex").slice(0, 8), 16);
   return from[n % from.length]!;
 }
+
+/** A library photo by id (used to keep a purchased site's exact photos). */
+export function photoById(id: string, niche = "roofing"): Photo | null {
+  return lib(niche).find((p) => p.id === id) ?? null;
+}

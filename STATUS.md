@@ -209,3 +209,8 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Body ends "I went ahead and built you a new version that fixes that. Can I send it over?"
 - Greeting uses a first name only when the contact's email address confirms it (confirmedFirstName); otherwise "Hi there".
 - Leads queued before this change keep their old rendered subject/body.
+
+## Photo library + no-repeat radius (2026-12-08)
+- Roofing photo library grew from 31 to 148 Unsplash photos (Unsplash License, hotlinked, photographers credited in each site footer; no API used). New tags: tile, commercial, storm; services map to them.
+- No-repeat rule (owner): at purchase the site's layout, fonts, color and stock photos are locked (`site_looks`). Previews within 60 miles (`LOOK_RADIUS_MILES`) of a purchased site avoid that layout+font pairing, that color and those photos; farther away they can repeat. A preview with no known location avoids every purchased look.
+- Prospect map location (lat/lng) is saved on every build; `geo-backfill` fills prospects that already have previews; `lock-looks` locks existing customers.

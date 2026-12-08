@@ -3,11 +3,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { NicheConfig } from "../niches/schema.js";
 import { BuildBrief } from "./brief.js";
-import { photoUrl, pickAny, pickPhoto, serviceTag, type Photo } from "./photos.js";
+import { photoById, photoUrl, pickAny, pickPhoto, serviceTag, type Photo } from "./photos.js";
 import { MIN_RATING_FOR_REVIEWS, type LiveReviews } from "./reviews.js";
 import { words } from "../niches/words.js";
 import { accentPalette, displayName } from "./branding.js";
-import { chooseDesign, factHeadlines, styleVariant, STYLE_COUNT } from "./design.js";
+import { chooseDesign, factHeadlines, styleVariant, STYLE_COUNT, LAYOUTS, FONT_PAIRS, FALLBACK_ACCENTS } from "./design.js";
+import type { Look, LookOpts } from "./looks.js";
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -27,6 +28,8 @@ export interface RenderOptions {
   siteUrl?: string;          // live: public address of the site (canonical, sitemap, structured data)
   servicePage?: string;      // live: render the page for this service slug
   style?: number;            // preview style being viewed (0..STYLE_COUNT-1); live sites use the purchased style
+  look?: LookOpts;           // no-repeat rule: locked look of a purchased site, or what nearby sold sites use
+  collectLook?: (l: Look) => void; // filled with the look actually rendered (used to lock it at purchase)
   styleUrl?: (k: number) => string; // preview only: link for style k          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
 
@@ -48,8 +51,28 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
       licensedSince: b.license?.since ?? null, state: b.license ? "Washington" : null,
       years: b.facts?.years ?? null, founded: b.facts?.founded ?? null, trade: W.trade, cityFull: b.city ?? null }, W.one));
   const styleNow = opts.style ?? (b as any).style ?? 0;
-  const D = styleVariant(D0, styleNow);
-  const pal = accentPalette(b.branding?.accent ?? D.accent);
+  let D = styleVariant(D0, styleNow);
+  const LK = opts.look?.locked, AV = opts.look?.avoid;
+  if (LK) {
+    const lay = LAYOUTS.find((x) => x === LK.layout), f = FONT_PAIRS.find((x) => x.head === LK.font);
+    D = { ...D, layout: lay ?? D.layout, fonts: f ?? D.fonts, accent: LK.accent,
+      heroTag: (lay ?? D.layout) === "light" || (lay ?? D.layout) === "split" ? D.heroTag : "hero" };
+  } else if (AV) {
+    // First layout + font pairing (starting from this style) that no purchased site nearby uses.
+    const li = LAYOUTS.indexOf(D.layout), fi = FONT_PAIRS.indexOf(D.fonts);
+    outer: for (let i = 0; i < LAYOUTS.length; i++) for (let j = 0; j < FONT_PAIRS.length; j++) {
+      const layout = LAYOUTS[(li + i) % LAYOUTS.length]!, fonts = FONT_PAIRS[(fi + j) % FONT_PAIRS.length]!;
+      if (!AV.combos.includes(`${layout}|${fonts.head}`)) {
+        D = { ...D, layout, fonts, heroTag: layout === "light" || layout === "split" ? D.heroTag : "hero" }; break outer;
+      }
+    }
+    if (AV.accents.includes(D.accent)) {
+      const k = FALLBACK_ACCENTS.indexOf(D.accent);
+      const alt = FALLBACK_ACCENTS.map((_, i) => FALLBACK_ACCENTS[(k + 1 + i) % FALLBACK_ACCENTS.length]!).find((a) => !AV.accents.includes(a));
+      if (alt) D = { ...D, accent: alt };
+    }
+  }
+  const pal = accentPalette(LK ? LK.accent : b.branding?.accent ?? D.accent);
   const GENERIC = /^(roofing|roofers?|roof|construction|exteriors?|contracting|contractors?|company|services?|and|&|the|of|llc|inc|co)$/i;
   const initials = (shown.split(/\s+/).filter((w) => !GENERIC.test(w))[0] ?? shown).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "R";
   void initials;
@@ -69,21 +92,27 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   const licWords = lic ? ["Licensed", lic.bonded ? "bonded" : null, lic.insured ? "insured" : null].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " & $1") : null;
 
   const seed = b.placeId ?? b.businessName;
-  const used = new Set<string>();
+  const used = new Set<string>(AV?.photos ?? []);
+  // A purchased site keeps its exact photos, slot by slot.
+  let slot = 0;
+  const lockedAt = () => { const id = LK?.photos[slot++]; return id ? photoById(id, niche) : null; };
   // The customer's own photos come first, in the order they uploaded them; then the stock library.
   const own: Photo[] = (b.customPhotos ?? []).map((u, i) => ({ id: `own:${i}`, tag: "own", alt: null, raw: `${u}?v=1`, author: "", authorUrl: "", page: "" }));
   const take = (tag: string) => {
     const mine = own.find((p) => !used.has(p.id));
-    const p = mine ?? pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche);
+    const fixed = lockedAt();
+    const p = mine ?? fixed ?? pickPhoto(tag, seed, used, niche) ?? pickPhoto("shingles", seed, used, niche) ?? pickAny(seed, used, niche);
     if (p) used.add(p.id); return p;
   };
   // The top background changes only when the customer asked for a specific photo there.
   const heroOwn: Photo | null = b.heroPhoto ? { id: "own:hero", tag: "own", alt: null, raw: `${b.heroPhoto}?v=1`, author: "", authorUrl: "", page: "" } : null;
-  const hero = heroOwn ?? (() => { const p = pickPhoto(D.heroTag, seed, used, niche) ?? pickAny(seed, used, niche); if (p) used.add(p.id); return p; })();
+  const hero = heroOwn ? (lockedAt(), heroOwn) : (() => { const p = lockedAt() ?? pickPhoto(D.heroTag, seed, used, niche) ?? pickAny(seed, used, niche); if (p) used.add(p.id); return p; })();
   const about = take("home");
   const ctaBg = take("shingles");
   const svc = b.services.slice(0, 6).map((s) => ({ s, p: take(serviceTag(s)) }));
   const credits = [hero, about, ctaBg, ...svc.map((x) => x.p)].filter((p): p is Photo => !!p);
+  opts.collectLook?.({ layout: D.layout, font: D.fonts.head, accent: b.branding?.accent ?? D.accent,
+    photos: [hero, about, ctaBg, ...svc.map((x) => x.p)].map((p) => (p && !p.id.startsWith("own:") ? p.id : "")) });
   const img = (p: Photo | null, w: number, h: number, cls = "", lazy = true) => p
     ? `<img class="${cls}" src="${esc(photoUrl(p, w, h))}" srcset="${esc(photoUrl(p, Math.round(w / 2), Math.round(h / 2)))} ${Math.round(w / 2)}w, ${esc(photoUrl(p, w, h))} ${w}w" sizes="(max-width: 700px) 100vw, ${w}px" alt=""${lazy ? ` loading="lazy"` : ` fetchpriority="high"`} decoding="async">`
     : "";
