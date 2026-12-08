@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
  * Per-business design choices so no two previews look alike. Deterministic:
  * the same business always gets the same design (stable across rebuilds).
  */
-export type Layout = "bold" | "light" | "split" | "classic";
-export const LAYOUTS: Layout[] = ["bold", "light", "split", "classic"];
+export type Layout = "bold" | "light" | "split" | "classic" | "craftsman" | "steel" | "neighbor" | "reviewwall" | "onecall";
+/** Original 4 plus the 5 templates Micah picked from the design canvas (2026-12-08); all are in the mix. */
+export const LAYOUTS: Layout[] = ["bold", "light", "split", "classic", "craftsman", "steel", "neighbor", "reviewwall", "onecall"];
 
 export const FONT_PAIRS = [
   { head: "Inter Tight", body: "Inter", url: "family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800" },
@@ -13,6 +14,18 @@ export const FONT_PAIRS = [
   { head: "Archivo", body: "Archivo", url: "family=Archivo:wght@400;500;600;700;800" },
   { head: "Manrope", body: "Manrope", url: "family=Manrope:wght@400;500;600;700;800" },
 ];
+
+/** Fonts that belong to a template (the template always uses them). */
+export const SKIN_FONTS: Partial<Record<Layout, { head: string; body: string; url: string }>> = {
+  craftsman: FONT_PAIRS[1]!,
+  steel: { head: "Space Grotesk", body: "Inter", url: "family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700" },
+  neighbor: FONT_PAIRS[3]!,
+  reviewwall: { head: "DM Sans", body: "DM Sans", url: "family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800" },
+  onecall: FONT_PAIRS[0]!,
+};
+export const ALL_FONTS = [...FONT_PAIRS, SKIN_FONTS.steel!, SKIN_FONTS.reviewwall!];
+/** The font pair a layout actually renders with. */
+export const fontsFor = <F extends { head: string }>(layout: Layout, f: F): F => (SKIN_FONTS[layout] as F | undefined) ?? f;
 
 /** Curated accents used only when the business has no usable brand color of its own. */
 export const FALLBACK_ACCENTS = ["#e2561b", "#1f4e79", "#2f6b3a", "#9a3b26", "#3d5a73", "#7a4b16", "#0f766e"];

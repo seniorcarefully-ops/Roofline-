@@ -243,3 +243,15 @@ describe("no-repeat rule near purchased sites", () => {
     expect(Math.round(milesBetween({ lat: 47.2529, lng: -122.4443 }, { lat: 47.6062, lng: -122.3321 }))).toBe(25); // Tacoma–Seattle
   });
 });
+
+describe("canvas templates in the mix", () => {
+  it("each new layout renders with its own class and fonts", async () => {
+    const { LAYOUTS, SKIN_FONTS } = await import("../src/build/design.js");
+    expect(LAYOUTS.length).toBe(9);
+    for (const l of ["craftsman", "steel", "neighbor", "reviewwall", "onecall"] as const) {
+      const html = renderRidge(brief as any, roofing.brand, { purchaseUrl: buy, look: { locked: { layout: l, font: "", accent: "#1f4e79", photos: [] } } } as any);
+      expect(html).toContain(`<body class="L-${l}">`);
+      expect(html).toContain(`"${SKIN_FONTS[l]!.head}"`);
+    }
+  });
+});
