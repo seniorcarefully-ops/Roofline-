@@ -21,7 +21,9 @@ export async function lookFor(pool: pg.Pool, prospectId: number | string): Promi
   const own = (await pool.query(`SELECT layout, font, accent, photos FROM site_looks WHERE prospect_id = $1`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows[0];
   if (own) return { locked: own };
   const me = (await pool.query(`SELECT lat, lng FROM prospects WHERE id = $1`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows[0];
-  const all = (await pool.query(`SELECT lat, lng, layout, font, accent, photos FROM site_looks WHERE prospect_id <> $1`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows;
+  // Only real (live-mode) purchases count; Stripe test checkouts never block anyone.
+  const all = (await pool.query(`SELECT s.lat, s.lng, s.layout, s.font, s.accent, s.photos FROM site_looks s JOIN customers c ON c.prospect_id = s.prospect_id
+    WHERE s.prospect_id <> $1 AND c.livemode`, [prospectId]).catch(() => ({ rows: [] as any[] }))).rows;
   // Unknown location on either side: avoid it anyway (safer to differ than to repeat).
   const near = all.filter((s: any) => me?.lat == null || s.lat == null || milesBetween(me, s) <= RADIUS_MILES);
   if (!near.length) return {};
