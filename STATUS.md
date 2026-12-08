@@ -214,3 +214,6 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - Roofing photo library grew from 31 to 148 Unsplash photos (Unsplash License, hotlinked, photographers credited in each site footer; no API used). New tags: tile, commercial, storm; services map to them.
 - No-repeat rule (owner): at purchase the site's layout, fonts, color and stock photos are locked (`site_looks`). Previews within 60 miles (`LOOK_RADIUS_MILES`) of a purchased site avoid that layout+font pairing, that color and those photos; farther away they can repeat. A preview with no known location avoids every purchased look.
 - Prospect map location (lat/lng) is saved on every build; `geo-backfill` fills prospects that already have previews; `lock-looks` locks existing customers.
+
+## Site templates: Neighbor added (2026-12-08)
+Micah picked 5 designs from the design canvas. After seeing them rendered, he kept only Neighbor because the others looked too much alike. The mix is now bold, light, split, classic and neighbor. Neighbor always uses Manrope (`SKIN_FONTS`), and the no-repeat radius covers it. Previews that are not locked may change layout on their next render. Checked on desktop and phone; test added. Deploy pending.
