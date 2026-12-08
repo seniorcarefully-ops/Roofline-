@@ -123,7 +123,7 @@ try {
     for (const x of r.rows) console.log("OUT " + (isBot(x.ua) ? "bot " : "REAL ") + x.business_name + " " + x.track + " " + x.created_at.toISOString() + " " + String(x.ua).slice(0, 90));
   }
   else if (cmd === "views") {
-    const r = await pool.query(`SELECT track, created_at, detail->>'ua' ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped') ORDER BY id`, [args[0]]);
+    const r = await pool.query(`SELECT track, created_at, coalesce(detail->>'ua', detail::text) ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped','instantly','reply_decision','unsubscribe','prospect_state') ORDER BY id`, [args[0]]);
     for (const x of r.rows) console.log("OUT " + JSON.stringify(x));
   }
   else if (cmd === "queued-list") {
