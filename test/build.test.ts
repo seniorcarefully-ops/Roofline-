@@ -210,3 +210,13 @@ describe("phone check", () => {
     expect(phoneCheck("(425) 671-5303", []).status).toBe("unknown");
   });
 });
+
+import { liveHeadline } from "../src/build/render.js";
+describe("live review numbers in headlines", () => {
+  it("swaps in the live count and rating, leaves other headlines alone", () => {
+    expect(liveHeadline("Rated 4.9 stars by 110 customers.", 4.9, 113)).toBe("Rated 4.9 stars by 113 customers.");
+    expect(liveHeadline("77 reviews. One Auburn roofer.", 5, 80)).toBe("80 reviews. One Auburn roofer.");
+    expect(liveHeadline("Roofing in Olympia, WA.", 5, 80)).toBe("Roofing in Olympia, WA.");
+    expect(liveHeadline("Rated 4.9 stars by 110 customers.", null, null)).toBe("Rated 4.9 stars by 110 customers.");
+  });
+});

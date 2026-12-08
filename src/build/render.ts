@@ -388,7 +388,7 @@ ${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class
 <main id="top">
 <div class="hero">${img(hero, 1800, 1100, "", false)}<div class="wrap">
 <div><span class="kicker">${E("hero.kicker", `${esc(T)}${cityShort ? ` · ${cityShort}` : ""}`)}</span>
-<h1>${sp ? `${esc(sp.name)}${city ? ` in ${city}` : ""}` : E("hero.headline", esc(b.headline ?? D.headline))}</h1>
+<h1>${sp ? `${esc(sp.name)}${city ? ` in ${city}` : ""}` : E("hero.headline", esc(liveHeadline(b.headline ?? D.headline, rating, count)))}</h1>
 <p>${sp ? esc(sp.intro) : ""}${sp ? "" : E("hero.intro", `${name}${city ? ` serves customers in and around ${city}` : " serves customers in your area"}. Tell us what's going on and we'll take it from there.`)}</p>
 <div class="cta">${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : ""}</div>
 ${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div>
@@ -511,4 +511,12 @@ export function arrangeSections(html: string, hidden: string[], order: string[])
   let out = "", pos = 0;
   found.forEach((f, k) => { out += html.slice(pos, f.m.index!) + blocks.get(wanted[k]!)!; pos = f.m.index! + f.m[0].length; });
   return out + html.slice(pos);
+}
+
+/** Headlines quoting Google numbers use the live count and rating, so they always match the reviews bar (owner 2026-12-08). */
+export function liveHeadline(h: string, rating: number | null | undefined, count: number | null | undefined): string {
+  if (!count) return h;
+  return h
+    .replace(/^Rated \d(?:\.\d)? stars by [\d,]+ customers\.$/, (m) => rating ? `Rated ${rating.toFixed(1)} stars by ${count.toLocaleString("en-US")} customers.` : m)
+    .replace(/^[\d,]+ reviews\. One /, `${count.toLocaleString("en-US")} reviews. One `);
 }
