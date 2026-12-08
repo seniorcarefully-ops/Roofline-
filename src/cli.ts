@@ -99,6 +99,10 @@ try {
       } else console.log("OUT keep " + r.business_name + " :: " + v?.reason);
     }
   }
+  else if (cmd === "views") {
+    const r = await pool.query(`SELECT track, created_at, detail->>'ua' ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped') ORDER BY id`, [args[0]]);
+    for (const x of r.rows) console.log("OUT " + JSON.stringify(x));
+  }
   else if (cmd === "queued-list") {
     const r = await pool.query(`SELECT p.id, (SELECT token FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) tok, (SELECT thumb IS NOT NULL FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) th, p.business_name, p.website_url, p.google_review_count rv, p.google_rating rt, p.fit_score, p.site_builder, p.page_speed->>'score' AS speed,
       (SELECT string_agg(f.code, ',') FROM audit_findings f WHERE f.prospect_id = p.id AND f.verified) AS f
