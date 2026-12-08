@@ -407,25 +407,7 @@ body{padding-bottom:84px}
 .L-bold .hero::after,.L-classic .hero::after{display:none}
 .L-bold .hero .wrap,.L-classic .hero .wrap{padding-top:30px;padding-bottom:44px}
 .L-bold header::before{content:"";position:absolute;inset:0 0 auto;height:110px;background:linear-gradient(180deg,rgba(15,22,33,.55),rgba(15,22,33,0));z-index:-1;pointer-events:none}}
-/* Templates from the design canvas (owner picked 2026-12-08), mixed in with the 4 above. */
-.L-craftsman{--soft:#efe5d6;--night:#2b2118;--line:#e2d6c3;background:#f7f1e8}
-.L-craftsman header{color:#2b2118}.L-craftsman nav a{color:#5a4a3a}.L-craftsman .trust{display:none}
-.L-craftsman .hero{background:#f7f1e8;color:#2b2118;flex-direction:column;align-items:stretch;min-height:auto;text-align:center}
-.L-craftsman .hero::after{display:none}
-.L-craftsman .hero>img{position:relative;order:2;inset:auto;width:calc(100% - 48px);max-width:1200px;margin:0 auto 64px;height:min(46vw,520px);border-radius:6px;transform:none}
-.L-craftsman .hero .wrap{grid-template-columns:1fr;justify-items:center;padding-top:170px;padding-bottom:48px}
-.L-craftsman .hero h1{max-width:16ch;margin-left:auto;margin-right:auto;font-weight:600}.L-craftsman .hero p{color:#5a4a3a;margin-left:auto;margin-right:auto}
-.L-craftsman .cta,.L-craftsman .chips{justify-content:center}.L-craftsman .hero .kicker{color:#9a3b26}.L-craftsman .btn.line{color:#2b2118;box-shadow:inset 0 0 0 1.5px rgba(43,33,24,.3)}
-.L-craftsman .chip{background:#fff;border-color:#e2d6c3}.L-craftsman .badge{display:none}.L-craftsman .quote{justify-self:center;box-shadow:0 20px 50px rgba(43,33,24,.12)}
-.L-craftsman .btn{border-radius:4px}.L-craftsman .card,.L-craftsman .split .ph,.L-craftsman .map,.L-craftsman .panel{border-radius:6px}
-.L-steel{--ink:#f2f3f5;--ink2:#b4b9c2;--muted:#8a909a;--line:#2c3036;--soft:#1e2125;--night:#0f1113;background:#16181b;color:#f2f3f5}
-.L-steel header{background:#16181b}.L-steel .trust{display:none}
-.L-steel .hero{background:#16181b;flex-direction:column;align-items:stretch;min-height:auto}.L-steel .hero::after{display:none}
-.L-steel .hero>img{position:relative;order:2;inset:auto;width:100%;height:min(44vw,560px);transform:none;filter:saturate(.85)}
-.L-steel .hero .wrap{padding-top:170px;padding-bottom:56px}.L-steel .hero h1{font-size:clamp(52px,9vw,128px);max-width:12ch;text-transform:uppercase;letter-spacing:-.04em}
-.L-steel .badge{display:none}.L-steel .btn{border-radius:2px}.L-steel .card,.L-steel .split .ph,.L-steel .map,.L-steel .panel,.L-steel .rev{border-radius:2px}
-.L-steel .panel,.L-steel .quote{background:#1e2125;border-color:#2c3036;color:#f2f3f5}.L-steel .quote input{background:#16181b!important;color:#f2f3f5}
-.L-steel .opts span{color:#b4b9c2;border-color:#2c3036}.L-steel .opts input:checked+span{background:var(--accent);color:var(--on-accent)}.L-steel .steps li{border-top-color:var(--accent)}.L-steel .btn.light{background:#f2f3f5;color:#16181b}
+/* Neighbor, from the design canvas (owner 2026-12-08), mixed in with the 4 above. */
 .L-neighbor{--soft:#f0f3ea;--r:28px;background:#fbfcf8}
 .L-neighbor header{top:48px;color:var(--ink)}.L-neighbor header .wrap{background:#fff;border-radius:999px;box-shadow:0 8px 30px rgba(15,22,33,.08);min-height:70px;max-width:1152px;padding:0 10px 0 24px}
 .L-neighbor nav a{color:var(--ink2)}.L-neighbor .trust{display:none}
@@ -434,32 +416,11 @@ body{padding-bottom:84px}
 .L-neighbor .hero .wrap{grid-template-columns:1fr;padding-top:190px;padding-bottom:110px}.L-neighbor .hero .wrap>div:first-child{max-width:50%}
 .L-neighbor .hero p{color:var(--ink2)}.L-neighbor .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(15,22,33,.2)}
 .L-neighbor .chip{background:#fff;border-color:var(--line)}.L-neighbor .badge{display:none}.L-neighbor .quote{position:absolute;right:calc(4vw + 20vw - 190px);bottom:30px;max-width:380px}
-.L-reviewwall{--soft:#eeecf7;background:#f6f5fb}.L-reviewwall main{display:flex;flex-direction:column}.L-reviewwall main>*{order:5}
-.L-reviewwall main>.hero{order:1}.L-reviewwall main>#reviews{order:2}
-.L-reviewwall header{color:var(--ink)}.L-reviewwall nav a{color:var(--ink2)}.L-reviewwall .trust{display:none}
-.L-reviewwall .hero{background:#f6f5fb;color:var(--ink);min-height:auto;text-align:center;justify-content:center}.L-reviewwall .hero::after,.L-reviewwall .hero>img{display:none}
-.L-reviewwall .hero .wrap{grid-template-columns:1fr;justify-items:center;padding-top:180px;padding-bottom:40px}
-.L-reviewwall .hero h1{max-width:15ch;margin-left:auto;margin-right:auto}.L-reviewwall .hero p{color:var(--ink2);margin-left:auto;margin-right:auto}
-.L-reviewwall .cta,.L-reviewwall .chips{justify-content:center}.L-reviewwall .chip{background:#fff;border-color:var(--line)}.L-reviewwall .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(15,22,33,.2)}
-.L-reviewwall .badge{order:-1;justify-self:center;background:#fff;color:var(--ink);border:0;box-shadow:0 10px 30px rgba(40,30,90,.1)}.L-reviewwall .badge p{color:var(--ink2)}
-.L-reviewwall .quote{justify-self:center}
-.L-reviewwall #reviews{background:#f6f5fb;color:var(--ink);padding-top:24px}.L-reviewwall #reviews .head p,.L-reviewwall .attr{color:var(--ink2)}.L-reviewwall .attr a{color:var(--ink)}
-.L-reviewwall .revs{display:block;columns:3 300px;column-gap:20px}.L-reviewwall .rev{break-inside:avoid;margin-bottom:20px;background:#fff;border:0;box-shadow:0 8px 28px rgba(40,30,90,.08)}
-.L-reviewwall .rev blockquote{color:var(--ink)}.L-reviewwall .rev figcaption a{color:var(--ink)}.L-reviewwall .rev small{color:var(--muted)}
-.L-onecall{background:#fff}.L-onecall header{color:var(--ink);border-bottom:1px solid var(--line)}.L-onecall nav a{color:var(--ink2)}.L-onecall .trust{display:none}
-.L-onecall .hero{background:#fff;color:var(--ink);min-height:auto}.L-onecall .hero::after{display:none}
-.L-onecall .hero>img{left:auto;right:24px;top:150px;width:min(30vw,380px);height:min(30vw,380px);border-radius:50%;transform:none}
-.L-onecall .hero .wrap{grid-template-columns:1fr;padding-top:180px;padding-bottom:90px}.L-onecall .hero .wrap>div:first-child{max-width:62%}
-.L-onecall .hero p{color:var(--ink2)}.L-onecall .btn.line{color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(15,22,33,.2)}.L-onecall .chip{background:var(--soft);border-color:var(--line)}
-.L-onecall .hero .cta .btn:first-child{font:800 clamp(26px,3.4vw,40px)/1 var(--fh);padding:24px 36px;letter-spacing:-.02em}
-.L-onecall .badge{display:none}.L-onecall .quote{box-shadow:0 0 0 1px var(--line);justify-self:start}
-@media (max-width:900px){.L-craftsman .hero>img{height:260px;margin-bottom:40px}.L-steel .hero>img{height:260px}
-.L-neighbor header{top:0}.L-neighbor header .wrap{border-radius:0;box-shadow:none}
-.L-neighbor .hero,.L-onecall .hero{flex-direction:column;align-items:stretch}.L-neighbor .hero>img,.L-onecall .hero>img{position:relative;inset:auto;width:auto;height:260px;margin:130px 18px 0;border-radius:24px;object-fit:cover}
-.L-neighbor .hero .wrap,.L-onecall .hero .wrap{padding-top:28px;padding-bottom:48px}.L-neighbor .hero .wrap>div:first-child,.L-onecall .hero .wrap>div:first-child{max-width:100%}
-.L-neighbor .quote{position:relative;inset:auto;max-width:none}.L-reviewwall .hero .wrap,.L-craftsman .hero .wrap,.L-steel .hero .wrap{padding-top:150px}}
-@media (max-width:700px){.L-craftsman header,.L-steel header,.L-neighbor header,.L-reviewwall header,.L-onecall header{color:var(--ink);text-shadow:none}
-.L-neighbor header{top:52px}.L-steel .hero h1{font-size:46px}.L-onecall .hero .cta .btn:first-child{width:100%;font-size:26px}}
+@media (max-width:900px){.L-neighbor header{top:0}.L-neighbor header .wrap{border-radius:0;box-shadow:none}
+.L-neighbor .hero{flex-direction:column;align-items:stretch}.L-neighbor .hero>img{position:relative;inset:auto;width:auto;height:260px;margin:130px 18px 0;border-radius:24px;object-fit:cover}
+.L-neighbor .hero .wrap{padding-top:28px;padding-bottom:48px}.L-neighbor .hero .wrap>div:first-child{max-width:100%}
+.L-neighbor .quote{position:relative;inset:auto;max-width:none}}
+@media (max-width:700px){.L-neighbor header{color:var(--ink);text-shadow:none;top:52px}}
 </style>${live ? `<style>@media (max-width:700px){header,.L-classic header{top:0!important}.trust{margin-top:0}}</style>` : ""}<style>:root{--accent:${pal.accent};--accent2:${pal.accent2};--tint:${pal.tint};--accentl:${pal.light};--on-accent:${pal.on};--accentt:${pal.text}}${pal.on !== "#ffffff" ? ".L-split .hero{background:#111827}.av{color:#111827}" : ""}</style></head>
 <body class="L-${D.layout}">
 <div class="trust"><div class="wrap">${cityShort ? `<span class="lic">Serving ${cityShort} & nearby</span>` : ""}${has247 ? `<span><b>24/7</b> emergency service</span>` : ""}${hasFinancing ? `<span class="lic">Financing available</span>` : ""}${lic ? `<span class="lic">WA license #${esc(lic.number)}</span>` : ""}${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> ${count} Google reviews</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
