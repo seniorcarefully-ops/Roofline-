@@ -123,6 +123,11 @@ try {
     for (const r of rows) { try { const d = await placeDetails(r.place_id); if (d.location) { await pool.query(`UPDATE prospects SET lat=$2, lng=$3 WHERE id=$1`, [r.id, d.location.latitude, d.location.longitude]); n++; } } catch (e) { console.error(r.id, e instanceof Error ? e.message : e); } }
     console.log(`OUT located ${n}/${rows.length}`);
   }
+  else if (cmd === "looks") {
+    const rows = (await pool.query(`SELECT s.prospect_id, p.business_name, s.lat, s.lng, s.layout, s.font, s.accent, c.livemode FROM site_looks s JOIN prospects p ON p.id = s.prospect_id LEFT JOIN customers c ON c.prospect_id = s.prospect_id ORDER BY s.locked_at`)).rows;
+    for (const r of rows) console.log("OUT " + JSON.stringify(r));
+    if (args[0]) console.log("OUT preview " + args[0] + " " + JSON.stringify(await (await import("./build/looks.js")).lookFor(pool, args[0])));
+  }
   else if (cmd === "lock-looks") {
     // Lock the look of every existing customer's site (no-repeat rule), then report.
     const { lockLook } = await import("./build/looks.js");
