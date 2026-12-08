@@ -247,8 +247,8 @@ describe("no-repeat rule near purchased sites", () => {
 describe("canvas templates in the mix", () => {
   it("each new layout renders with its own class and fonts", async () => {
     const { LAYOUTS, SKIN_FONTS } = await import("../src/build/design.js");
-    expect(LAYOUTS.length).toBe(5);
-    for (const l of ["neighbor"] as const) {
+    expect(LAYOUTS.length).toBe(8);
+    for (const l of ["craftsman", "steel", "neighbor", "reviewwall"] as const) {
       const html = renderRidge(brief as any, roofing.brand, { purchaseUrl: buy, look: { locked: { layout: l, font: "", accent: "#1f4e79", photos: [] } } } as any);
       expect(html).toContain(`<body class="L-${l}">`);
       expect(html).toContain(`"${SKIN_FONTS[l]!.head}"`);

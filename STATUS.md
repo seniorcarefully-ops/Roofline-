@@ -215,5 +215,5 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 - No-repeat rule (owner): at purchase the site's layout, fonts, color and stock photos are locked (`site_looks`). Previews within 60 miles (`LOOK_RADIUS_MILES`) of a purchased site avoid that layout+font pairing, that color and those photos; farther away they can repeat. A preview with no known location avoids every purchased look.
 - Prospect map location (lat/lng) is saved on every build; `geo-backfill` fills prospects that already have previews; `lock-looks` locks existing customers.
 
-## Site templates: Neighbor added (2026-12-08)
-Micah picked 5 designs from the design canvas. After seeing them rendered, he kept only Neighbor because the others looked too much alike. The mix is now bold, light, split, classic and neighbor. Neighbor always uses Manrope (`SKIN_FONTS`), and the no-repeat radius covers it. Previews that are not locked may change layout on their next render. Checked on desktop and phone; test added. Deploy pending.
+## Site templates: 4 canvas designs added (2026-12-08)
+Micah kept Craftsman, Steel, Neighbor and Review Wall from the design canvas and dropped One Call. The mix is now 8 layouts: bold, light, split, classic, craftsman, steel, neighbor and reviewwall. Each new layout has its own fonts (`SKIN_FONTS`). Photos, brand colors, fact-only headlines and the no-repeat radius are unchanged and cover all 8. Previews that are not locked may change layout on their next render. Checked on desktop and phone; tests pass. Deploy pending.
