@@ -213,9 +213,10 @@ export function createApp(pool: pg.Pool) {
           const pv = (await pool.query(`SELECT prospect_id FROM previews WHERE token = $1`, [token])).rows[0];
           if (!(await (await import("./owner.js")).isOwner(pool, req))) {
           await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'optin_view','visitor',$2)`,
-            [String(pv.prospect_id), { ua: String(req.headers["user-agent"] ?? "").slice(0, 200) }]);
+            [String(pv.prospect_id), { ua: String(req.headers["user-agent"] ?? "").slice(0, 200), variant: d.variant }]);
           void import("../owner/views.js").then((v) => v.notifyView(pool, pv.prospect_id, "audit", req.headers["user-agent"])).catch(() => {});
         }
+          const vq = url.searchParams.get("v"); if (vq === "guided" || vq === "classic") d.variant = vq; // owner preview of either version
           return send(res, 200, renderOptin(d), undefined, { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
         }
         if (req.method === "POST" && s[2] === "optin") {

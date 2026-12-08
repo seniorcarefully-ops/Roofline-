@@ -1,6 +1,7 @@
 import { speedBand, type SpeedResult } from "../research/pagespeed.js";
 import { displayName } from "../build/branding.js";
 import type pg from "pg";
+import { guidedSections, sourcesFooter, GUIDED_CSS } from "./guided.js";
 import type { NicheConfig } from "../niches/schema.js";
 
 const esc = (s: string) =>
@@ -32,6 +33,7 @@ export interface OptinData {
   newShots?: Record<string, string>;     // close-ups of the new site by section
   competitors?: { name: string; reviews: number; rating: number | null }[];
   city?: string | null;
+  variant?: "classic" | "guided";
 }
 
 /** Why each finding costs them work, and which part of the new site fixes it. */
@@ -143,6 +145,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
     newShots: Object.fromEntries((await pool.query(`SELECT key FROM evidence_images WHERE prospect_id = $1 AND key LIKE 'new-%'`, [row.prospect_id])).rows
       .map((x: any) => [String(x.key).replace(/^new-|\.jpg$/g, ""), `/s/${token}/img/${encodeURIComponent(x.key)}`])),
     city: row.city ?? null,
+    variant: (await import("./guided.js")).auditVariantFor(Number(row.prospect_id)),
     competitors: (await pool.query(`SELECT p.business_name AS name, p.google_review_count AS reviews, p.google_rating AS rating FROM prospects p
       WHERE p.id <> $1 AND p.niche_version_id IN (SELECT id FROM niche_versions WHERE config->>'niche' = $3) AND $2::text IS NOT NULL
         AND split_part(p.address, ',', greatest(array_length(string_to_array(p.address, ','), 1) - 2, 1)) ILIKE '%' || $2 || '%'
@@ -287,7 +290,7 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 .value{background:#f8fafc}.value h2{font-size:clamp(30px,4.4vw,46px);margin:14px 0 10px}.vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:22px 0}
 .addon{background:#fff;border:1px dashed #d1d5db;border-radius:16px;padding:16px 20px}.addon p{margin:8px 0 0;color:#4b5563}
 @media (max-width:860px){.hero .wrap,.cta .wrap{grid-template-columns:1fr}.find{grid-template-columns:1fr}.shot{aspect-ratio:4/3}.sticky{display:block}section{padding:56px 0}}
-</style></head><body>
+${d.variant === "guided" ? GUIDED_CSS : ""}</style></head><body>
 <div class="top"><div class="wrap"><span class="logo"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8"/><path d="M6 10.5V20h12v-9.5"/></svg></span>${esc(d.brand.name)}</div></div>
 <div class="hero"><div class="wrap"><div>
 <p class="hi">${hi}</p>
@@ -296,11 +299,13 @@ footer{padding:30px 0 100px;text-align:center;color:var(--muted);font-size:13.5p
 <a class="btn" href="${previewHref}">See your new website</a>${d.offer === "trial" ? `<p class="trial">First month free · then $120/month · cancel anytime</p>` : ""}</div>
 <a class="phone" href="${previewHref}"><div class="scr">${d.hasThumb ? `<img class="clear" src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website">` : ""}</div></a>
 </div></div>
-${verdictCard(d, c)}
+${d.variant === "guided"
+  ? `${guidedSections(d, c, compare)}${audit || d.speed?.theirs ? `<details class="full"><summary>See the full audit of your current site</summary>${audit}${speedSection(d, c)}</details>` : ""}`
+  : `${verdictCard(d, c)}
 ${compare}
 ${audit}
 ${speedSection(d, c)}
-${reviewsSection(d, c)}
+${reviewsSection(d, c)}`}
 ${valueSection(d)}
 ${faqSection(d)}
 <section class="cta" id="get"><div class="wrap">${d.hasThumb ? `<a class="phone cta-ph" href="${previewHref}"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website" loading="lazy"></div></a>` : ""}<div>
@@ -315,7 +320,7 @@ ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
 <label class="consent"><input type="checkbox" name="consent" value="yes" required><span>${esc(consentText(d.brand.name))}</span></label>
 <button class="btn" type="submit">Text me the preview</button>
 </form>` : ""}</div></section>
-<footer>${esc(d.brand.name)} · ${esc(d.brand.tagline)}<br>You're seeing this because we built a website preview for ${c}. Not interested? Just ignore it.</footer>
+${d.variant === "guided" ? sourcesFooter() : ""}<footer>${esc(d.brand.name)} · ${esc(d.brand.tagline)}<br>You're seeing this because we built a website preview for ${c}. Not interested? Just ignore it.</footer>
 <div class="sticky"><a class="btn" href="${smsLive ? "#get" : previewHref}">${smsLive ? "Text me the preview" : "See your new website"}</a></div>
 <script>(function(){var b=document.querySelector(".sticky"),h=document.querySelector(".hero");if(!b||!h||!("IntersectionObserver" in window))return;
 var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(x){vis[x.target===h?"h":"c"]=x.isIntersecting;});b.classList.toggle("on",!vis.h&&!vis.c);});

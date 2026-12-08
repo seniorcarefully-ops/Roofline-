@@ -130,3 +130,24 @@ describe("owner outreach numbers", () => {
     expect(ps[2]).toMatchObject({ label: "All time", sent: 40, replies: 3, audits: 1 });
   });
 });
+
+import { auditVariantFor, guidedSections, missingList, SOURCES } from "../src/server/guided.js";
+describe("guided audit variant", () => {
+  it("splits prospects about 50/50, stable per prospect", () => {
+    const g = Array.from({ length: 1000 }, (_, i) => auditVariantFor(i)).filter((v) => v === "guided").length;
+    expect(g).toBeGreaterThan(400); expect(g).toBeLessThan(600);
+    expect(auditVariantFor(42)).toBe(auditVariantFor(42));
+  });
+  it("tells the four-part story from real findings, every stat sourced, add-on labelled pre-order", () => {
+    const d: any = { token: "t", company: "Acme", template: "website_audit", reviews: 12, rating: 4.9, city: "Olympia",
+      competitors: [{ name: "Big", reviews: 300 }], speed: { theirs: { score: 40 } },
+      findings: [{ code: "no_tap_to_call" }, { code: "stale_copyright" }, { code: "broken_links" }] };
+    expect(missingList(d)).toEqual(["a site that loads fast on phones", "a tap-to-call button", "a site that looks up to date"]);
+    const html = guidedSections(d, "Acme", "");
+    for (const id of ["g1", "g2", "g3", "g4"]) expect(html).toContain(`id="${id}"`);
+    for (const stat of ["76%", "97%", "83%", "7×", "60×"]) expect(html).toMatch(new RegExp(`<b>${stat}</b><p>[^<]*(<i>[^<]*</i>[^<]*)?<sup>`));
+    expect(html).toContain("starts January 2027");
+    expect(html).toContain("Example of how it works");
+    expect(Object.keys(SOURCES).length).toBe(5);
+  });
+});
