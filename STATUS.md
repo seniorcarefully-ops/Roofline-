@@ -217,3 +217,10 @@ Built: dashboard "Your domain" (enter domain -> added as a Render custom domain 
 
 ## Site templates: 4 canvas designs added (2026-12-08)
 Micah kept Craftsman, Steel, Neighbor and Review Wall from the design canvas and dropped One Call. The mix is now 8 layouts: bold, light, split, classic, craftsman, steel, neighbor and reviewwall. Each new layout has its own fonts (`SKIN_FONTS`). Photos, brand colors, fact-only headlines and the no-repeat radius are unchanged and cover all 8. Previews that are not locked may change layout on their next render. Checked on desktop and phone; tests pass. Deploy pending.
+
+## Prospect supply (2026-12-08)
+The campaign ran dry. It sent only 15 on Dec 8 because all 33 loaded leads had already been contacted, against a send limit of 70 a day. The bottleneck is not finding roofers. Production has 5,013 prospects across 150 areas, and 4,787 of them are still `discovered`, never audited or given an email. Only 101 are qualified: 42 verified, 13 fully ready. The 435 roofers without a website have 0 verified emails. Changes:
+- Daily defaults raised: audits 80→250, email searches 80→200, guesses 40→100, builds 40.
+- Monthly cost budgets still pause spend.
+Deploy pending.
+New-license outreach is not built yet: L&I data is only used to check licenses.
