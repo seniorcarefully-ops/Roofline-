@@ -8,7 +8,8 @@ import { words, PERSONA } from "../server/home.js";
 
 /** Instantly API v2 client. Key from INSTANTLY_API_KEY (Render) or the session proxy. */
 async function api<T = any>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // No Content-Type without a body: Instantly rejects a DELETE that declares JSON but sends none (this silently broke lead removal).
+  const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
   if (process.env.INSTANTLY_API_KEY) headers.Authorization = `Bearer ${process.env.INSTANTLY_API_KEY}`;
   const r = await fetch(`https://api.instantly.ai${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const d: any = r.status === 204 ? {} : await r.json().catch(() => ({}));
@@ -118,7 +119,9 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
 /** Remove a contact from all Instantly campaigns (used by unsubscribe). */
 export async function removeLeadEverywhere(email: string) {
   const found = await api("POST", "/api/v2/leads/list", { search: email, limit: 20 }).catch(() => ({ items: [] }));
-  for (const l of found.items ?? []) if (l.email?.toLowerCase() === email.toLowerCase()) await api("DELETE", `/api/v2/leads/${l.id}`).catch(() => {});
+  let removed = 0;
+  for (const l of found.items ?? []) if (l.email?.toLowerCase() === email.toLowerCase()) { await api("DELETE", `/api/v2/leads/${l.id}`); removed++; }
+  return removed;
 }
 
 export const activateCampaign = (id: string) => api("POST", `/api/v2/campaigns/${id}/activate`, {});

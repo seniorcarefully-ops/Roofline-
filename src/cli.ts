@@ -99,6 +99,14 @@ try {
       } else console.log("OUT keep " + r.business_name + " :: " + v?.reason);
     }
   }
+  else if (cmd === "unqueue-fix") {
+    // Lead removal silently failed on 2026-12-07 (DELETE content-type bug); redo it for every prospect the fit check pulled.
+    const I = await import("./outreach/instantly.js");
+    const r = await pool.query(`SELECT DISTINCT p.id, p.business_name, p.contact_email FROM events e JOIN prospects p ON p.id::text = e.subject_id
+      WHERE e.track = 'unqueued' AND p.contact_email IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.prospect_id = p.id AND x.direction = 'inbound')`);
+    for (const x of r.rows) console.log("OUT " + x.business_name + " removed=" + await I.removeLeadEverywhere(x.contact_email).catch((e) => "ERR " + e.message));
+  }
   else if (cmd === "views") {
     const r = await pool.query(`SELECT track, created_at, detail->>'ua' ua FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track IN ('optin_view','preview_view','fit_check','unqueued','owner_stopped') ORDER BY id`, [args[0]]);
     for (const x of r.rows) console.log("OUT " + JSON.stringify(x));
