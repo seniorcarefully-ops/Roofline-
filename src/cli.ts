@@ -13,7 +13,8 @@ try {
   await migrate(pool);
   if (!(await activeNiche(pool))) await activateNicheVersion(pool, await publishNicheVersion(pool, roofing), "cli");
   if (cmd === "discover") console.log(await discover(pool, args.join(" ")));
-  else if (cmd === "audit") console.log(await auditProspects(pool, Number(args[0] ?? 50), args[1] ? args[1].split(",") : undefined));
+  else if (cmd === "audit") console.log("AUDIT " + JSON.stringify(await auditProspects(pool, Number(args[0] ?? 50), args[1] ? args[1].split(",") : undefined, null, false,
+    args[2] ? (args[2].split("/").map(Number) as [number, number]) : null)));
   else if (cmd === "build") console.log(JSON.stringify(await buildAndReview(pool, Number(args[0])), null, 1));
   else if (cmd === "licenses") console.log(await enrichLicenses(pool));
   else if (cmd === "build-name") {

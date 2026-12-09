@@ -19,13 +19,14 @@ export const EVIDENCE_DIR = process.env.EVIDENCE_DIR ?? join(process.cwd(), "dat
  * screenshot-backed checks are marked verified. Prospects with 3+ verified
  * findings move to qualified; unreachable sites go to the exception queue.
  */
-export async function auditProspects(pool: pg.Pool, limit = 50, states: string[] = ["discovered"], ids: number[] | null = null, force = false) {
+export async function auditProspects(pool: pg.Pool, limit = 50, states: string[] = ["discovered"], ids: number[] | null = null, force = false, shard: [number, number] | null = null) {
   const ps = (await pool.query(
     `SELECT id, website_url, business_name, phone, normalized_domain, prospect_state, license_number,
        nullif(trim(split_part(address, ',', greatest(array_length(string_to_array(address, ','), 1) - 2, 1))), '') AS city FROM prospects WHERE prospect_state = ANY($3) AND website_url IS NOT NULL
        AND ($5 OR NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2 AND (e.detail->>'ok')::boolean)
          AND (SELECT count(*) FROM events e WHERE e.subject_type='prospect' AND e.subject_id = prospects.id::text AND e.track='audit' AND (e.detail->>'version')::int = $2) < 2)
-     AND ($4::int[] IS NULL OR id = ANY($4)) ORDER BY id LIMIT $1`, [limit, AUDIT_VERSION, states, ids, force])).rows;
+     AND ($4::int[] IS NULL OR id = ANY($4)) AND ($6::int IS NULL OR id % $7 = $6)
+     ORDER BY fit_score DESC NULLS LAST, id LIMIT $1`, [limit, AUDIT_VERSION, states, ids, force, shard?.[0] ?? null, shard?.[1] ?? 1])).rows;
   let browser = await launchBrowser();
   const summary = { audited: 0, qualified: 0, unreachable: 0, belowThreshold: 0, demoted: 0 };
   try {
