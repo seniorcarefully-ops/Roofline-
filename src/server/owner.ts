@@ -121,7 +121,7 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const ov = await businessOverview(pool);
   const tot = rows.reduce((a: any, r: any) => { for (const k of Object.keys(r)) if (k !== "niche") a[k] = (a[k] ?? 0) + r[k]; return a; }, {});
   const daily = (await pool.query(`SELECT created_at, detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 1`)).rows[0];
-  const calls = await callList(pool, niche, 50);
+  const calls = await callList(pool, niche, 200);
   const cols: [string, string][] = [["found", "Found"], ["qualified", "Qualified"], ["site_built", "Site built"], ["email_ready", "Email-ready"], ["call_ready", "Call-only (ready)"], ["emailed", "Emailed"], ["interested", "Replied yes"], ["purchased", "Bought"]];
   const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
   const goalPace = 74;   // ~1,000 in 18 months at 3% monthly churn
@@ -154,7 +154,7 @@ ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.nic
 ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => `<tr><td><b>${esc(w.business_name)}</b>${w.contact_first_name ? `<div class="f">Owner: ${esc(w.contact_first_name)}</div>` : ""}</td>
 <td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
-</section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only, site built, best first. Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
+</section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Score</th></tr>
 ${calls.map((c: any) => `<tr><td><b>${esc(c.business_name)}</b>${c.contact_first_name ? `<div class="f">Owner: ${esc(c.contact_first_name)}</div>` : ""}<div class="f muted">${esc(c.address ?? "")}</div></td>
 <td><a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a></td><td class="f">${(c.findings ?? []).map((x: string) => `• ${esc(x)}`).join("<br>") || (c.website_url ? "" : "No website")}</td>

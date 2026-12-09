@@ -33,10 +33,13 @@ export async function callList(pool: pg.Pool, niche: string | null, limit = 50) 
       (SELECT array_agg(f.detail ORDER BY f.id) FROM (SELECT id, detail FROM audit_findings f WHERE f.prospect_id = p.id AND f.verified AND f.code <> 'slow_mobile' ORDER BY id LIMIT 2) f) AS findings
     FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id
     WHERE p.phone IS NOT NULL AND NOT (p.contact_verified AND p.contact_email IS NOT NULL)
-      AND p.prospect_state = 'qualified' AND p.website_state IN ('approved','ready_to_send')
+      AND ((p.prospect_state = 'qualified' AND p.website_state IN ('approved','ready_to_send'))
+        -- Owner 2026-12-09: no-website roofers have no findable email (0 of 435 verified), so they go to the call list.
+        OR (p.outreach_template = 'no_website' AND p.website_url IS NULL AND p.prospect_state IN ('discovered','qualified')
+            AND (p.license_status IS NULL OR p.license_status = 'ACTIVE')))
       AND ($1::text IS NULL OR v.config->>'niche' = $1)
       AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.address = '+1' || right(regexp_replace(p.phone, '\\D', '', 'g'), 10))
-    ORDER BY p.fit_score DESC NULLS LAST, p.id LIMIT $2`, [niche, limit])).rows;
+    ORDER BY (p.website_state IN ('approved','ready_to_send')) DESC, p.fit_score DESC NULLS LAST, p.id LIMIT $2`, [niche, limit])).rows;
 }
 
 /** Email-first plan (owner decision 2026-12-03): businesses newly emailed per month. Worst case 0.2% close -> ~1,000 by May 2028. */

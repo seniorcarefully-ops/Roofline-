@@ -246,9 +246,12 @@ describe("owner pipeline", () => {
     const nv = (await pool.query(`SELECT id FROM niche_versions LIMIT 1`)).rows[0].id;
     await pool.query(`INSERT INTO prospects(business_name, niche_version_id, phone, prospect_state, website_state, contact_email, contact_verified, fit_score) VALUES
       ('Email Roofing',$1,'(509) 555-0001','qualified','ready_to_send','a@e.test',true,80), ('Call Roofing',$1,'(509) 555-0002','qualified','ready_to_send',null,false,70)`, [nv]);
+    await pool.query(`INSERT INTO prospects(business_name, niche_version_id, phone, prospect_state, outreach_template, fit_score) VALUES
+      ('NoSite Roofing',$1,'(509) 555-0003','discovered','no_website',90), ('Expired Roofing',$1,'(509) 555-0004','discovered','no_website',95)`, [nv]);
+    await pool.query(`UPDATE prospects SET license_status = 'EXPIRED' WHERE business_name = 'Expired Roofing'`);
     const r = (await pipeline(pool)).find((x: any) => x.niche === "roofing")!;
     expect(r.email_ready).toBe(1); expect(r.call_ready).toBe(1);
-    expect((await callList(pool, "roofing")).map((c: any) => c.business_name)).toEqual(["Call Roofing"]);
+    expect((await callList(pool, "roofing")).map((c: any) => c.business_name)).toEqual(["Call Roofing", "NoSite Roofing"]);
     const page = await (await fetch(`${base}/owner`)).text();
     expect(page).toContain("Owner login"); expect(page).not.toContain("Call Roofing");
   });

@@ -224,3 +224,4 @@ The campaign ran dry. It sent only 15 on Dec 8 because all 33 loaded leads had a
 - Monthly cost budgets still pause spend.
 Deployed 2026-12-09 (web + cron at 1948596; this includes the 8-layout mix).
 New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialty licenses in the last 30 days, 14 in 90 days and 101 in 12 months. That is too few for a separate pipeline, so not built.
+- No-website roofers go to the call list (2026-12-09). Without a website domain there's nothing to guess an email from, and 0 of 435 have a verified email. So the owner Call list now includes them: phone on file, active or unknown license, not suppressed. Built-site prospects show first. The page shows up to 200. They are not emailed. Deploy pending.
