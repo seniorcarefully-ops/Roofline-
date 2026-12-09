@@ -74,7 +74,11 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
      WHERE (p.website_state = 'ready_to_send' OR (p.website_state = 'none' AND p.outreach_template IS DISTINCT FROM 'no_website' AND p.prospect_state = 'qualified'))
        AND p.contact_verified AND p.fit_score >= $1
        AND ($3::text IS NULL OR v.niche_id = $3)
-     ORDER BY p.fit_score DESC, p.id LIMIT $2`, [minScore, limit, opts.niche ?? null])).rows;
+       -- Skip anyone already emailed or already judged not a fit, so new candidates get a turn every day.
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.idempotency_key = 'initial_email:' || p.id)
+       AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject_type = 'prospect' AND e.subject_id = p.id::text AND e.track = 'fit_check'
+         AND ((e.detail->>'siteNeedsUs')::boolean IS FALSE OR (e.detail->>'roofer')::boolean IS FALSE))
+     ORDER BY p.fit_score DESC, p.id LIMIT $2`, [minScore, limit * 6, opts.niche ?? null])).rows;
   const out = { considered: rows.length, queued: 0, blocked: [] as { id: number; reasons: string[] }[] };
   const campaigns = new Map<string, string>();
   const catchAllCap = Math.floor(limit * 0.2); let catchAllQueued = 0;
@@ -111,6 +115,7 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
       [p.id, `initial_email:${p.id}`, lead.id ?? null, body, JSON.stringify({ subject: email.subject, template: g.template, campaign: campaigns.get(cfg.niche) })]);
     // State moves to sent/contacted only when Instantly reports the email actually went out.
     out.queued++;
+    if (out.queued >= limit) break;
     if (p.contact_catch_all) catchAllQueued++;
   }
   return out;
