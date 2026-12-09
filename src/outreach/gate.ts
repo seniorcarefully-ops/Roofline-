@@ -83,7 +83,9 @@ export async function checkInitialEmailGate(db: Db, prospectId: number): Promise
   if (!ev.rowCount) reasons.push("no audit evidence images");
 
   // Exactly the top three verified findings, in niche priority order.
-  const cfg = NicheConfig.parse(p.config);
+  // Owner rule (2 findings) lives in the current niche version; prospects found under older versions must follow it too.
+  const cur = (await db.query(`SELECT config FROM niche_versions WHERE niche_id = (SELECT niche_id FROM niche_versions WHERE id = $1) ORDER BY id DESC LIMIT 1`, [p.niche_version_id])).rows[0];
+  const cfg = NicheConfig.parse(cur?.config ?? p.config);
   const order = new Map(cfg.audit.priorities.map((x, i) => [x.code, i]));
   const phrase = new Map(cfg.audit.priorities.map((x) => [x.code, x.phrase]));
   const f = (await db.query(`SELECT code FROM audit_findings WHERE prospect_id = $1 AND verified`, [prospectId])).rows

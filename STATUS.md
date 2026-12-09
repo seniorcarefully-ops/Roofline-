@@ -243,3 +243,4 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
   - Washington L&I: roofing specialty, effective in the last 60 days.
   - Each licensee is looked up on Google once (tracked by `license_feed` events) and added as a normal prospect. Review-count minimums are skipped for new businesses. The audit, email and 2+ findings rules still apply.
   - Other states are being researched.
+- Gate fix (2026-12-09): the initial-email gate now reads requiredFindings and priorities from the current niche version. Prospects found under older roofing versions were being held to 3 findings, though the owner rule is 2.
