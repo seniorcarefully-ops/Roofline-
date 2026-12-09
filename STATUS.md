@@ -222,5 +222,5 @@ Micah kept Craftsman, Steel, Neighbor and Review Wall from the design canvas and
 The campaign ran dry. It sent only 15 on Dec 8 because all 33 loaded leads had already been contacted, against a send limit of 70 a day. The bottleneck is not finding roofers. Production has 5,013 prospects across 150 areas, and 4,787 of them are still `discovered`, never audited or given an email. Only 101 are qualified: 42 verified, 13 fully ready. The 435 roofers without a website have 0 verified emails. Changes:
 - Daily defaults raised: audits 80→250, email searches 80→200, guesses 40→100, builds 40.
 - Monthly cost budgets still pause spend.
-Deploy pending.
-New-license outreach is not built yet: L&I data is only used to check licenses.
+Deployed 2026-12-09 (web + cron at 1948596; this includes the 8-layout mix).
+New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialty licenses in the last 30 days, 14 in 90 days and 101 in 12 months. That is too few for a separate pipeline, so not built.
