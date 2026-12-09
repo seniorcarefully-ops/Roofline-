@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { NicheConfig } from "../niches/schema.js";
 import { checkInitialEmailGate } from "./gate.js";
-import { confirmedFirstName, emailFooter, emailFooterA, LOCKED_A_SUBJECT_B, renderEmailA, renderFollowUps, renderNoWebsiteEmail } from "./template.js";
+import { abArm, confirmedFirstName, emailFooter, emailFooterA, LOCKED_A_SUBJECT_B, renderEmailA, renderEmailQ, renderFollowUps, renderNoWebsiteEmail } from "./template.js";
 import { displayName } from "../build/branding.js";
 import { APP_BASE_URL } from "../build/pipeline.js";
 import { words, PERSONA } from "../server/home.js";
@@ -28,7 +28,8 @@ export const SENDERS = ["cole@tryrooflinesites.com", "cole.b@tryrooflinesites.co
  */
 /** First email + 2 approved follow-ups (business days 3 and 8). Empty subject = same thread. Stops on reply. */
 export const SEQUENCE = [{ steps: [
-  { type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }, { subject: LOCKED_A_SUBJECT_B, body: "{{body}}" }] },
+  // Owner 2026-12-09: our code assigns the test arm (Q / A1 / A2) and renders subject + body; one variant here.
+  { type: "email", delay: 3, variants: [{ subject: "{{subject}}", body: "{{body}}" }] },
   { type: "email", delay: 5, variants: [{ subject: "", body: "{{fu1}}" }] },
   { type: "email", delay: 0, variants: [{ subject: "", body: "{{fu2}}" }] },
 ] }];
@@ -94,11 +95,14 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
     const cfg = NicheConfig.parse(p.config);
     const optInUrl = `${APP_BASE_URL}/s/${p.token}`;
     const unsubUrl = `${APP_BASE_URL}/u/${p.unsub_token}`;
+    const arm = g.template === "no_website" ? null : abArm(Number(p.id));
     const email = g.template === "no_website"
       ? renderNoWebsiteEmail({ company: p.business_name, firstName: p.contact_first_name, reviewCount: p.google_review_count,
           rating: Number(p.google_rating), senderName: PERSONA.first, optInUrl })
       : renderEmailA({ firstName: confirmedFirstName(p.contact_first_name, p.contact_email), company: displayName(p.business_name), senderName: PERSONA.first, findings: g.findings!, codes: g.codes!,
           reviewCount: p.google_review_count, rating: p.google_rating == null ? null : Number(p.google_rating) });
+    if (arm === "Q") Object.assign(email, renderEmailQ({ firstName: confirmedFirstName(p.contact_first_name, p.contact_email), company: displayName(p.business_name), senderName: PERSONA.first }));
+    else if (arm === "A2") email.subject = LOCKED_A_SUBJECT_B;
     const body = email.body + (g.template === "no_website" ? emailFooter(cfg.brand.postalAddress, unsubUrl) : emailFooterA(cfg.brand.postalAddress));
     const fu = renderFollowUps({ firstName: confirmedFirstName(p.contact_first_name, p.contact_email), senderName: PERSONA.first, company: displayName(p.business_name) });
     const footA = emailFooterA(cfg.brand.postalAddress);
@@ -112,7 +116,7 @@ export async function queueLeads(pool: pg.Pool, opts: { minScore?: number; limit
     await pool.query(
       `INSERT INTO messages(prospect_id, channel, direction, idempotency_key, provider_id, status, body, meta)
        VALUES ($1,'email','outbound',$2,$3,'queued',$4,$5) ON CONFLICT (idempotency_key) DO NOTHING`,
-      [p.id, `initial_email:${p.id}`, lead.id ?? null, body, JSON.stringify({ subject: email.subject, template: g.template, campaign: campaigns.get(cfg.niche) })]);
+      [p.id, `initial_email:${p.id}`, lead.id ?? null, body, JSON.stringify({ subject: email.subject, template: g.template, campaign: campaigns.get(cfg.niche), variant: arm, findings: g.findings ?? null })]);
     // State moves to sent/contacted only when Instantly reports the email actually went out.
     out.queued++;
     if (out.queued >= limit) break;

@@ -428,3 +428,16 @@ describe("new-license feeds", () => {
     const gc = [...row]; gc[1] = "CGC"; gc[3] = "SMITH BUILDERS"; expect(floridaRow(gc, new Date("2026-10-01"))).toBeNull();
   });
 });
+
+describe("two-step test (version Q)", () => {
+  it("renders the locked first email and reply, and splits arms stably", async () => {
+    const T = await import("../src/outreach/template.js");
+    const e = T.renderEmailQ({ firstName: "dave", company: "Acme Roofing", senderName: "Cole" });
+    expect(e).toEqual({ subject: "Quick question", body: "Hi Dave,\n\nIs this the right email for Acme Roofing? I had a quick question.\n\nCole" });
+    expect(T.renderEmailQ({ firstName: null, company: "Acme Roofing", senderName: "Cole" }).body.startsWith("Hi,\n")).toBe(true);
+    expect(T.renderQReply({ findings: ["a tap-to-call button", "an estimate form"], senderName: "Cole" }))
+      .toBe("Thanks! I noticed a couple of issues with your current site (it's missing a tap-to-call button and an estimate form), so I built you a new one. It's ready now. Can I send it to you?\n\nCole");
+    expect([0, 1, 2, 3, 4].map(T.abArm)).toEqual(["Q", "Q", "A1", "A2", "Q"]);
+    expect(() => T.renderQReply({ findings: ["x"], senderName: "Cole" })).toThrow();
+  });
+});

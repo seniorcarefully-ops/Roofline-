@@ -245,3 +245,9 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
   - Other states are being researched.
 - Gate fix (2026-12-09): the initial-email gate now reads requiredFindings and priorities from the current niche version. Prospects found under older roofing versions were being held to 3 findings, though the owner rule is 2.
 - Queue fix (2026-12-09): queueLeads skips prospects already emailed or already judged by the fit check as not a roofer or not needing us. It scans up to 6× the limit and stops at the limit queued. Before this, the same 70 blocked prospects took every daily slot.
+- Two-step email test (owner-approved 2026-12-09):
+  - Version Q: subject "Quick question"; body "Hi {first}, Is this the right email for {company}? I had a quick question." signed Cole.
+  - After their first reply (anything but no, unsubscribe or wrong person), the site is built and approved first. Then the locked reply goes out: "Thanks! I noticed a couple of issues with your current site (it's missing X and Y), so I built you a new one. It's ready now. Can I send it to you?" If the build fails, nothing is sent and the owner gets an alert.
+  - Split by prospect id (`abArm`): half Q, a quarter A with the company subject, a quarter A with "Question about your website". Both arms keep the same follow-ups.
+  - The arm is stored in messages.meta.variant. The Instantly step 1 now has one variant, and our code renders the subject.
+  - Judge after 2 weeks on interested replies and sales.

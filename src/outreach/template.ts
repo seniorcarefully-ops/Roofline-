@@ -230,3 +230,37 @@ export function confirmedFirstName(first: string | null | undefined, email: stri
   if (f.length < 2 || !local) return null;
   return local === f || local.startsWith(f + ".") || local.startsWith(f + "_") || local.startsWith(f + "-") || (local.startsWith(f) && local.length <= f.length + 2) ? first!.trim() : null;
 }
+
+/**
+ * LOCKED two-step test, version Q (approved by Micah 2026-12-09). First email asks only a short question;
+ * after any reply (not a "no"), the locked follow-up below goes out once the site is built and approved.
+ */
+export const LOCKED_Q_SUBJECT = "Quick question";
+export const LOCKED_Q_BODY = `Hi[Greeting],
+
+Is this the right email for [Company]? I had a quick question.
+
+[Name]`;
+export const LOCKED_Q_REPLY = `Thanks! I noticed a couple of issues with your current site ([Detail]), so I built you a new one. It's ready now. Can I send it to you?
+
+[Name]`;
+
+/** Test arm per prospect, stable: half Q, the rest split across version A's two approved subjects. Pure, tested. */
+export const abArm = (prospectId: number): "Q" | "A1" | "A2" => { const k = ((prospectId % 4) + 4) % 4; return k < 2 ? "Q" : k === 2 ? "A1" : "A2"; };
+
+export function renderEmailQ(v: { firstName: string | null; company: string; senderName: string }): { subject: string; body: string } {
+  if (!v.senderName.trim() || !v.company.trim()) throw new Error("missing sender or company");
+  const first = v.firstName?.trim();
+  const g = first && /^[A-Za-z][A-Za-z'-]{1,20}$/.test(first) ? ` ${first[0]!.toUpperCase() + first.slice(1).toLowerCase()}` : "";
+  const body = LOCKED_Q_BODY.replace("[Greeting]", g).replace("[Company]", v.company.trim()).replace("[Name]", v.senderName);
+  if (/\[[A-Z][^\]]*\]/.test(body) || /https?:\/\//.test(body)) throw new Error("unfilled placeholder or link in version Q");
+  return { subject: LOCKED_Q_SUBJECT, body };
+}
+
+/** "(it's missing X and Y)" from the verified findings. Pure, tested. */
+export function renderQReply(v: { findings: string[]; senderName: string }): string {
+  if (v.findings.length < 2 || v.findings.some((f) => !f.trim())) throw new Error("need 2+ findings");
+  const out = LOCKED_Q_REPLY.replace("[Detail]", `it's missing ${v.findings[0]} and ${v.findings[1]}`).replace("[Name]", v.senderName);
+  if (/\[[A-Z][^\]]*\]/.test(out) || /https?:\/\//.test(out)) throw new Error("unfilled placeholder or link in Q reply");
+  return out;
+}
