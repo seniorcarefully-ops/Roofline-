@@ -227,3 +227,10 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
 - No-website roofers go to the call list (2026-12-09). Without a website domain there's nothing to guess an email from, and 0 of 435 have a verified email. So the owner Call list now includes them: phone on file, active or unknown license, not suppressed. Built-site prospects show first. The page shows up to 200. They are not emailed. Deploy pending.
 - Lead-supply alert (owner rule 2026-12-09: emails must keep going out). Each daily run counts the live campaign's leads still waiting for a first email. Under 2 days of sending, it emails the owner ("Emails about to run dry", at most once a day) and logs an exception. Call list deployed at 78efc74.
 - Send window widened to 8 AM–7 PM Pacific on weekdays (owner, 2026-12-09). Stored as 09:00–20:00 America/Boise, both in code and on the live campaign (patched and verified). A manual daily run was started on the evening of 12-08 Pacific to refill the empty campaign.
+- Day-ahead prep (owner rule 2026-12-09):
+  - Schedule: the daily cron now runs at 03:30 UTC (7:30 PM PST), after the send window, so tomorrow's leads are loaded the night before.
+  - Parallel audits: big audit batches run as parallel Render jobs (`audit 150 discovered k/n`), started by the daily run with the service's RENDER_API_KEY. `auditInParallel` was added.
+  - Render env values: DAILY_AUDITS 1050, DAILY_EMAIL_SEARCHES 600, DAILY_GUESSES 300, DAILY_QUEUE 70. Earlier env values (150/150/80) were overriding the code defaults.
+  - Supply alert: fires when fewer than 1 day of first emails is loaded.
+  - Prospect-pool alert: fires when fewer than 3 days of unchecked roofers remain and every area has been searched (the point to consider a new niche).
+  - The 2+ findings rule is unchanged (owner). No-website roofers are exempt, but they have no emails, so they go on the call list.
