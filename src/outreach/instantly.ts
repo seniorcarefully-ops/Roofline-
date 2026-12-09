@@ -48,7 +48,7 @@ export async function ensureCampaign(niche: string): Promise<string> {
   }
   const c = await api("POST", "/api/v2/campaigns", {
     name,
-    campaign_schedule: { schedules: [{ name: "Weekdays 8-5 Pacific", timing: { from: "09:00", to: "18:00" },
+    campaign_schedule: { schedules: [{ name: "Weekdays 8-7 Pacific", timing: { from: "09:00", to: "20:00" },
       days: { "1": true, "2": true, "3": true, "4": true, "5": true }, timezone: "America/Boise" }] },
     sequences: SEQUENCE,
     email_list: SENDERS,
