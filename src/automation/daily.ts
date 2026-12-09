@@ -62,6 +62,10 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
     }
     return out;
   });
+  await gated(okGoogle, "newLicenses", async () => {
+    const F = await import("../research/licensefeeds.js");
+    return { FL: await F.importNewLicensees(pool, await F.floridaNewRoofers(60), 150), WA: await F.importNewLicensees(pool, await F.washingtonNewRoofers(60), 50) };
+  });
   await step("licenses", () => enrichLicenses(pool, 400));
   // Owner decision 2026-12-04: re-check already-qualified prospects under the current audit version first
   // (pre-v18 audits could carry a false "no estimate button" finding), then audit new ones with what's left.

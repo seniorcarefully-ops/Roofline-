@@ -238,3 +238,8 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
   - AREAS is now the hand-picked list followed by every US city or town of 20k+ people (Census 2023 estimates, src/assets/us-areas.json), largest first. About 1,960 areas.
   - New `prospectPool` step in the daily run. It estimates the runway: (unchecked + unsearched areas × average roofers per area) ÷ daily checks. It emails the owner when that falls below 42 days, so new inboxes can warm up before an expansion or a new niche.
   - DAILY_AREAS raised 12→40 so discovery keeps up with ~1,050 checks a day. The Google budget cap ($150/mo) still pauses discovery.
+- New-license feeds (owner 2026-12-09, national goal): new `newLicenses` step in the daily run (src/research/licensefeeds.ts).
+  - Florida DBPR CONSTRUCTIONLICENSE_1.csv: CCC/RC classes or "ROOF" in the business name, active, issued in the last 60 days (~90 a month).
+  - Washington L&I: roofing specialty, effective in the last 60 days.
+  - Each licensee is looked up on Google once (tracked by `license_feed` events) and added as a normal prospect. Review-count minimums are skipped for new businesses. The audit, email and 2+ findings rules still apply.
+  - Other states are being researched.

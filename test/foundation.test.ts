@@ -418,3 +418,13 @@ describe("prospect runway", () => {
     expect(AREAS.length).toBeGreaterThan(1500); expect(AREAS[0]).toContain("WA"); expect(new Set(AREAS).size).toBe(AREAS.length);
   });
 });
+
+describe("new-license feeds", () => {
+  it("parses Florida roofing licensees issued recently", async () => {
+    const { csvLine, floridaRow } = await import("../src/research/licensefeeds.js");
+    const row = csvLine(`"06","CCC","DOE, JANE","SUNSHINE ROOFING LLC","","1 MAIN ST","","","TAMPA","FL","33601","29","1234567","C","A","11/20/2026","11/20/2026","08/31/2028","","","CCC1234567",""`);
+    expect(floridaRow(row, new Date("2026-10-01"))).toMatchObject({ state: "FL", license: "CCC1234567", dba: "SUNSHINE ROOFING LLC", city: "TAMPA", issued: "2026-11-20" });
+    expect(floridaRow(row, new Date("2026-12-01"))).toBeNull();
+    const gc = [...row]; gc[1] = "CGC"; gc[3] = "SMITH BUILDERS"; expect(floridaRow(gc, new Date("2026-10-01"))).toBeNull();
+  });
+});
