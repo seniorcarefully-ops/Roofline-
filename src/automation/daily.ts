@@ -95,6 +95,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
     return out;
   });
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
+  await step("leadSupply", async () => (await import("../outreach/instantly.js")).checkLeadSupply(pool, niche.config.niche));
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
   await step("budgets", () => M.checkBudgets(pool));
   await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));

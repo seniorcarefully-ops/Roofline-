@@ -396,3 +396,10 @@ describe("email A subject test and confirmed names", () => {
     expect(confirmedFirstName(null, "erik@x.com")).toBeNull();
   });
 });
+
+describe("lead supply alert", () => {
+  it("measures days of first emails left", async () => {
+    const { supplyDays } = await import("../src/outreach/instantly.js");
+    expect(supplyDays(0, 70)).toBe(0); expect(supplyDays(140, 70)).toBe(2); expect(supplyDays(5, 0)).toBe(Infinity);
+  });
+});
