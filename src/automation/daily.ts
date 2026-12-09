@@ -9,7 +9,9 @@ import { queueLeads } from "../outreach/instantly.js";
 import { activeNiche } from "../niches/registry.js";
 
 /** Washington areas first, then national metros; worked through a few per day per niche. */
-export const AREAS = [
+import usAreas from "../assets/us-areas.json" with { type: "json" };
+/** Hand-picked first (WA, then key metros), then every US city/town of 20k+ people (Census 2023 estimates), largest first. */
+const AREAS_HAND = [
   "Spokane, WA", "Spokane Valley, WA", "Liberty Lake, WA", "Cheney, WA", "Deer Park, WA", "Airway Heights, WA",
   "Seattle, WA", "Bellevue, WA", "Redmond, WA", "Kirkland, WA", "Bothell, WA", "Woodinville, WA", "Everett, WA",
   "Lynnwood, WA", "Marysville, WA", "Monroe, WA", "Snohomish, WA", "Renton, WA", "Kent, WA", "Auburn, WA",
@@ -21,6 +23,7 @@ export const AREAS = [
   // National, after Washington.
   "Boise, ID", "Meridian, ID", "Nampa, ID", "Coeur d'Alene, ID", "Post Falls, ID", "Idaho Falls, ID", "Portland, OR", "Beaverton, OR", "Hillsboro, OR", "Gresham, OR", "Salem, OR", "Eugene, OR", "Bend, OR", "Medford, OR", "Sacramento, CA", "Fresno, CA", "Bakersfield, CA", "San Diego, CA", "Riverside, CA", "San Bernardino, CA", "Los Angeles, CA", "Long Beach, CA", "Anaheim, CA", "San Jose, CA", "Oakland, CA", "Stockton, CA", "Modesto, CA", "Santa Rosa, CA", "Reno, NV", "Las Vegas, NV", "Henderson, NV", "Phoenix, AZ", "Mesa, AZ", "Scottsdale, AZ", "Chandler, AZ", "Gilbert, AZ", "Tucson, AZ", "Salt Lake City, UT", "Provo, UT", "Ogden, UT", "St. George, UT", "Denver, CO", "Aurora, CO", "Colorado Springs, CO", "Fort Collins, CO", "Pueblo, CO", "Albuquerque, NM", "Las Cruces, NM", "Billings, MT", "Missoula, MT", "Bozeman, MT", "Cheyenne, WY", "Dallas, TX", "Fort Worth, TX", "Arlington, TX", "Plano, TX", "Frisco, TX", "McKinney, TX", "Denton, TX", "Houston, TX", "Katy, TX", "Sugar Land, TX", "The Woodlands, TX", "Austin, TX", "Round Rock, TX", "San Antonio, TX", "New Braunfels, TX", "Waco, TX", "Lubbock, TX", "Amarillo, TX", "Midland, TX", "El Paso, TX", "Corpus Christi, TX", "Tyler, TX", "Oklahoma City, OK", "Tulsa, OK", "Norman, OK", "Wichita, KS", "Overland Park, KS", "Kansas City, MO", "St. Louis, MO", "Springfield, MO", "Omaha, NE", "Lincoln, NE", "Des Moines, IA", "Cedar Rapids, IA", "Minneapolis, MN", "St. Paul, MN", "Rochester, MN", "Milwaukee, WI", "Madison, WI", "Green Bay, WI", "Chicago, IL", "Naperville, IL", "Joliet, IL", "Rockford, IL", "Peoria, IL", "Indianapolis, IN", "Fort Wayne, IN", "Evansville, IN", "Columbus, OH", "Cleveland, OH", "Cincinnati, OH", "Dayton, OH", "Toledo, OH", "Akron, OH", "Detroit, MI", "Grand Rapids, MI", "Lansing, MI", "Ann Arbor, MI", "Louisville, KY", "Lexington, KY", "Nashville, TN", "Memphis, TN", "Knoxville, TN", "Chattanooga, TN", "Murfreesboro, TN", "Birmingham, AL", "Huntsville, AL", "Mobile, AL", "Montgomery, AL", "Jackson, MS", "New Orleans, LA", "Baton Rouge, LA", "Shreveport, LA", "Lafayette, LA", "Little Rock, AR", "Fayetteville, AR", "Atlanta, GA", "Marietta, GA", "Savannah, GA", "Augusta, GA", "Macon, GA", "Jacksonville, FL", "Orlando, FL", "Tampa, FL", "St. Petersburg, FL", "Miami, FL", "Fort Lauderdale, FL", "West Palm Beach, FL", "Fort Myers, FL", "Sarasota, FL", "Tallahassee, FL", "Pensacola, FL", "Ocala, FL", "Lakeland, FL", "Charlotte, NC", "Raleigh, NC", "Durham, NC", "Greensboro, NC", "Winston-Salem, NC", "Wilmington, NC", "Asheville, NC", "Columbia, SC", "Charleston, SC", "Greenville, SC", "Myrtle Beach, SC", "Richmond, VA", "Virginia Beach, VA", "Norfolk, VA", "Roanoke, VA", "Baltimore, MD", "Frederick, MD", "Washington, DC", "Philadelphia, PA", "Pittsburgh, PA", "Allentown, PA", "Harrisburg, PA", "Lancaster, PA", "Newark, NJ", "Toms River, NJ", "Trenton, NJ", "Buffalo, NY", "Rochester, NY", "Syracuse, NY", "Albany, NY", "Long Island, NY", "Hartford, CT", "New Haven, CT", "Providence, RI", "Boston, MA", "Worcester, MA", "Springfield, MA", "Manchester, NH", "Portland, ME", "Burlington, VT", "Anchorage, AK", "Honolulu, HI",
 ];
+export const AREAS: string[] = [...new Set([...AREAS_HAND, ...(usAreas as string[])])];
 
 export interface DailyLimits { areas: number; audits: number; emailSearches: number; guesses: number; builds: number; queue: number; minScore: number }
 const envN = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -101,15 +104,18 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   await step("leadSupply", async () => (await import("../outreach/instantly.js")).checkLeadSupply(pool, niche.config.niche));
   await step("prospectPool", async () => {
     // Owner rule: if roofers run out, alert (that is when we'd consider the next niche).
+    // Owner 2026-12-09: warn weeks ahead (new inboxes need ~3 weeks of warm-up before a new niche or expansion).
     const n = Number((await pool.query(`SELECT count(*)::int n FROM prospects WHERE prospect_state = 'discovered' AND website_url IS NOT NULL`)).rows[0].n);
-    const areasLeft = AREAS.filter((a) => !done.has(a)).length - areas.length;
-    const days = poolDays(n, limits.audits);
-    if (days < 3 && areasLeft <= 0) {
+    const areasLeft = Math.max(0, AREAS.filter((a) => !done.has(a)).length - areas.length);
+    const perArea = Number((await pool.query(`SELECT count(*)::float / greatest(1, (SELECT count(DISTINCT detail->>'area') FROM events WHERE track='area_done' AND detail->>'niche' = $1)) n
+      FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id WHERE v.niche_id = $1 AND p.website_url IS NOT NULL`, [niche.config.niche])).rows[0].n);
+    const days = runwayDays(n, areasLeft, perArea, limits.audits);
+    if (days < RUNWAY_ALERT_DAYS) {
       const { notifyOwner } = await import("../leads/email.js");
-      await notifyOwner(pool, "prospect_pool_low", "Running out of roofers to check",
-        `Only ${n} roofers are left to check (about ${days.toFixed(1)} days) and every area on the list has been searched. Time to decide on the next niche or more areas.`).catch(() => {});
+      await notifyOwner(pool, "prospect_runway", `About ${Math.round(days)} days of ${niche.config.niche} prospects left`,
+        `At ${limits.audits} website checks a day we run out of ${niche.config.niche} roofers to check in about ${Math.round(days)} days (${n} left to check, ${areasLeft} areas not yet searched, ~${Math.round(perArea)} per area).\n\nNew inboxes need ~3 weeks of warm-up, so now is the time to decide: more areas, or the next niche.`).catch(() => {});
     }
-    return { unaudited: n, days: Number.isFinite(days) ? Number(days.toFixed(1)) : null, areasLeft };
+    return { unaudited: n, areasLeft, perArea: Math.round(perArea), runwayDays: Number.isFinite(days) ? Math.round(days) : null };
   });
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
   await step("budgets", () => M.checkBudgets(pool));
@@ -149,3 +155,7 @@ export async function auditInParallel(n: number, per: number) {
 
 /** Days of fresh roofers left to audit at today's pace. Pure, tested. */
 export const poolDays = (unaudited: number, perDay: number) => perDay > 0 ? unaudited / perDay : Infinity;
+/** Alert this many days before prospects run out (owner: weeks ahead; inbox warm-up takes ~3 weeks). */
+export const RUNWAY_ALERT_DAYS = 42;
+/** Days until there is nothing left to check: what's waiting plus what the remaining areas should yield. Pure, tested. */
+export const runwayDays = (unaudited: number, areasLeft: number, perArea: number, perDay: number) => poolDays(unaudited + areasLeft * perArea, perDay);

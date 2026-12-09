@@ -410,3 +410,11 @@ describe("prospect pool alert", () => {
     expect(poolDays(3000, 1000)).toBe(3); expect(poolDays(10, 0)).toBe(Infinity);
   });
 });
+
+describe("prospect runway", () => {
+  it("counts unsearched areas toward the runway and covers the US", async () => {
+    const { runwayDays, AREAS } = await import("../src/automation/daily.js");
+    expect(runwayDays(1000, 100, 40, 1000)).toBe(5);
+    expect(AREAS.length).toBeGreaterThan(1500); expect(AREAS[0]).toContain("WA"); expect(new Set(AREAS).size).toBe(AREAS.length);
+  });
+});

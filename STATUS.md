@@ -234,3 +234,6 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
   - Supply alert: fires when fewer than 1 day of first emails is loaded.
   - Prospect-pool alert: fires when fewer than 3 days of unchecked roofers remain and every area has been searched (the point to consider a new niche).
   - The 2+ findings rule is unchanged (owner). No-website roofers are exempt, but they have no emails, so they go on the call list.
+- National area list + runway alert (2026-12-09):
+  - AREAS is now the hand-picked list followed by every US city or town of 20k+ people (Census 2023 estimates, src/assets/us-areas.json), largest first. About 1,960 areas.
+  - New `prospectPool` step in the daily run. It estimates the runway: (unchecked + unsearched areas × average roofers per area) ÷ daily checks. It emails the owner when that falls below 42 days, so new inboxes can warm up before an expansion or a new niche.
