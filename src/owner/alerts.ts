@@ -72,7 +72,21 @@ export async function dailySummary(pool: pg.Pool) {
   const M = await import("../costs/meter.js");
   const spent = await M.spendThisMonth(pool);
   const total = Object.values(spent).reduce((a, b) => a + (b ?? 0), 0);
-  const text = `Last 24 hours
+  // Owner 2026-12-09: daily monitoring against the 30-day plan.
+  const P = await import("./pipeline.js");
+  const month = new Date().toISOString().slice(0, 7), mtd = await P.emailedThisMonth(pool), target = P.emailTargetFor(month);
+  const dom = new Date().getUTCDate(), dim = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 0)).getUTCDate();
+  const pace = Math.round(target * dom / dim);
+  const last = (await pool.query(`SELECT detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 1`)).rows[0]?.detail ?? {};
+  const loaded = last.leadSupply?.unsent, unaudited = last.prospectPool?.unaudited;
+  const qa = last.audit?.fresh;
+  const text = `Plan check (${month})
+• Emailed this month: ${mtd} of ${target} target (on-pace number today: ${pace})${mtd < pace ? " · BEHIND" : " · on track"}
+• Loaded for the next sending day: ${loaded ?? "unknown"} (goal: a full day)
+• Roofers still to check: ${unaudited ?? "unknown"}
+• Last run's website checks: ${qa?.audited ?? qa?.jobs ?? "unknown"}${qa?.qualified != null ? ` (${qa.qualified} qualified)` : ""}
+
+Last 24 hours
 • Businesses emailed or queued: ${queued}
 • Audits viewed: ${audits} · Sites opened: ${previews}
 • Replies: ${replies}
