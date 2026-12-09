@@ -237,3 +237,4 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
 - National area list + runway alert (2026-12-09):
   - AREAS is now the hand-picked list followed by every US city or town of 20k+ people (Census 2023 estimates, src/assets/us-areas.json), largest first. About 1,960 areas.
   - New `prospectPool` step in the daily run. It estimates the runway: (unchecked + unsearched areas × average roofers per area) ÷ daily checks. It emails the owner when that falls below 42 days, so new inboxes can warm up before an expansion or a new niche.
+  - DAILY_AREAS raised 12→40 so discovery keeps up with ~1,050 checks a day. The Google budget cap ($150/mo) still pauses discovery.
