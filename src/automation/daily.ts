@@ -64,7 +64,10 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   // (pre-v18 audits could carry a false "no estimate button" finding), then audit new ones with what's left.
   await gated(okClaude && okGoogle, "audit", async () => {
     const re = await auditProspects(pool, limits.audits, ["qualified"]);
-    const fresh = re.audited < limits.audits ? await auditProspects(pool, limits.audits - re.audited) : null;
+    const left = limits.audits - re.audited;
+    // Owner rule 2026-12-09: always a day ahead. Big audit batches run as parallel Render jobs (one browser each).
+    const fresh = left > 150 && process.env.RENDER_API_KEY && process.env.RENDER_SERVICE_ID
+      ? await auditInParallel(Math.ceil(left / 150), 150) : left > 0 ? await auditProspects(pool, left) : null;
     return { reaudit: re, fresh };
   });
   await step("findEmails", () => findEmails(pool, limits.emailSearches, { niche: niche.config.niche }));
@@ -96,6 +99,18 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   });
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
   await step("leadSupply", async () => (await import("../outreach/instantly.js")).checkLeadSupply(pool, niche.config.niche));
+  await step("prospectPool", async () => {
+    // Owner rule: if roofers run out, alert (that is when we'd consider the next niche).
+    const n = Number((await pool.query(`SELECT count(*)::int n FROM prospects WHERE prospect_state = 'discovered' AND website_url IS NOT NULL`)).rows[0].n);
+    const areasLeft = AREAS.filter((a) => !done.has(a)).length - areas.length;
+    const days = poolDays(n, limits.audits);
+    if (days < 3 && areasLeft <= 0) {
+      const { notifyOwner } = await import("../leads/email.js");
+      await notifyOwner(pool, "prospect_pool_low", "Running out of roofers to check",
+        `Only ${n} roofers are left to check (about ${days.toFixed(1)} days) and every area on the list has been searched. Time to decide on the next niche or more areas.`).catch(() => {});
+    }
+    return { unaudited: n, days: Number.isFinite(days) ? Number(days.toFixed(1)) : null, areasLeft };
+  });
   await step("domains", async () => (await import("../domains/domains.js")).checkPendingDomains(pool));
   await step("budgets", () => M.checkBudgets(pool));
   await step("domainFunding", async () => (await import("../domains/funding.js")).dailyFunding(pool));
@@ -112,3 +127,25 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
   await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('system','daily','daily_run','daily',$1)`, [report]);
   return report;
 }
+
+/** Runs `audit <per> discovered k/n` as n parallel Render jobs on this cron service and waits for them. */
+export async function auditInParallel(n: number, per: number) {
+  const H = { Authorization: `Bearer ${process.env.RENDER_API_KEY}`, "Content-Type": "application/json" };
+  const base = `https://api.render.com/v1/services/${process.env.RENDER_SERVICE_ID}/jobs`;
+  const ids: string[] = [];
+  for (let k = 0; k < n; k++) {
+    const r = await fetch(base, { method: "POST", headers: H, body: JSON.stringify({ startCommand: `npx tsx src/cli.ts audit ${per} discovered ${k}/${n}` }) });
+    if (r.ok) ids.push(((await r.json()) as any).id);
+  }
+  const status: Record<string, string> = {};
+  const until = Date.now() + 4 * 3600_000;
+  while (Date.now() < until && ids.some((id) => !/succeeded|failed|canceled/.test(status[id] ?? ""))) {
+    await new Promise((res) => setTimeout(res, 30_000));
+    for (const id of ids) if (!/succeeded|failed|canceled/.test(status[id] ?? ""))
+      status[id] = String(((await (await fetch(`${base}/${id}`, { headers: H })).json()) as any).status ?? "");
+  }
+  return { jobs: ids.length, status };
+}
+
+/** Days of fresh roofers left to audit at today's pace. Pure, tested. */
+export const poolDays = (unaudited: number, perDay: number) => perDay > 0 ? unaudited / perDay : Infinity;

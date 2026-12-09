@@ -403,3 +403,10 @@ describe("lead supply alert", () => {
     expect(supplyDays(0, 70)).toBe(0); expect(supplyDays(140, 70)).toBe(2); expect(supplyDays(5, 0)).toBe(Infinity);
   });
 });
+
+describe("prospect pool alert", () => {
+  it("measures days of roofers left to check", async () => {
+    const { poolDays } = await import("../src/automation/daily.js");
+    expect(poolDays(3000, 1000)).toBe(3); expect(poolDays(10, 0)).toBe(Infinity);
+  });
+});

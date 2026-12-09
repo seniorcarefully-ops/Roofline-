@@ -202,7 +202,7 @@ export const supplyDays = (unsent: number, dailyLimit: number) => dailyLimit > 0
 
 /**
  * Owner rule (2026-12-09): emails must keep going out. Counts leads in the live campaign that haven't had a
- * first email yet. Under 2 days of sending: alert the owner (once a day) and log an exception.
+ * first email yet. Under 1 full day of sending (owner rule: always a day ahead): alert the owner (once a day) and log an exception.
  */
 export async function checkLeadSupply(pool: pg.Pool, niche: string) {
   const found = await api("GET", `/api/v2/campaigns?search=${encodeURIComponent(CAMPAIGN_NAME(niche))}&limit=10`);
@@ -215,11 +215,11 @@ export async function checkLeadSupply(pool: pg.Pool, niche: string) {
     starting_after = r.next_starting_after; if (!starting_after || !(r.items ?? []).length) break;
   }
   const limit = Number(c.daily_limit ?? 0), days = supplyDays(unsent, limit);
-  if (c.status === 1 && days < 2) {
+  if (c.status === 1 && days < 1) {
     const why = `Campaign has ${unsent} roofers waiting for a first email, about ${days.toFixed(1)} days at ${limit}/day.`;
     await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('daily_run','lead_supply',$1)`, [why]);
     const { notifyOwner } = await import("../leads/email.js");
-    await notifyOwner(pool, "lead_supply_low", "Emails about to run dry", `${why}\n\nThe daily job adds new roofers each run; check the daily summary for what it found and dropped.`).catch(() => {});
+    await notifyOwner(pool, "lead_supply_low", "Tomorrow's emails are not fully loaded", `${why}\n\nThe daily job adds new roofers each run; check the daily summary for what it found and dropped.`).catch(() => {});
   }
   return { unsent, dailyLimit: limit, days: Number.isFinite(days) ? Number(days.toFixed(1)) : null };
 }
