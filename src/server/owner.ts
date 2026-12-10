@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import type pg from "pg";
 import { cookie } from "./dashboard.js";
 import { pipeline, callList } from "../owner/pipeline.js";
+import * as CALLS from "../owner/calls.js";
 
 /** Owner-only pages (Micah). Login is an emailed one-time link, sent only to OWNER_EMAIL. */
 export const OWNER_COOKIE = "rl_o";
@@ -64,7 +65,7 @@ main{max-width:1080px;margin:0 auto;padding:56px 24px 96px}
 h1{font-size:44px;line-height:1.08;font-weight:700;letter-spacing:-.035em;margin:0 0 10px}
 h2{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.025em;margin:0 0 4px}
 section{margin-top:64px}section.first{margin-top:0}.sub{color:var(--ink2);font-size:15px;margin:0 0 18px;max-width:680px}
-.muted{color:var(--ink2)}.f{font-size:13px;color:var(--ink2)}.f b{color:var(--ink)}
+.callf{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.callf select,.callf input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:0}.callf input[name=note]{flex:1 1 140px}td button,td .copy{font:inherit;font-size:13px;padding:6px 12px;border:0;border-radius:980px;background:var(--accent);color:#fff;cursor:pointer;margin-top:4px}.muted{color:var(--ink2)}.f{font-size:13px;color:var(--ink2)}.f b{color:var(--ink)}
 .card{background:var(--card);border-radius:18px;padding:24px;box-shadow:var(--shadow);overflow-x:auto}.card>p:first-child{margin-top:0}.card>p:last-child{margin-bottom:0}.card>table+p{margin-top:16px}
 .goal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 4px}
 .card .goal{margin-bottom:18px}.card .goal div{background:var(--tile);box-shadow:none}
@@ -89,7 +90,8 @@ const NAV: [string, string][] = [["overview", "Overview"], ["stats", "Numbers"],
 const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark"><link rel="manifest" href="/owner.webmanifest"><link rel="apple-touch-icon" href="/app/owner-apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Roofline HQ"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2a37"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
-<main>${body}</main><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script></body></html>`;
+<main>${body}</main><script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.copy");if(!b)return;navigator.clipboard.writeText(b.dataset.text).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy text"},1500)})});
+document.addEventListener("submit",function(e){var f=e.target;if(!f.classList||!f.classList.contains("callf"))return;var l=f.cbLocal.value;f.callbackAt.value=l?new Date(l).toISOString():"";if(f.outcome.value==="call_back"&&!l){e.preventDefault();alert("Pick a call-back time")}});</script><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script></body></html>`;
 
 export const ownerLoginPage = (sent = false, bad = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a 6-digit code.</p></div>${sent
   ? `<p>${bad ? "That code didn't work. Check the newest email, or request a new one." : "If that's the owner email, a code is on its way."}</p><form method="post" action="/owner/code"><p><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" required style="font-size:22px;letter-spacing:4px;width:10em"> <button>Sign in</button></p></form><p class="f"><a href="/owner">Send a new code</a></p>`
@@ -155,10 +157,25 @@ ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => 
 <td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
 </section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
-<div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Score</th></tr>
-${calls.map((c: any) => `<tr><td><b>${esc(c.business_name)}</b>${c.contact_first_name ? `<div class="f">Owner: ${esc(c.contact_first_name)}</div>` : ""}<div class="f muted">${esc(c.address ?? "")}</div></td>
+<div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Call result</th></tr>
+${calls.map((c: any) => callRow(c, baseUrl)).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`);
+}
+
+const READY = ["approved", "ready_to_send"], BUILDING = ["build_queued", "building", "reviewing"];
+function callRow(c: any, baseUrl: string) {
+  const C = CALLS;
+  const ready = c.token && READY.includes(c.website_state);
+  const site = ready ? `<a href="${baseUrl}/s/${esc(c.token)}" target="_blank" rel="noopener">audit + site</a>
+<button type="button" class="copy" data-text="${esc(C.callText(c.contact_first_name, c.business_name, `${baseUrl}/s/${c.token}`))}">Copy text</button>`
+    : BUILDING.includes(c.website_state) ? `<span class="muted">Building… refresh in a few minutes</span>`
+    : `<form method="post" action="/owner/call/${c.id}"><input type="hidden" name="action" value="build"><button>Build site</button></form>${c.website_state === "changes_requested" ? `<div class="f muted">Last build didn't pass review</div>` : ""}`;
+  const last = c.last_outcome ? `<div class="f">Last: <b>${esc((C.CALL_OUTCOMES as any)[c.last_outcome] ?? c.last_outcome)}</b> · ${esc(new Date(c.last_call_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }))}${c.last_note ? `<br>${esc(c.last_note)}` : ""}</div>` : "";
+  const opts = Object.entries(C.CALL_OUTCOMES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  return `<tr><td><b>${esc(c.business_name)}</b>${c.contact_first_name ? `<div class="f">Owner: ${esc(c.contact_first_name)}</div>` : ""}<div class="f muted">${esc(c.address ?? "")}</div></td>
 <td><a href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">${esc(c.phone)}</a></td><td class="f">${(c.findings ?? []).map((x: string) => `• ${esc(x)}`).join("<br>") || (c.website_url ? "" : "No website")}</td>
-<td>${c.token ? `<a href="${baseUrl}/s/${esc(c.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td><td class="n">${esc(c.fit_score ?? "")}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`);
+<td>${site}</td><td>${last}<form method="post" action="/owner/call/${c.id}" class="callf"><input type="hidden" name="action" value="outcome">
+<select name="outcome" required><option value="">How did it go?</option>${opts}</select><input name="note" placeholder="Note (optional)" maxlength="500">
+<input type="datetime-local" name="cbLocal" title="Call back at (for Call back later)"><input type="hidden" name="callbackAt"><button>Save</button></form></td></tr>`;
 }
 
 async function emailPlanHtml(pool: pg.Pool) {

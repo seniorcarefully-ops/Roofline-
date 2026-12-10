@@ -255,6 +255,25 @@ describe("owner pipeline", () => {
     const page = await (await fetch(`${base}/owner`)).text();
     expect(page).toContain("Owner login"); expect(page).not.toContain("Call Roofing");
   });
+  it("records call outcomes: final ones leave the list, call-backs wait, do-not-call suppresses", async () => {
+    const { callList } = await import("../src/owner/pipeline.js");
+    const C = await import("../src/owner/calls.js");
+    const nv = (await pool.query(`SELECT id FROM niche_versions LIMIT 1`)).rows[0].id;
+    const ids = (await pool.query(`INSERT INTO prospects(business_name, niche_version_id, phone, prospect_state, outreach_template, fit_score) VALUES
+      ('Dial A',$1,'(509) 555-0101','discovered','no_website',50), ('Dial B',$1,'(509) 555-0102','discovered','no_website',50), ('Dial C',$1,'(509) 555-0103','discovered','no_website',50)
+      RETURNING id`, [nv])).rows.map((r: any) => Number(r.id));
+    const names = async () => (await callList(pool, "roofing", 500)).map((c: any) => c.business_name).filter((n: string) => n.startsWith("Dial"));
+    expect(await names()).toEqual(["Dial A", "Dial B", "Dial C"]);
+    await C.logCall(pool, ids[0]!, "no_answer");
+    await C.logCall(pool, ids[1]!, "call_back", { callbackAt: new Date(Date.now() + 86_400_000).toISOString() });
+    await C.logCall(pool, ids[2]!, "do_not_call");
+    expect(await names()).toEqual(["Dial A"]);
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = '+15095550103'`)).rowCount).toBe(1);
+    expect(C.isOutcome("texted")).toBe(true); expect(C.isOutcome("sold")).toBe(false);
+    expect(C.callText("Mike", "Summit Roofing", "https://x/s/t")).toContain("Hi Mike, it's Micah from Roofline");
+    expect((await C.requestBuild(pool, ids[0]!, false)).started).toBe(true);
+    expect((await pool.query(`SELECT prospect_state FROM prospects WHERE id = $1`, [ids[0]])).rows[0].prospect_state).toBe("qualified");
+  });
 });
 
 describe("review requests", () => {

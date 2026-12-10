@@ -28,18 +28,24 @@ export async function pipeline(pool: pg.Pool) {
 /** Best call-only prospects with a built site: who to call, what to say, and the site to point them to. */
 export async function callList(pool: pg.Pool, niche: string | null, limit = 50) {
   return (await pool.query(`
-    SELECT p.id, p.business_name, p.contact_first_name, p.phone, p.address, p.fit_score, p.website_url, v.config->>'niche' AS niche,
+    SELECT p.id, p.business_name, p.contact_first_name, p.phone, p.address, p.fit_score, p.website_url, p.website_state, v.config->>'niche' AS niche,
       (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id ORDER BY pv.version DESC LIMIT 1) AS token,
+      lc.detail->>'outcome' AS last_outcome, lc.detail->>'callbackAt' AS callback_at, lc.created_at AS last_call_at, lc.detail->>'note' AS last_note,
       (SELECT array_agg(f.detail ORDER BY f.id) FROM (SELECT id, detail FROM audit_findings f WHERE f.prospect_id = p.id AND f.verified AND f.code <> 'slow_mobile' ORDER BY id LIMIT 2) f) AS findings
     FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id
+    LEFT JOIN LATERAL (SELECT detail, created_at FROM events e WHERE e.subject_type = 'prospect' AND e.subject_id = p.id::text AND e.track = 'call'
+      ORDER BY e.id DESC LIMIT 1) lc ON true
     WHERE p.phone IS NOT NULL AND NOT (p.contact_verified AND p.contact_email IS NOT NULL)
-      AND ((p.prospect_state = 'qualified' AND p.website_state IN ('approved','ready_to_send'))
+      -- Owner call outcomes: final ones leave the list; a call-back hides the row until its time.
+      AND COALESCE(lc.detail->>'outcome', '') NOT IN ('not_interested','wrong_number','do_not_call','texted','emailed')
+      AND NOT COALESCE(lc.detail->>'outcome' = 'call_back' AND (lc.detail->>'callbackAt')::timestamptz > now(), false)
+      AND ((p.prospect_state = 'qualified' AND p.website_state IN ('approved','ready_to_send','build_queued','building','reviewing','changes_requested'))
         -- Owner 2026-12-09: no-website roofers have no findable email (0 of 435 verified), so they go to the call list.
         OR (p.outreach_template = 'no_website' AND p.website_url IS NULL AND p.prospect_state IN ('discovered','qualified')
             AND (p.license_status IS NULL OR p.license_status = 'ACTIVE')))
       AND ($1::text IS NULL OR v.config->>'niche' = $1)
       AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.address = '+1' || right(regexp_replace(p.phone, '\\D', '', 'g'), 10))
-    ORDER BY (p.website_state IN ('approved','ready_to_send')) DESC, p.fit_score DESC NULLS LAST, p.id LIMIT $2`, [niche, limit])).rows;
+    ORDER BY COALESCE(lc.detail->>'outcome' IN ('call_back','wants_site'), false) DESC, (p.website_state IN ('approved','ready_to_send')) DESC, p.fit_score DESC NULLS LAST, p.id LIMIT $2`, [niche, limit])).rows;
 }
 
 /** Email-first plan (owner decision 2026-12-03): businesses newly emailed per month. Worst case 0.2% close -> ~1,000 by May 2028. */

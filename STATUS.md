@@ -256,3 +256,8 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
 - Render cron env: DAILY_AUDITS 1050 → 3000, DAILY_AREAS 40 → 90 (keeps the unchecked pool from draining).
 - Why: last 30h funnel was 2,078 checked → 504 with 2+ issues → 86 of 203 passed the AI fit check; sends 49/10/62/26 vs the 70/day minimum.
 - Estimated roofing runway at 3,000/night: about 3 weeks of first-time sends (~64k roofers nationwide incl. unsearched cities), plus new-license feeds.
+
+## 2026-12-10 — Call list actions (owner request)
+- Owner call list (/owner#calls) now has per-row: "Build site" (builds + auto-review in the background; a failed build emails the owner, nothing is sent), "Copy text" once a site is approved (owner pastes it into their own phone; business-number texting stays off until A2P registration), and a call-result form (no answer, voicemail, call back + time, wants it, texted, emailed, not interested, wrong number, do not call) with a note.
+- Effects are deterministic: texted/emailed/not interested/wrong number/do not call leave the list; texted/emailed mark the prospect interested; call-back hides the row until its time, then it sorts first; do-not-call adds a suppression for the phone (all channels).
+- Not built yet: a one-tap "email the link" from the call list, nightly pre-builds for top no-website roofers, callback reminder alerts.

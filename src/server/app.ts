@@ -642,6 +642,15 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           await (await import("../owner/review.js")).stopProspect(pool, Number(sm[1]));
           return send(res, 303, "", "text/plain", { Location: "/owner#sent" });
         }
+        const cm = url.pathname.match(/^\/owner\/call\/(\d+)$/);
+        if (cm && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const f = new URLSearchParams(await readBody(req, 4_000));
+          const C = await import("../owner/calls.js");
+          if (f.get("action") === "build") await C.requestBuild(pool, Number(cm[1]));
+          else { const oc = f.get("outcome"); if (C.isOutcome(oc)) await C.logCall(pool, Number(cm[1]), oc, { note: f.get("note") ?? "", callbackAt: f.get("callbackAt") ?? "" }); }
+          return send(res, 303, "", "text/plain", { Location: "/owner#calls" });
+        }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {
           const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
