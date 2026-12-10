@@ -251,3 +251,8 @@ New-license check: L&I (data.wa.gov m8qx-ubtq) shows only 3 new ROOFING-specialt
   - Split by prospect id (`abArm`): half Q, a quarter A with the company subject, a quarter A with "Question about your website". Both arms keep the same follow-ups.
   - The arm is stored in messages.meta.variant. The Instantly step 1 now has one variant, and our code renders the subject.
   - Judge after 2 weeks on interested replies and sales.
+
+## 2026-12-10 — Nightly volume raised (owner approved)
+- Render cron env: DAILY_AUDITS 1050 → 3000, DAILY_AREAS 40 → 90 (keeps the unchecked pool from draining).
+- Why: last 30h funnel was 2,078 checked → 504 with 2+ issues → 86 of 203 passed the AI fit check; sends 49/10/62/26 vs the 70/day minimum.
+- Estimated roofing runway at 3,000/night: about 3 weeks of first-time sends (~64k roofers nationwide incl. unsearched cities), plus new-license feeds.
