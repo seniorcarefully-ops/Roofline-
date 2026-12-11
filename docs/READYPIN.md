@@ -23,5 +23,12 @@ Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 ro
 - Page drafts are also saved in docs/readypin-drafts/ (home.html, audit.html).
 - Plan math and the 50-state data report: /home/user/reports/New business data 50 states.md (not in repo).
 
+## Later: ads add-on in the dashboard (idea, 2026-12-11, not built)
+- Customers use the existing customer dashboard (magic-link login, installable app). It needs Readypin branding and a Readypin view (profile status, site, reviews) instead of the roofing features.
+- Upsell card shown only after they're live on Google Maps: "Get more calls with Google Ads".
+- Flow: pick a monthly ad budget (hard cap, deterministic) -> approve terms (they pay Google directly; we charge a management fee, price TBD by owner) -> they add their card on Google's billing page -> we create and run the campaign via the Google Ads API under a Readypin manager account.
+- Ongoing automation: daily rule-based tuning (pause waste, negative keywords, shift budget), AI-drafted ads checked against policy, monthly report (calls, clicks, cost per call) in the dashboard. Never exceed the approved budget; never simulate results.
+- Needs: Google Ads API developer token, manager account, owner-approved fee. Google Guaranteed (Local Services) needs the owner's own background check and documents.
+
 ## Shared rules
 Same as CLAUDE.md: never simulate sends/charges/consent/verification, never invent facts or reviews, secrets only via the credential store, purchases and price changes need owner approval, run npm test + npm run check before committing.
