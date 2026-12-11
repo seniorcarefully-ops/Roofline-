@@ -1,0 +1,27 @@
+# Readypin handoff (start here in a Readypin chat)
+
+Readypin is a DBA of the same company as Roofline Websites. Offer: $99/month for Google Business Profile setup + management + a website, aimed at brand-new local businesses. Same repo, same server, same database; Readypin code lives in `src/readypin/` and `src/server/start.ts`.
+
+## Owner decisions (2026-12-11)
+- Name: Readypin. Domain readypin.co (owner buying). No "Google" in the brand. Footer: not affiliated with Google.
+- Logo: our own dark map pin with a green check (#34a853), never Google's pin.
+- Wait for Google Business Profile API approval before selling: manual setup doesn't match the "convenience" offer.
+- Email-first outreach; calls optional. Start with free state new-business data (CT, CO, NY, OR, FMCSA), reinvest as it proves out. No postcards.
+- "Start free" = $0 today, card saved, $99/mo starts the day Google verifies the profile. Owner keeps their profile.
+- Audit email goes only after a reply, so the site is already built when the audit/start link is sent.
+
+## Built (deployed 2026-12-11, not reachable by customers yet)
+Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 rounds/day) 2) mobile survey: confirm/fix pulled data, ask only missing, consent 3) Stripe setup-mode card save, $0 4) Google verification steps, reminders day 1/3/7, owner "Mark verified" on /owner -> first $99 charge. Details in STATUS.md "Readypin start flow". Tests: test/start.test.ts.
+
+## Open / next
+- readypin.co host routing (server treats unknown hosts as customer domains).
+- Site designs for non-roofing businesses (current builder is roofing-only).
+- Stripe price `readypin_monthly` (needs owner OK; run billing setup).
+- `READYPIN_FROM` sender address (customer emails skipped until set).
+- Google Business Profile API application (draft once domain + Google account exist), then build `src/readypin/gbp.ts`.
+- Home page and audit page drafts (artifacts): home https://claude.ai/artifact/LCbjV9Cm1skJ37gJdXDuAS, audit https://claude.ai/artifact/SAJKvRcSdAVei2XHp9Pb84. Open issues: Google colors on "Google Maps" may hurt API approval; audit claims must come from real checks.
+- Page drafts are also saved in docs/readypin-drafts/ (home.html, audit.html).
+- Plan math and the 50-state data report: /home/user/reports/New business data 50 states.md (not in repo).
+
+## Shared rules
+Same as CLAUDE.md: never simulate sends/charges/consent/verification, never invent facts or reviews, secrets only via the credential store, purchases and price changes need owner approval, run npm test + npm run check before committing.

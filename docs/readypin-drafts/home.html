@@ -1,0 +1,163 @@
+<title>Readypin home page</title>
+<meta name="claude:search" content="Home page for Readypin, a service that sets up and manages a Google Business Profile and a website for new local businesses for $99 a month. Big, airy Apple-style landing page: a name-and-town box that personalizes two phone mockups showing the business invisible on a map search and then listed, why it matters, three steps, one price, questions and a closing call to action.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE calm, confident product page like Apple
+   IDEA a "near me" map search on a phone: first you're missing, then you're the pin
+   PICTURE two large phones, the visitor's own business name typed into them
+   COLOUR white and #f5f5f7, ink #1d1d1f, black pills, marigold check on the pin, red only for "missing"
+   TYPE system SF / Inter, very large headlines, lots of air
+   LAYOUT centred hero, phones below; sections alternate white and grey, one idea each */
+:root{color-scheme:light;--bg:#fff;--ink:#1d1d1f;--mute:#6e6e73;--line:#e5e5ea;--soft:#f5f5f7;--m:#34a853;--red:#d70015}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,sans-serif;letter-spacing:-.03em;line-height:1.04;margin:0;font-weight:700}
+h1{font-size:clamp(44px,7.6vw,96px)}
+h2{font-size:clamp(36px,5.6vw,72px)}
+h3{font-size:clamp(22px,2.2vw,28px);letter-spacing:-.02em}
+p{margin:0}
+[hidden]{display:none!important}
+.gm{display:inline-block;padding-bottom:.08em;background:linear-gradient(90deg,#4285f4 0%,#34a853 38%,#fbbc04 68%,#ea4335 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.try input+input{border-left:1px solid var(--line)}
+
+.band{padding-block:clamp(72px,11vw,150px);padding-left:max(6vw,20px,env(safe-area-inset-left,0px));padding-right:max(6vw,20px,env(safe-area-inset-right,0px))}
+.in{max-width:1120px;margin:0 auto}
+.c{text-align:center}
+.grey{background:var(--soft)}
+.sub{font-size:clamp(20px,2.2vw,26px);color:var(--mute);line-height:1.4;max-width:30em;margin:24px auto 0}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:rgba(255,255,255,.8);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
+nav .row{display:flex;align-items:center;justify-content:space-between;height:64px;padding-left:max(6vw,20px);padding-right:max(6vw,20px)}
+.logo{display:flex;align-items:center;gap:9px;font-weight:600;font-size:22px;letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--ink);color:#fff;border:0;border-radius:980px;padding:16px 30px;font:600 18px -apple-system,BlinkMacSystemFont,Inter,sans-serif;text-decoration:none;cursor:pointer;min-height:54px;white-space:nowrap}
+.btn:hover{background:#000}
+.btn.sm{padding:9px 18px;min-height:38px;font-size:15px}
+.try{display:flex;gap:10px;max-width:760px;margin:44px auto 0;background:#fff;border:1px solid var(--line);border-radius:980px;padding:8px;box-shadow:0 10px 40px -20px rgba(0,0,0,.25)}
+.try input{flex:1;border:0;outline:0;font:18px -apple-system,BlinkMacSystemFont,Inter,sans-serif;padding:0 18px;background:transparent;color:var(--ink);min-width:0}
+.ticks{display:flex;flex-wrap:wrap;gap:10px 26px;justify-content:center;margin-top:22px;font-size:16px;color:var(--mute)}
+.ticks span::before{content:"✓ ";color:var(--ink);font-weight:700}
+.phones{display:grid;grid-template-columns:repeat(2,minmax(0,330px));justify-content:center;gap:clamp(18px,5vw,72px);margin-top:clamp(56px,7vw,96px)}
+.lab{text-align:center;font-weight:600;font-size:17px;margin-bottom:16px}
+.lab.bad{color:var(--red)}
+.ph{background:#fff;border:1px solid var(--line);border-radius:46px;padding:12px;box-shadow:0 40px 80px -40px rgba(0,0,0,.35)}
+.scr{border-radius:36px;overflow:hidden;background:var(--soft);height:clamp(380px,46vw,560px);display:flex;flex-direction:column}
+.srch{margin:16px;background:#fff;border-radius:14px;padding:11px 14px;font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.map{flex:1;position:relative}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.gone{padding:22px 18px 26px;text-align:center;color:var(--red);font-size:15px;background:#fff0f1;border-top:2px dashed var(--red)}
+.gone b{display:block;font-size:19px;text-decoration:line-through;opacity:.7;margin-bottom:4px;overflow-wrap:anywhere}
+.card{background:#fff;padding:18px;border-top:1px solid var(--line)}
+.card b{display:block;font-size:19px;overflow-wrap:anywhere}
+.card small{color:var(--mute);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips span{font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:980px;padding:6px 11px}
+.state{font-size:clamp(30px,4.4vw,56px);font-weight:700;letter-spacing:-.03em;line-height:1.12;max-width:18em;margin:0 auto}
+.state em{font-style:normal;color:var(--mute)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(32px,5vw,72px);margin-top:clamp(48px,6vw,80px)}
+.three p{color:var(--mute);margin-top:12px;font-size:18px}
+.big{font-size:clamp(56px,7vw,88px);font-weight:700;letter-spacing:-.04em;line-height:1;color:var(--line);margin-bottom:18px}
+.steps .big{color:var(--ink)}
+.price{max-width:560px;margin:clamp(40px,5vw,64px) auto 0;background:#fff;border-radius:32px;padding:clamp(32px,5vw,56px);text-align:center;box-shadow:0 30px 70px -40px rgba(0,0,0,.25);border:1px solid var(--line)}
+.amt{font-size:clamp(72px,10vw,120px);font-weight:700;letter-spacing:-.05em;line-height:1}
+.amt small{font-size:24px;letter-spacing:-.01em;color:var(--mute);font-weight:600}
+.day{color:var(--mute);margin-top:8px}
+.price ul{list-style:none;padding:0;margin:30px 0 34px;text-align:left;display:grid;gap:14px;font-size:18px}
+.price li::before{content:"✓";font-weight:700;margin-right:12px}
+.faq{max-width:780px;margin:48px auto 0}
+details{border-bottom:1px solid var(--line);padding:24px 0}
+summary{font-size:22px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--mute);font-weight:400}
+details[open] summary::after{content:"−"}
+details p{color:var(--mute);margin-top:12px}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+footer.band{padding-block:40px}
+footer .in{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between}
+@media(max-width:760px){.three{grid-template-columns:1fr}.phones{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ph{border-radius:30px;padding:7px}.scr{border-radius:24px;height:360px}.srch{margin:10px;font-size:12px}.gone,.card{padding:12px}.gone b,.card b{font-size:15px}.gone{font-size:12px}.chips span{font-size:11px;padding:4px 8px}.try{flex-direction:column;border-radius:26px}.try input{padding:12px}.try input+input{border-left:0;border-top:1px solid var(--line)}.lab{font-size:14px}}
+</style>
+
+<nav><div class="row">
+  <a class="logo" href="#top"><svg width="22" height="28" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 27C11 27 21 16.8 21 10.5A10 10 0 0 0 1 10.5C1 16.8 11 27 11 27Z" fill="#1d1d1f"/><path d="M6.5 10.8l3 3 6-6.2" stroke="#34a853" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Readypin</a>
+  <a class="btn sm" href="#top">Start free</a>
+</div></nav>
+
+<section class="band c" id="top" style="padding-top:clamp(56px,8vw,110px)"><div class="in">
+  <h1>Be found on <br><span class="gm">Google Maps.</span></h1>
+  <p class="sub">We set up your Google Business Profile, build your website, and keep both up to date. You run your business.</p>
+  <form class="try" id="try"><input id="biz" placeholder="Business name" autocomplete="organization" aria-label="Business name" required><input id="em" type="email" placeholder="Email" autocomplete="email" aria-label="Email" required><button class="btn">Show me my new site →</button></form>
+  <div class="ticks"><span>Website included</span><span>No setup fee</span><span>Cancel anytime</span><span>You own your profile</span></div>
+  <div class="phones">
+    <div><div class="lab bad">Today: you're invisible</div><div class="ph"><div class="scr">
+      <div class="srch">⌕ near me</div>
+      <div class="map"><svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="200" height="200" fill="#f5f5f7"/><path d="M-10 130 Q60 100 110 125 T220 110" stroke="#e5e5ea" stroke-width="14" fill="none"/><path d="M70 -10 V210 M150 -10 V210" stroke="#e5e5ea" stroke-width="8"/><path d="M-10 50 H210" stroke="#ececf0" stroke-width="6"/></svg></div>
+      <div class="gone"><b data-n>Your business</b>No results. Customers can't see you, so they call other shops instead.</div>
+    </div></div></div>
+    <div><div class="lab">With Readypin</div><div class="ph"><div class="scr">
+      <div class="srch">⌕ near me</div>
+      <div class="map"><svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="200" height="200" fill="#f5f5f7"/><path d="M-10 130 Q60 100 110 125 T220 110" stroke="#e5e5ea" stroke-width="14" fill="none"/><path d="M70 -10 V210 M150 -10 V210" stroke="#e5e5ea" stroke-width="8"/><path d="M-10 50 H210" stroke="#ececf0" stroke-width="6"/><ellipse cx="100" cy="122" rx="12" ry="4" fill="rgba(0,0,0,.12)"/><g transform="translate(86 72)"><path d="M14 50C14 50 28 32 28 20A14 14 0 0 0 0 20C0 32 14 50 14 50Z" fill="#1d1d1f"/><path d="M7.5 20l5 5 8.5-8.5" stroke="#34a853" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div>
+      <div class="card"><b data-n>Your business</b><small>Open now · 0.3 mi</small><div class="chips"><span>Call</span><span>Website</span><span>Directions</span></div></div>
+    </div></div></div>
+  </div>
+  <p id="note" class="ticks" hidden style="margin-top:28px">Draft page: nothing is sent yet. On the live site, we'll build your new site and email you the link.</p>
+</div></section>
+
+<section class="band grey c"><div class="in">
+  <p class="state">When someone nearby searches for what you do, Google shows a map. <em>If you're not on it, they call someone else.</em></p>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Why it matters.</h2>
+  <div class="three">
+    <div><div class="big">01</div><h3>People search before they call.</h3><p>"Near me" searches show listed businesses first, with directions and a call button.</p></div>
+    <div><div class="big">02</div><h3>A website builds trust.</h3><p>Most people check a website before they book or call a business they don't know.</p></div>
+    <div><div class="big">03</div><h3>Reviews bring the next customer.</h3><p>Reviews need a profile. New customers read them before they choose.</p></div>
+  </div>
+</div></section>
+
+<section class="band c" id="start"><div class="in">
+  <h2>One price. <br>Everything included.</h2>
+  <div class="price">
+    <div class="amt">$99<small>/month</small></div>
+    <p class="day">About $3.25 a day</p>
+    <ul><li>Google Business Profile setup</li><li>Website, hosting and updates</li><li>Your reviews shown on your site</li><li>Ongoing management and changes</li><li>No setup fee, cancel anytime</li></ul>
+    <a class="btn" href="#top" style="width:100%">Get me on Google Maps</a>
+  </div>
+</div></section>
+
+<section class="band grey" id="how"><div class="in">
+  <h2>Three steps. <br>We do the work.</h2>
+  <div class="three steps">
+    <div><div class="big">1</div><h3>Tell us your business.</h3><p>Name and town. That's it to start.</p></div>
+    <div><div class="big">2</div><h3>We build everything.</h3><p>Your Google profile and your website. If we need your hours or a photo, we text or email you.</p></div>
+    <div><div class="big">3</div><h3>Confirm with Google.</h3><p>Google sends you a code to prove the business is yours. Send it to us and you're live.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="faq"><div class="in">
+  <h2 class="c">Questions.</h2>
+  <div class="faq">
+    <details open><summary>Do I own my Google profile?</summary><p>Yes. It's in your name. We're added as a manager so we can keep it current. If you cancel, it stays yours.</p></details>
+    <details><summary>Is Readypin part of Google?</summary><p>No. We're an independent company that sets up and manages Google Business Profiles and websites for local businesses.</p></details>
+    <details><summary>How long does it take?</summary><p>Usually a few days. The longest part is Google's ownership check, which you finish with a code or a short video.</p></details>
+    <details><summary>What do I need to do?</summary><p>Answer a few quick questions and confirm with Google. We handle the rest.</p></details>
+    <details><summary>Can I cancel?</summary><p>Anytime, with no fee.</p></details>
+  </div>
+</div></section>
+
+<section class="band grey c"><div class="in">
+  <h2>Someone nearby is searching right now. Be the one they find.</h2>
+  <p style="margin-top:40px"><a class="btn" href="#top">Get me on Google Maps</a></p>
+</div></section>
+
+<footer class="band"><div class="in">
+  <div><a class="logo" href="#top">Readypin</a><p style="margin-top:8px">Readypin is a trade name of [Company LLC]. [Mailing address]<br>Not affiliated with Google. Google Maps is a trademark of Google LLC.</p></div>
+  <div>hello@readypin.co<br>Terms · Privacy</div>
+</div></footer>
+
+<script>{
+const f=document.getElementById('try'),i=document.getElementById('biz');
+f.addEventListener('submit',e=>{e.preventDefault();const v=i.value.trim();if(!v)return;
+  const name=v.split(/,| in /i)[0].trim()||v;
+  document.querySelectorAll('[data-n]').forEach(el=>el.textContent=name);
+  document.getElementById('note').hidden=false;
+  document.querySelector('.phones').scrollIntoView({behavior:'smooth',block:'center'});});
+}</script>
