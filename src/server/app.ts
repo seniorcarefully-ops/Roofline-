@@ -100,6 +100,7 @@ export function createApp(pool: pg.Pool) {
         const bucket = m?.[2] ? "checkout"
           : req.method === "POST" && url.pathname === "/login" ? "login"
           : req.method === "POST" && /^\/(dashboard|logout)/.test(url.pathname) ? "dashboard"
+          : req.method === "POST" && /^\/start\//.test(url.pathname) ? "start"
           : req.method === "POST" ? "form" : "page";
         if (limited(bucket, ip) || limited(bucket, "*") || (bucket !== "page" && limited("page", ip)))
           return send(res, 429, "Too many requests. Please wait a bit and try again.", "text/plain", { "Retry-After": "60" });
@@ -615,6 +616,62 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
           : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
       }
+      const stm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})(?:\/site\/(\d{1,3})\/(\d))?\/?$/);
+      if (stm) {
+        const S = await import("../readypin/start.js");
+        const P = await import("./start.js");
+        let f = await S.flowByToken(pool, stm[1]!);
+        const nf = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
+        if (!f || f.step === "closed") return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This link isn't available.", "Reply to our email and we'll send a fresh one."));
+        if (stm[2] !== undefined && req.method === "GET") {
+          const look = f.rounds[Number(stm[2])]?.[Number(stm[3])];
+          const html = look ? await S.renderDesign(pool, f, look) : null;
+          return html ? send(res, 200, html, undefined, nf) : send(res, 404, "Not found", "text/plain");
+        }
+        const here = `/start/${f.token}`;
+        if (req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const b = new URLSearchParams(await readBody(req, 8_000));
+          const a = b.get("action");
+          if (a === "round" && f.step === "site") {
+            const r = await S.buildRound(pool, f);
+            return send(res, 303, "", "text/plain", { Location: r.error ? `${here}?e=${r.error}` : here });
+          }
+          if (a === "approve" && f.step === "site") { await S.approveDesign(pool, f, Number(b.get("round")), Number(b.get("style"))); return send(res, 303, "", "text/plain", { Location: here }); }
+          if (a === "answer" && f.step === "details") {
+            const key = b.get("key") ?? "", q = Number(b.get("q") ?? 0);
+            const field = S.FIELDS.find((x) => x.key === key);
+            if (!field) return send(res, 303, "", "text/plain", { Location: here });
+            const raw = field.kind === "hours" ? S.hoursFromForm(b)
+              : field.kind === "chips" ? [...b.getAll("pick"), ...(b.get("other") ?? "").split(",")].map((x) => x.trim()).filter(Boolean).join(", ")
+              : b.get("value") ?? "";
+            const c = S.cleanAnswer(field, raw);
+            if (!c.ok) return send(res, 200, P.detailsPage(f, { q, fix: true, error: c.error }), undefined, nf);
+            await S.saveAnswer(pool, f, key, c.value);
+            return send(res, 303, "", "text/plain", { Location: b.get("fix") ? `${here}?review=1` : here });
+          }
+          if (a === "confirm" && f.step === "details") {
+            const r = await S.confirmDetails(pool, f, b.get("consent") === "1", String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0]!.trim() || null);
+            if (!r.ok) return send(res, 200, P.detailsPage(f, { review: true, error: r.missing.includes("consent") && r.missing.length === 1 ? "Please tick the box to authorize us." : "A few details are still missing. Tap them to fill them in." }), undefined, nf);
+            return send(res, 303, "", "text/plain", { Location: here });
+          }
+          if (a === "card" && f.step === "card") {
+            try { return send(res, 303, "", "text/plain", { Location: await S.startCardSetup(pool, f, APP_BASE_URL) }); }
+            catch { return send(res, 200, P.cardPage(f, { error: "We couldn't open the secure card page. Please try again in a minute." }), undefined, nf); }
+          }
+          if (a === "done" && f.step === "verify") { await S.ownerSaysDone(pool, f); return send(res, 303, "", "text/plain", { Location: here }); }
+          return send(res, 303, "", "text/plain", { Location: here });
+        }
+        if (url.searchParams.get("back") === "designs" && f.step === "details") { await S.reopenDesigns(pool, f); f = (await S.flowByToken(pool, f.token))!; }
+        const q = url.searchParams.get("q");
+        const html = f.step === "site" ? P.sitePage(f, { round: url.searchParams.has("round") ? Number(url.searchParams.get("round")) : undefined, error: url.searchParams.get("e") })
+          : f.step === "details" ? P.detailsPage(f, { q: q != null && /^\d{1,2}$/.test(q) ? Number(q) : null, fix: url.searchParams.get("fix") === "1", review: url.searchParams.get("review") === "1" })
+          : f.step === "card" ? P.cardPage(f, { returning: url.searchParams.get("card") === "1" })
+          : f.step === "verify" ? P.verifyPage(f) : P.livePage(f);
+        if (!(await (await import("./owner.js")).isOwner(pool, req)))
+          await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'start_view','visitor',$2)`, [String(f.prospect_id), { step: f.step }]).catch(() => {});
+        return send(res, 200, html, undefined, nf);
+      }
       if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) {
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
@@ -650,6 +707,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (f.get("action") === "build") await C.requestBuild(pool, Number(cm[1]));
           else { const oc = f.get("outcome"); if (C.isOutcome(oc)) await C.logCall(pool, Number(cm[1]), oc, { note: f.get("note") ?? "", callbackAt: f.get("callbackAt") ?? "" }); }
           return send(res, 303, "", "text/plain", { Location: "/owner#calls" });
+        }
+        const vm = url.pathname.match(/^\/owner\/start\/(\d+)\/verified$/);
+        if (vm && req.method === "POST") {
+          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          await (await import("../readypin/start.js")).markVerified(pool, Number(vm[1]), "owner");
+          return send(res, 303, "", "text/plain", { Location: "/owner#readypin" });
         }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {

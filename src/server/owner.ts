@@ -124,6 +124,11 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const tot = rows.reduce((a: any, r: any) => { for (const k of Object.keys(r)) if (k !== "niche") a[k] = (a[k] ?? 0) + r[k]; return a; }, {});
   const daily = (await pool.query(`SELECT created_at, detail FROM events WHERE track = 'daily_run' ORDER BY id DESC LIMIT 1`)).rows[0];
   const calls = await callList(pool, niche, 200);
+  const flows = (await pool.query(`SELECT f.id, f.step, f.gbp_status, f.charge_state, f.charge_error, f.owner_says_done_at, f.card_saved_at, f.livemode, p.business_name
+    FROM start_flows f JOIN prospects p ON p.id = f.prospect_id WHERE f.step IN ('details','card','verify') OR f.charge_state = 'failed' ORDER BY f.updated_at DESC LIMIT 50`).catch(() => ({ rows: [] as any[] }))).rows;
+  const readypin = flows.length ? `<section id="readypin"><h2>Readypin sign-ups</h2><p class="sub">Mark verified only after you've confirmed on Google that the profile is verified. That starts the $99 charge on their saved card.</p>
+<table><tr><th>Business</th><th>Step</th><th>Google</th><th>Charge</th><th></th></tr>${flows.map((f: any) => `<tr><td>${esc(f.business_name)}${f.livemode === false ? ' <span class="muted">(test)</span>' : ""}</td><td>${esc(f.step)}</td><td>${esc(f.gbp_status)}${f.owner_says_done_at ? " · customer says done" : ""}</td><td>${esc(f.charge_state)}${f.charge_error ? ` <span class="muted">${esc(f.charge_error)}</span>` : ""}</td>
+<td>${f.step === "verify" && f.card_saved_at ? `<form method="post" action="/owner/start/${f.id}/verified" onsubmit="return confirm('Confirmed verified on Google? This charges $99.')"><button>Mark verified</button></form>` : ""}</td></tr>`).join("")}</table></section>` : "";
   const cols: [string, string][] = [["found", "Found"], ["qualified", "Qualified"], ["site_built", "Site built"], ["email_ready", "Email-ready"], ["call_ready", "Call-only (ready)"], ["emailed", "Emailed"], ["interested", "Replied yes"], ["purchased", "Bought"]];
   const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
   const goalPace = 74;   // ~1,000 in 18 months at 3% monthly churn
@@ -156,7 +161,7 @@ ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.nic
 ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => `<tr><td><b>${esc(w.business_name)}</b>${w.contact_first_name ? `<div class="f">Owner: ${esc(w.contact_first_name)}</div>` : ""}</td>
 <td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
-</section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
+</section>${readypin}<section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Call result</th></tr>
 ${calls.map((c: any) => callRow(c, baseUrl)).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`);
 }

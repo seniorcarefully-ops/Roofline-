@@ -3,6 +3,8 @@ export const SERVICES = {
   website: { name: "Roofline Managed Website", cents: 12000, lookupKey: "roofline_website_monthly" },
   sms: { name: "Roofline AI Missed-Call Response", cents: 10000, lookupKey: "roofline_sms_monthly" },
   marketing: { name: "Roofline Automated Marketing", cents: 50000, lookupKey: "roofline_marketing_monthly" },
+  // Readypin DBA (owner decision 2026-12-11): Google profile setup + management + website, $99/mo, first charge on Google verification.
+  readypin: { name: "Readypin Google Profile + Website", cents: 9900, lookupKey: "readypin_monthly" },
 } as const;
 export type Service = keyof typeof SERVICES;
 /** Prices last changed (owner decision 2026-12-06). Previews built before this show old prices and are rebuilt before any link goes out. */

@@ -13,6 +13,7 @@ export const LIMITS: Record<string, { max: number; windowMs: number }> = {
   login: { max: 8, windowMs: 3_600_000 },        // login-link requests per IP per hour
   checkout: { max: 10, windowMs: 3_600_000 },    // Stripe checkout sessions per IP per hour
   dashboard: { max: 60, windowMs: 3_600_000 },   // dashboard writes per IP per hour
+  start: { max: 150, windowMs: 3_600_000 },      // Readypin sign-up steps (survey answers, design rounds) per IP per hour
 };
 
 export function clientIp(req: IncomingMessage): string {
@@ -30,6 +31,7 @@ export const GLOBAL_LIMITS: Record<string, { max: number; windowMs: number }> = 
   login: { max: 100, windowMs: 3_600_000 },
   checkout: { max: 150, windowMs: 3_600_000 },
   dashboard: { max: 600, windowMs: 3_600_000 },
+  start: { max: 3000, windowMs: 3_600_000 },
 };
 
 /** Returns true when the request should be refused. ip "*" checks the site-wide cap. */

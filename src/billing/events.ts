@@ -65,6 +65,10 @@ export async function handleEvent(pool: pg.Pool, event: any): Promise<boolean> {
   const done = await handleEventTx(pool, event);
   // No-repeat rule: freeze the purchased site's look and photos so nobody nearby gets the same site.
   const o = event?.data?.object;
+  if (done && event.type === "checkout.session.completed" && o?.mode === "setup" && o?.metadata?.readypin_flow) {
+    try { await (await import("../readypin/start.js")).onSetupCompleted(pool, o); }
+    catch (e) { await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(o.client_reference_id ?? ""), `readypin card save failed: ${e instanceof Error ? e.message : e}`]).catch(() => {}); }
+  }
   if (done && event.type === "checkout.session.completed" && o?.mode === "subscription" && o.client_reference_id) {
     try { await (await import("../build/looks.js")).lockLook(pool, Number(o.client_reference_id)); }
     catch (e) { await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('prospect',$1,$2)`, [String(o.client_reference_id), `lock look failed: ${e instanceof Error ? e.message : e}`]).catch(() => {}); }

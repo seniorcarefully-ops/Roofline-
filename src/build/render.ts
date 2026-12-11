@@ -30,6 +30,7 @@ export interface RenderOptions {
   style?: number;            // preview style being viewed (0..STYLE_COUNT-1); live sites use the purchased style
   look?: LookOpts;           // no-repeat rule: locked look of a purchased site, or what nearby sold sites use
   collectLook?: (l: Look) => void; // filled with the look actually rendered (used to lock it at purchase)
+  bare?: boolean;            // preview without the Roofline sales strip (Readypin design picker)
   styleUrl?: (k: number) => string; // preview only: link for style k          // LIVE site only: forms post here; omitted for previews (forms disabled)
 }
 
@@ -543,8 +544,8 @@ f.addEventListener("submit",function(e){e.preventDefault();var b=f.querySelector
 fetch(f.getAttribute("data-lead"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){return r.json()}).then(function(r){
 if(r.ok){f.innerHTML='<h3>Thanks! We got your request.</h3><p>We\'ll call you back soon.${tel ? ` Need us now? Call <a href="${tel}">${phone}</a>.` : ""}</p>'}else{b.disabled=false;n.textContent=r.error||"Something went wrong. Please call instead."}})
 .catch(function(){b.disabled=false;n.textContent="Something went wrong. Please call instead."})})})})();</script>` : ""}
-${live ? "" : `<div id="rl-fade" aria-hidden="true"></div>`}
-${live ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
+${live || opts.bare ? "" : `<div id="rl-fade" aria-hidden="true"></div>`}
+${live || opts.bare ? "" : `<aside id="rl-bar" aria-label="${esc(brand.name)} preview"><div class="wrap">
 <div><span class="tag">Preview · built for you</span><span class="t">This website is ready for ${name}.</span>
 <span class="p">${opts.offer === "trial" ? `<b>First month free</b><span class="nsm"> · then $120/month · cancel anytime</span>` : `<b>$120/month</b><span class="nsm"> · no setup fee · cancel anytime</span>`}<span class="hide-sm"> · free edits</span> <button type="button" class="inc" onclick="document.getElementById('rl-inc').showModal()">What's included?</button></span></div>
 ${opts.styleUrl ? `<div class="sty"><a class="sa" href="${esc(opts.styleUrl(styleNow - 1))}" aria-label="Previous style">‹</a><span><b>Style ${((styleNow % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT + 1} of ${STYLE_COUNT}</b><small>See other styles</small></span><a class="sa" href="${esc(opts.styleUrl(styleNow + 1))}" aria-label="Next style">›</a></div>` : ""}

@@ -104,6 +104,7 @@ export async function runDaily(pool: pg.Pool, limits: DailyLimits = DEFAULT_LIMI
     }
     return out;
   });
+  await step("readypinReminders", async () => (await import("../readypin/start.js")).verificationReminders(pool, (await import("../build/pipeline.js")).APP_BASE_URL));
   await step("queue", () => queueLeads(pool, { minScore: limits.minScore, limit: limits.queue, niche: niche.config.niche }));
   await step("leadSupply", async () => (await import("../outreach/instantly.js")).checkLeadSupply(pool, niche.config.niche));
   await step("prospectPool", async () => {

@@ -1,0 +1,403 @@
+/**
+ * Readypin start flow (owner decision 2026-12-11).
+ *   1. site     – pick one of 3 designs; "Try again" builds 3 entirely new ones.
+ *   2. details  – mobile survey: confirm what we pulled, ask only what is missing, consent.
+ *   3. card     – Stripe saves a card, $0 today.
+ *   4. verify   – we create the Google profile; the owner completes Google's verification.
+ *   5. live     – verification confirmed -> first $99 charge -> management starts.
+ * Steps, consent, charges and retries are deterministic code. Nothing here simulates
+ * a Google profile, a verification or a charge: unconfigured integrations report "waiting".
+ */
+import { randomBytes } from "node:crypto";
+import type pg from "pg";
+import type { Look } from "../build/looks.js";
+
+export type Step = "site" | "details" | "card" | "verify" | "live" | "closed";
+export const DESIGNS_PER_ROUND = 3;
+export const ROUNDS_PER_DAY = 5;
+export const CONSENT_TEXT =
+  "I authorize Readypin to create and manage a Google Business Profile for my business using these details. " +
+  "I stay the owner of the profile. Readypin is not affiliated with Google.";
+export const CARD_TERMS =
+  "$0 today. Your $99/month plan starts the day Google verifies your profile and you're live on Google Maps. Cancel anytime.";
+
+// ---------- survey (pure) ----------
+export type FieldKey = "business_name" | "category" | "phone" | "email" | "location_type" | "address" | "service_towns" | "hours" | "services" | "texts_ok";
+export interface Field { key: FieldKey; label: string; ask: string; kind: "text" | "email" | "tel" | "choice" | "chips" | "hours" | "yesno"; required: boolean; choices?: string[]; help?: string }
+
+export const FIELDS: Field[] = [
+  { key: "business_name", label: "Business name", ask: "What's your business called?", kind: "text", required: true, help: "Exactly as customers should see it on Google." },
+  { key: "category", label: "Type of business", ask: "What kind of business is it?", kind: "text", required: true, help: "For example: Nail salon, Mobile mechanic, Bakery." },
+  { key: "phone", label: "Phone for customers", ask: "What number should customers call?", kind: "tel", required: true },
+  { key: "email", label: "Email", ask: "What email should we use for updates?", kind: "email", required: true },
+  { key: "location_type", label: "Where you serve customers", ask: "Do customers come to you?", kind: "choice", required: true,
+    choices: ["Customers come to my location", "I go to my customers", "Both"] },
+  { key: "address", label: "Business address", ask: "What's the address customers visit?", kind: "text", required: false, help: "Street, city, state and ZIP." },
+  { key: "service_towns", label: "Towns you serve", ask: "Which towns do you serve?", kind: "text", required: false, help: "Separate with commas. Up to 20." },
+  { key: "hours", label: "Hours", ask: "What are your hours?", kind: "hours", required: true },
+  { key: "services", label: "Services", ask: "What do you offer?", kind: "chips", required: true, help: "Tap all that apply, or add your own." },
+  { key: "texts_ok", label: "Text updates", ask: "Can we text you about your profile?", kind: "yesno", required: true, help: "Only about your setup and Google verification. Reply STOP anytime." },
+];
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** Which fields apply given the answers so far (address only for storefronts, towns only for service areas). Pure. */
+export function activeFields(v: Record<string, string>): Field[] {
+  const lt = v.location_type ?? "";
+  return FIELDS.filter((f) => {
+    if (f.key === "address") return lt !== "I go to my customers";
+    if (f.key === "service_towns") return lt === "I go to my customers" || lt === "Both";
+    return true;
+  });
+}
+
+/** Effective value: the owner's answer wins over what we pulled. Pure. */
+export const valueOf = (prefill: Record<string, string>, answers: Record<string, string>, k: string) =>
+  (answers[k] ?? prefill[k] ?? "").trim();
+
+/**
+ * The survey screens in order: each pulled value is shown once to confirm ("Looks right / Fix it"),
+ * each missing one is asked. A screen is done once it has an answer (a confirm stores the pulled value). Pure.
+ */
+export function surveyScreens(prefill: Record<string, string>, answers: Record<string, string>) {
+  const merged: Record<string, string> = {};
+  for (const f of FIELDS) merged[f.key] = valueOf(prefill, answers, f.key);
+  return activeFields(merged).map((f) => ({
+    field: f, mode: prefill[f.key]?.trim() ? ("confirm" as const) : ("ask" as const),
+    value: merged[f.key]!, done: answers[f.key] !== undefined,
+  }));
+}
+
+/** Validate and normalize one answer. Returns the clean value or an error message. Pure. */
+export function cleanAnswer(f: Field, raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const v = raw.replace(/\s+/g, " ").trim().slice(0, 600);
+  if (!v && f.required) return { ok: false, error: "Please fill this in." };
+  if (f.kind === "email" && v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return { ok: false, error: "That email doesn't look right." };
+  if (f.kind === "tel" && v) {
+    const d = v.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+    if (d.length !== 10) return { ok: false, error: "Please enter a 10-digit US phone number." };
+    return { ok: true, value: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` };
+  }
+  if (f.kind === "choice" && !f.choices!.includes(v)) return { ok: false, error: "Please pick one." };
+  if (f.kind === "yesno" && v !== "yes" && v !== "no") return { ok: false, error: "Please pick one." };
+  if (f.key === "address" && v && !/\d/.test(v)) return { ok: false, error: "Please include the street number." };
+  return { ok: true, value: v };
+}
+
+/** Hours form fields -> "Mon 9:00-17:00; Tue closed; ...". Pure. */
+export function hoursFromForm(f: URLSearchParams): string {
+  return DAYS.map((d) => {
+    if (f.get(`${d}_closed`) || !f.get(`${d}_open`) || !f.get(`${d}_close`)) return `${d} closed`;
+    return `${d} ${f.get(`${d}_open`)}-${f.get(`${d}_close`)}`;
+  }).join("; ");
+}
+
+/** Every applicable required field has a value. Pure. */
+export function missingRequired(prefill: Record<string, string>, answers: Record<string, string>): FieldKey[] {
+  const s = surveyScreens(prefill, answers);
+  const out = s.filter((x) => (x.field.required && !x.value) || !x.done).map((x) => x.field.key);
+  const lt = valueOf(prefill, answers, "location_type");
+  if (lt !== "I go to my customers" && !valueOf(prefill, answers, "address")) out.push("address");
+  if ((lt === "I go to my customers" || lt === "Both") && !valueOf(prefill, answers, "service_towns")) out.push("service_towns");
+  return [...new Set(out)];
+}
+
+/** Common services by business type, offered as tap chips. Pure. */
+export function serviceChips(category: string): string[] {
+  const c = category.toLowerCase();
+  const T: [RegExp, string[]][] = [
+    [/roof/, ["Roof repair", "Roof replacement", "Inspections", "Gutters", "Storm damage", "Skylights"]],
+    [/nail|manicur/, ["Manicures", "Pedicures", "Gel nails", "Acrylics", "Nail art", "Dip powder"]],
+    [/hair|salon|barber/, ["Haircuts", "Color", "Highlights", "Blowouts", "Beard trims", "Kids cuts"]],
+    [/mechanic|auto|car repair/, ["Oil changes", "Brakes", "Diagnostics", "Batteries", "Tires", "Tune-ups"]],
+    [/clean/, ["Home cleaning", "Deep cleaning", "Move-out cleaning", "Office cleaning", "Windows"]],
+    [/landscap|lawn/, ["Mowing", "Cleanups", "Mulch", "Planting", "Hardscaping", "Snow removal"]],
+    [/bak|cafe|coffee/, ["Coffee", "Pastries", "Custom cakes", "Catering", "Breakfast"]],
+    [/plumb/, ["Leaks", "Drains", "Water heaters", "Toilets", "Emergency service"]],
+    [/electric/, ["Wiring", "Panels", "Lighting", "EV chargers", "Emergency service"]],
+    [/mov/, ["Local moves", "Long distance", "Packing", "Storage", "Junk removal"]],
+    [/tow/, ["Towing", "Roadside help", "Lockouts", "Jump starts", "Winch-outs"]],
+  ];
+  return T.find(([r]) => r.test(c))?.[1] ?? [];
+}
+
+// ---------- design rounds ----------
+const comboOf = (l: Look) => `${l.layout}|${l.font}`;
+
+/** Next round: 3 looks that differ from every look shown before (layout+font, accent, photos). Pure given `render`. */
+export function nextRound(shown: Look[], render: (avoid: { combos: string[]; accents: string[]; photos: string[] }) => Look | null): Look[] {
+  const avoid = { combos: shown.map(comboOf), accents: shown.map((l) => l.accent), photos: shown.flatMap((l) => l.photos) };
+  const out: Look[] = [];
+  for (let i = 0; i < DESIGNS_PER_ROUND; i++) {
+    const l = render(avoid);
+    if (!l) break;
+    if (out.some((o) => comboOf(o) === comboOf(l))) break; // design space exhausted
+    out.push(l);
+    avoid.combos.push(comboOf(l)); avoid.accents.push(l.accent); avoid.photos.push(...l.photos);
+    // Accents repeat once all are used; reset so layouts still differ.
+    if (avoid.accents.length >= 7) avoid.accents = [];
+  }
+  return out;
+}
+
+// ---------- database ----------
+export interface Flow {
+  id: number; prospect_id: number; token: string; step: Step; rounds: Look[][];
+  rounds_day: string | null; rounds_today: number; approved_round: number | null; approved_style: number | null; approved_look: Look | null;
+  prefill: Record<string, string>; answers: Record<string, string>; consent_at: string | null; card_saved_at: string | null;
+  stripe_customer_id: string | null; payment_method_id: string | null; livemode: boolean | null;
+  gbp_status: string; verification_method: string | null; owner_says_done_at: string | null; verified_at: string | null;
+  charge_state: string; charge_error: string | null; subscription_id: string | null; reminders_sent?: number;
+}
+
+export async function flowByToken(pool: pg.Pool, token: string): Promise<Flow | null> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  return (await pool.query(`SELECT * FROM start_flows WHERE token = $1`, [token])).rows[0] ?? null;
+}
+
+/** What we already know about the business, used to prefill the survey. Never guessed: missing stays empty. */
+async function prefillFor(pool: pg.Pool, prospectId: number): Promise<Record<string, string>> {
+  const p = (await pool.query(`SELECT p.business_name, p.phone, p.address, p.service_area, p.contact_email, v.config->>'niche' AS niche
+    FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id WHERE p.id = $1`, [prospectId])).rows[0];
+  if (!p) throw new Error("prospect not found");
+  const out: Record<string, string> = {};
+  if (p.business_name) out.business_name = p.business_name;
+  if (p.phone) out.phone = p.phone;
+  if (p.contact_email) out.email = p.contact_email;
+  if (p.address && /\d/.test(p.address)) out.address = p.address;
+  if (p.service_area) out.service_towns = p.service_area;
+  const niche = String(p.niche ?? "");
+  if (niche) out.category = niche.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return out;
+}
+
+/** One flow per prospect; the token is the private link. Requires an approved preview (we only show built sites). */
+export async function ensureFlow(pool: pg.Pool, prospectId: number): Promise<Flow> {
+  const have = (await pool.query(`SELECT * FROM start_flows WHERE prospect_id = $1`, [prospectId])).rows[0];
+  if (have) return have;
+  const ok = (await pool.query(`SELECT 1 FROM previews pv WHERE pv.prospect_id = $1 AND
+    (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved'`, [prospectId])).rowCount;
+  if (!ok) throw new Error("no approved site for this prospect yet");
+  const prefill = await prefillFor(pool, prospectId);
+  const r = await pool.query(`INSERT INTO start_flows(prospect_id, token, prefill) VALUES ($1,$2,$3)
+    ON CONFLICT (prospect_id) DO UPDATE SET updated_at = now() RETURNING *`, [prospectId, randomBytes(18).toString("base64url"), prefill]);
+  const f: Flow = r.rows[0];
+  if (!f.rounds.length) return (await buildRound(pool, f, { force: true })).flow;
+  return f;
+}
+
+async function latestApproved(pool: pg.Pool, prospectId: number) {
+  return (await pool.query(`SELECT pv.brief, v.config FROM previews pv JOIN prospects p ON p.id = pv.prospect_id JOIN niche_versions v ON v.id = p.niche_version_id
+    WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' AND pv.brief IS NOT NULL
+    ORDER BY pv.version DESC LIMIT 1`, [prospectId])).rows[0] ?? null;
+}
+
+/** Render one design of the approved site. `look` locks layout, fonts, accent and photos. */
+export async function renderDesign(pool: pg.Pool, f: Flow, look: Look | null): Promise<string | null> {
+  const pv = await latestApproved(pool, f.prospect_id);
+  if (!pv) return null;
+  const { renderRidge } = await import("../build/render.js");
+  const { NicheConfig } = await import("../niches/schema.js");
+  const cfg = NicheConfig.parse(pv.config);
+  return renderRidge(pv.brief, cfg.brand, { purchaseUrl: `/start/${f.token}`, niche: cfg.niche, look: look ? { locked: look } : {}, bare: true });
+}
+
+/** Build the next 3 designs. Capped per day so nobody runs up build costs; each round differs from all before it. */
+export async function buildRound(pool: pg.Pool, f: Flow, o: { force?: boolean } = {}): Promise<{ flow: Flow; error?: string }> {
+  const today = new Date().toISOString().slice(0, 10);
+  const used = f.rounds_day && String(f.rounds_day).slice(0, 10) === today ? f.rounds_today : 0;
+  if (!o.force && used >= ROUNDS_PER_DAY) return { flow: f, error: "limit" };
+  const pv = await latestApproved(pool, f.prospect_id);
+  if (!pv) return { flow: f, error: "no_site" };
+  const { renderRidge } = await import("../build/render.js");
+  const { NicheConfig } = await import("../niches/schema.js");
+  const cfg = NicheConfig.parse(pv.config);
+  const shown = f.rounds.flat();
+  const looks = nextRound(shown, (avoid) => {
+    let got: Look | null = null;
+    renderRidge(pv.brief, cfg.brand, { purchaseUrl: "#", niche: cfg.niche, look: { avoid }, collectLook: (l) => { got = l; } });
+    return got;
+  });
+  if (!looks.length) return { flow: f, error: "exhausted" };
+  const r = await pool.query(`UPDATE start_flows SET rounds = rounds || $2::jsonb, rounds_day = $3::date, rounds_today = $4, updated_at = now()
+    WHERE id = $1 RETURNING *`, [f.id, JSON.stringify([looks]), today, used + 1]);
+  await event(pool, f.prospect_id, "start_round", { round: f.rounds.length, looks: looks.map(comboOf) });
+  return { flow: r.rows[0] };
+}
+
+/** Approve exactly one design; the live site keeps it (site_looks), and the survey opens. */
+export async function approveDesign(pool: pg.Pool, f: Flow, round: number, style: number): Promise<Flow | null> {
+  const look = f.rounds[round]?.[style];
+  if (!look || f.step !== "site") return null;
+  const lat = (await pool.query(`SELECT lat, lng FROM prospects WHERE id = $1`, [f.prospect_id])).rows[0];
+  await pool.query(`INSERT INTO site_looks(prospect_id, lat, lng, layout, font, accent, photos) VALUES ($1,$2,$3,$4,$5,$6,$7)
+    ON CONFLICT (prospect_id) DO UPDATE SET layout = EXCLUDED.layout, font = EXCLUDED.font, accent = EXCLUDED.accent, photos = EXCLUDED.photos, locked_at = now()`,
+    [f.prospect_id, lat?.lat ?? null, lat?.lng ?? null, look.layout, look.font, look.accent, look.photos]);
+  const r = await pool.query(`UPDATE start_flows SET step = 'details', approved_round = $2, approved_style = $3, approved_look = $4, approved_at = now(), updated_at = now()
+    WHERE id = $1 AND step = 'site' RETURNING *`, [f.id, round, style, look]);
+  await event(pool, f.prospect_id, "start_site_approved", { round, style, look });
+  return r.rows[0] ?? null;
+}
+
+/** Go back to the designs (only before the card is saved). */
+export async function reopenDesigns(pool: pg.Pool, f: Flow) {
+  if (f.step !== "details") return;
+  await pool.query(`UPDATE start_flows SET step = 'site', updated_at = now() WHERE id = $1`, [f.id]);
+}
+
+export async function saveAnswer(pool: pg.Pool, f: Flow, key: string, value: string) {
+  if (!FIELDS.some((x) => x.key === key)) return;
+  await pool.query(`UPDATE start_flows SET answers = answers || jsonb_build_object($2::text, $3::text), updated_at = now() WHERE id = $1`, [f.id, key, value]);
+}
+
+/** Finish the survey: every required detail present and the authorization ticked. */
+export async function confirmDetails(pool: pg.Pool, f: Flow, consent: boolean, ip: string | null): Promise<{ ok: boolean; missing: string[] }> {
+  const missing: string[] = missingRequired(f.prefill, f.answers);
+  if (!consent) missing.push("consent");
+  if (missing.length || f.step !== "details") return { ok: false, missing };
+  await pool.query(`UPDATE start_flows SET step = 'card', consent_text = $2, consent_at = now(), consent_ip = $3, details_confirmed_at = now(), updated_at = now() WHERE id = $1`,
+    [f.id, CONSENT_TEXT, ip]);
+  await event(pool, f.prospect_id, "start_details_confirmed", { fields: Object.keys(f.answers) });
+  return { ok: true, missing: [] };
+}
+
+/** Stripe Checkout in setup mode: saves a card, charges nothing. */
+export async function startCardSetup(pool: pg.Pool, f: Flow, baseUrl: string): Promise<string> {
+  if (f.step !== "card") throw new Error("not at the card step");
+  const { stripe } = await import("../billing/stripe.js");
+  const email = valueOf(f.prefill, f.answers, "email") || undefined;
+  const s = await stripe("POST", "/v1/checkout/sessions", {
+    mode: "setup", currency: "usd", customer_creation: "always", customer_email: email,
+    "payment_method_types[0]": "card",
+    client_reference_id: String(f.prospect_id),
+    metadata: { readypin_flow: f.token, prospect_id: String(f.prospect_id) },
+    setup_intent_data: { metadata: { readypin_flow: f.token } },
+    custom_text: { submit: { message: CARD_TERMS } },
+    success_url: `${baseUrl}/start/${f.token}?card=1`,
+    cancel_url: `${baseUrl}/start/${f.token}`,
+  });
+  await pool.query(`UPDATE start_flows SET setup_session_id = $2, updated_at = now() WHERE id = $1`, [f.id, s.id]);
+  return s.url;
+}
+
+/** Stripe webhook: setup Checkout finished. Saves the card, then starts the Google profile. Idempotent. */
+export async function onSetupCompleted(pool: pg.Pool, session: any): Promise<void> {
+  const token = session?.metadata?.readypin_flow;
+  if (!token || session.mode !== "setup") return;
+  const f = await flowByToken(pool, token);
+  if (!f || f.card_saved_at) return;
+  const { stripe } = await import("../billing/stripe.js");
+  const si = typeof session.setup_intent === "string" ? await stripe("GET", `/v1/setup_intents/${session.setup_intent}`) : session.setup_intent;
+  const pm = typeof si?.payment_method === "string" ? si.payment_method : si?.payment_method?.id;
+  const customer = session.customer ?? si?.customer;
+  if (!pm || !customer) throw new Error("setup completed without a card or customer");
+  await stripe("POST", `/v1/customers/${customer}`, { invoice_settings: { default_payment_method: pm } });
+  const r = await pool.query(`UPDATE start_flows SET step = 'verify', stripe_customer_id = $2, payment_method_id = $3, livemode = $4, card_saved_at = now(), updated_at = now()
+    WHERE id = $1 AND card_saved_at IS NULL RETURNING *`, [f.id, customer, pm, !!session.livemode]);
+  if (!r.rowCount) return;
+  await pool.query(`INSERT INTO customers(stripe_customer_id, livemode, prospect_id, email) VALUES ($1,$2,$3,$4) ON CONFLICT (stripe_customer_id) DO NOTHING`,
+    [customer, !!session.livemode, f.prospect_id, valueOf(f.prefill, f.answers, "email") || null]);
+  await event(pool, f.prospect_id, "start_card_saved", { livemode: !!session.livemode });
+  await startProfile(pool, r.rows[0]);
+}
+
+/** Create the Google profile through the API adapter. Without approved API access it waits and tells the owner. */
+export async function startProfile(pool: pg.Pool, f: Flow) {
+  const G = await import("./gbp.js");
+  const res = await G.createProfile(f).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
+  await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, updated_at = now() WHERE id = $1`,
+    [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null]);
+  await event(pool, f.prospect_id, "start_profile", res);
+  if (res.status !== "verification_pending") {
+    const { notifyOwner } = await import("../leads/email.js");
+    await notifyOwner(pool, `readypin_profile_${f.id}_${res.status}`, `Readypin: Google profile ${res.status === "waiting_api_access" ? "waiting on API access" : "needs you"}`,
+      `Flow #${f.id} (prospect ${f.prospect_id}) saved a card and is ready for a Google profile. Status: ${res.status}${(res as any).error ? ` (${(res as any).error})` : ""}. Nothing has been charged.`).catch(() => {});
+  }
+}
+
+/** The owner tapped "I've done it". This is NOT verification: we wait for Google (or the owner's confirmation). */
+export async function ownerSaysDone(pool: pg.Pool, f: Flow) {
+  if (f.step !== "verify") return;
+  await pool.query(`UPDATE start_flows SET owner_says_done_at = now(), updated_at = now() WHERE id = $1`, [f.id]);
+  await event(pool, f.prospect_id, "start_owner_says_verified", {});
+  const { notifyOwner } = await import("../leads/email.js");
+  await notifyOwner(pool, `readypin_done_${f.id}`, "Readypin: customer says Google verification is done",
+    `Flow #${f.id} (prospect ${f.prospect_id}) says they finished Google verification. Confirm it on Google, then mark verified in the owner page. Nothing has been charged yet.`).catch(() => {});
+}
+
+/**
+ * Google verification confirmed (by the API status check, or by the owner after checking Google).
+ * Starts the $99 subscription on the saved card. Idempotent: never charges twice.
+ */
+export async function markVerified(pool: pg.Pool, flowId: number, source: "google_api" | "owner"): Promise<{ charged: boolean; error?: string }> {
+  const claim = await pool.query(`UPDATE start_flows SET gbp_status = 'verified', verified_at = COALESCE(verified_at, now()), charge_state = 'pending', updated_at = now()
+    WHERE id = $1 AND step = 'verify' AND card_saved_at IS NOT NULL AND charge_state IN ('none','failed') RETURNING *`, [flowId]);
+  const f: Flow | undefined = claim.rows[0];
+  if (!f) return { charged: false, error: "not ready or already charged" };
+  await event(pool, f.prospect_id, "start_verified", { source });
+  try {
+    const { stripe } = await import("../billing/stripe.js");
+    const { SERVICES } = await import("../billing/catalog.js");
+    const prices = await stripe("GET", "/v1/prices", { "lookup_keys[]": SERVICES.readypin.lookupKey, active: "true" });
+    const price = prices.data[0];
+    if (!price) throw new Error("no active Readypin price; run billing setup");
+    const sub = await stripe("POST", "/v1/subscriptions", {
+      customer: f.stripe_customer_id, default_payment_method: f.payment_method_id,
+      items: { 0: { price: price.id } }, payment_behavior: "error_if_incomplete",
+      metadata: { prospect_id: String(f.prospect_id), service: "readypin", readypin_flow: f.token },
+    }, `readypin_sub_${f.id}`);
+    await pool.query(`UPDATE start_flows SET step = 'live', subscription_id = $2, charge_state = 'charged', charged_at = now(), charge_error = NULL, updated_at = now() WHERE id = $1`, [f.id, sub.id]);
+    await pool.query(`UPDATE prospects SET prospect_state = 'purchased', updated_at = now() WHERE id = $1 AND prospect_state IN ('contacted','interested')`, [f.prospect_id]);
+    await event(pool, f.prospect_id, "start_charged", { subscription: sub.id });
+    await sendCustomer(pool, f, "You're live on Google Maps", "Google verified your business profile, so customers can now find you on Google Maps. Your $99/month plan has started. Reply anytime if you'd like a change.");
+    return { charged: true };
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e).slice(0, 300);
+    await pool.query(`UPDATE start_flows SET charge_state = 'failed', charge_error = $2, updated_at = now() WHERE id = $1`, [f.id, msg]);
+    await event(pool, f.prospect_id, "start_charge_failed", { error: msg });
+    const { notifyOwner } = await import("../leads/email.js");
+    await notifyOwner(pool, `readypin_charge_${f.id}`, "Readypin: first charge failed", `Flow #${f.id} (prospect ${f.prospect_id}) is verified but the first charge failed: ${msg}`).catch(() => {});
+    return { charged: false, error: msg };
+  }
+}
+
+/** Day 1, 3 and 7 reminders while Google verification is pending; owner alert after 7 days. Run daily. */
+export const REMINDER_DAYS = [1, 3, 7];
+export function reminderDue(cardSavedAt: Date, sent: number, now: Date): boolean {
+  const day = REMINDER_DAYS[sent];
+  return day !== undefined && now.getTime() - cardSavedAt.getTime() >= day * 86_400_000;
+}
+export async function verificationReminders(pool: pg.Pool, baseUrl: string, now = new Date()) {
+  const rows: (Flow & { card_saved_at: string })[] = (await pool.query(
+    `SELECT * FROM start_flows WHERE step = 'verify' AND gbp_status = 'verification_pending' AND card_saved_at IS NOT NULL`)).rows;
+  let sent = 0, alerted = 0;
+  for (const f of rows) {
+    if (reminderDue(new Date(f.card_saved_at), f.reminders_sent ?? 0, now)) {
+      await sendCustomer(pool, f, "One quick step to get on Google Maps",
+        `Google needs to confirm your business before your profile goes live. It takes a few minutes: ${baseUrl}/start/${f.token}`);
+      await pool.query(`UPDATE start_flows SET reminders_sent = reminders_sent + 1, last_reminder_at = now() WHERE id = $1`, [f.id]);
+      sent++;
+    }
+    if (now.getTime() - new Date(f.card_saved_at).getTime() >= 7 * 86_400_000 && !(f as any).stuck_alerted_at) {
+      const { notifyOwner } = await import("../leads/email.js");
+      await notifyOwner(pool, `readypin_stuck_${f.id}`, "Readypin: verification stuck 7+ days", `Flow #${f.id} (prospect ${f.prospect_id}) hasn't finished Google verification after 7 days.`).catch(() => {});
+      await pool.query(`UPDATE start_flows SET stuck_alerted_at = now() WHERE id = $1`, [f.id]);
+      alerted++;
+    }
+  }
+  return { sent, alerted };
+}
+
+async function sendCustomer(pool: pg.Pool, f: Flow, subject: string, text: string) {
+  const to = valueOf(f.prefill, f.answers, "email");
+  if (!to) return;
+  const { sendEmail } = await import("../leads/email.js");
+  const from = process.env.READYPIN_FROM;
+  if (!from) { await event(pool, f.prospect_id, "start_email_skipped", { subject, reason: "READYPIN_FROM not set" }); return; }
+  await sendEmail({ to, subject, text, html: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`, from });
+  await event(pool, f.prospect_id, "start_email", { subject });
+}
+
+async function event(pool: pg.Pool, prospectId: number, track: string, detail: unknown) {
+  await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,$2,'readypin',$3)`,
+    [String(prospectId), track, JSON.stringify(detail ?? {})]).catch(() => {});
+}

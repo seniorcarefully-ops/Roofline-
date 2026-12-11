@@ -43,6 +43,16 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 - Reviewer now scrolls the page and waits for every image before judging.
 - Open: map embed shows blank in this sandbox; verify once publicly hosted.
 
+## Readypin start flow (built 2026-12-11, not deployed, not live)
+Same company, DBA "Readypin" ($99/mo Google profile + management + website). Private link `/start/<token>` (one per prospect, needs an approved built site).
+- Step 1: 3 designs of their built site (swipe on mobile); "Try again" builds 3 entirely new ones (no layout+font repeats), capped at 5 rounds/day. Approving saves the exact look (site_looks).
+- Step 2: one-question-per-screen survey. Pulled values are shown to confirm or fix; only missing ones are asked (location type, address or service towns, hours, services chips, text OK). Review screen + authorization checkbox (consent text, time, IP stored).
+- Step 3: Stripe Checkout in setup mode saves a card, $0 today (webhook `checkout.session.completed` mode=setup).
+- Step 4: Google profile via `src/readypin/gbp.ts`. NOT built: Business Profile API access is not approved, so status is honestly `waiting_api_access` and the owner is emailed. Nothing is simulated.
+- Charge: only when verification is confirmed (owner "Mark verified" on /owner after checking Google, later the API). Starts the $99 subscription on the saved card; idempotent; failures alert the owner.
+- Day 1/3/7 verification reminders in the daily run; owner alert after 7 days. Customer emails are skipped (logged) until `READYPIN_FROM` is set.
+- Blocked / not done: readypin.co domain + host routing (the server treats unknown hosts as customer domains, so readypin.co needs its own host rule), Stripe price `readypin_monthly` not created (run billing setup after approval), Google API access, Readypin prospects/niche configs for non-roofing businesses, the audit page buttons linking to `/start/<token>`. Tests: test/start.test.ts.
+
 ## Daily automation (live)
 - Render cron job roofline-daily (crn-dbvrq8mi0phs73aval20, Docker, Standard plan, 13:13 UTC daily): discover 6 new areas (240-area list: Washington first, then national), licenses, audit (v6 adds Google PageSpeed mobile score < 50 as a finding; 2 findings now qualify with the approved 2-finding email), find/guess/verify emails (published catch-all accepted, max 20% of queue), score, build+review previews, queue to the paused Instantly campaign. Live niche only.
 - Cron and web service do not auto-deploy on push: redeploy both via the Render API after code changes.
