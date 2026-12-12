@@ -23,6 +23,12 @@ Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 ro
 - Page drafts are also saved in docs/readypin-drafts/ (home.html, audit.html).
 - Plan math and the 50-state data report: /home/user/reports/New business data 50 states.md (not in repo).
 
+## Next: Readypin client dashboard (not built)
+- Reuse the new shared layout (`src/server/shell.ts`) with Readypin branding (pin logo, green check) instead of Roofline.
+- Cards: Google profile status (creating / verify now / live), Your website (visitors, taps to call, view link), Waiting on you (finish Google verification, new leads, payment problem). Later: Google search views and calls once the Business Profile API is approved; ads upsell card after they're live.
+- Today a Readypin customer who logs in would see the Roofline-branded roofing dashboard, and login emails say Roofline. Fix both before the first Readypin customer.
+- Owner side: Readypin sign-ups already appear in /owner (sidebar "Readypin sign-ups" with Mark verified). Later: Readypin revenue split from Roofline revenue in the owner cards.
+
 ## Later: ads add-on in the dashboard (idea, 2026-12-11, not built)
 - Customers use the existing customer dashboard (magic-link login, installable app). It needs Readypin branding and a Readypin view (profile status, site, reviews) instead of the roofing features.
 - Upsell card shown only after they're live on Google Maps: "Get more calls with Google Ads".
