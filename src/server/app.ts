@@ -627,13 +627,23 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           const q = { name: (b.get("name") ?? "").trim().slice(0, 120), city: (b.get("city") ?? "").trim().slice(0, 80) };
           const place = (b.get("place") ?? "").trim();
           if (!q.name || !q.city) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
+          if (b.get("action") === "nolisting") {
+            const who = (b.get("who") ?? "").trim().slice(0, 80), email = (b.get("email") ?? "").trim().toLowerCase().slice(0, 120), phone = (b.get("phone") ?? "").trim().slice(0, 30);
+            if (!who || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || b.get("consent") !== "yes") return send(res, 200, P.scoreLanding({ ...q, notFound: true, error: "Add your name, a valid email, and tick the box." }), undefined, nf);
+            const { clientIp } = await import("./ratelimit.js");
+            await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('readypin_lead',$1,'readypin_nolisting','visitor',$2)`,
+              [email, { business: q.name, city: q.city, name: who, email, phone: phone || null, consent: P.CLAIM_CONSENT, ip: clientIp(req) }]);
+            const { notifyOwner } = await import("../leads/email.js");
+            await notifyOwner(pool, `readypin_nolisting_${email}`, `Readypin: ${q.name} (${q.city}) isn't on Google and wants a listing`, `${who}, ${email}${phone ? `, ${phone}` : ""}. Business: ${q.name}, ${q.city}. No Google listing found by the free score search.`).catch(() => {});
+            return send(res, 200, P.scoreLanding({ ...q, thanks: true }), undefined, nf);
+          }
           const cap = Number(process.env.GSCORE_DAILY_MAX ?? 300);
           if ((await pool.query(`SELECT count(*)::int n FROM gscores WHERE created_at > now() - interval '1 day' AND prospect_id IS NULL`)).rows[0].n >= cap)
             return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
           const G = await import("../research/gscore.js");
           try {
             const cands = await G.findBusiness(q.name, q.city);
-            if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, error: "We couldn't find that business on Google. Check the spelling, or try a nearby town." }), undefined, nf);
+            if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, notFound: true, error: "We couldn't find that business on Google. Try the name exactly as customers see it, or a nearby town." }), undefined, nf);
             if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);
             const { token } = await G.scoreFor(pool, place);
             return send(res, 303, "", "text/plain", { Location: `/score/${token}` });

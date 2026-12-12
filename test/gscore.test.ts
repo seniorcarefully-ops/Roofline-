@@ -54,6 +54,7 @@ beforeAll(async () => {
     if (url.endsWith("places:searchText")) {
       const q = JSON.parse(init.body).textQuery as string;
       if (q.includes(" in ")) return j({ places: [{ id: "a", displayName: { text: "Top Roof" }, userRatingCount: 200, rating: 4.9 }, { id: "b", displayName: { text: "Peak" }, userRatingCount: 90 }, { id: "me", displayName: { text: "Acme Roofing" }, userRatingCount: 12 }] });
+      if (q.includes("Nobody")) return j({ places: [] });
       return j({ places: [{ id: "me", displayName: { text: "Acme Roofing" }, formattedAddress: detail.address }] });
     }
     return realFetch(u, init);
@@ -87,5 +88,15 @@ describe("Google score pages", () => {
     expect(d.gscore?.token).toBeTruthy();
     expect(renderOptin(d)).toContain("Your Google profile score");
     expect(await (await realFetch(`${base}/score/${d.gscore!.token}`)).text()).toContain("Hi Dana");
+  });
+});
+
+describe("score search misses", () => {
+  it("offers to create a listing and alerts the owner", async () => {
+    const r = await post("/score", { name: "Nobody Here Co", city: "Nowhere" });
+    const html = await r.text();
+    expect(html).toContain("Not on Google yet?");
+    expect(await (await post("/score", { action: "nolisting", name: "Nobody Here Co", city: "Nowhere", who: "Sam", email: "sam@x.test", consent: "yes" })).text()).toContain("on it");
+    expect((await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'readypin_nolisting'`)).rows[0].n).toBe(1);
   });
 });

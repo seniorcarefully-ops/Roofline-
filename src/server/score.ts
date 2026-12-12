@@ -47,10 +47,15 @@ function page(title: string, body: string) {
 <p class="fine">Readypin is not affiliated with Google. Scores use public Google listing data; search positions are from one search and can differ by where you search from.</p></main></body></html>`;
 }
 
-export function scoreLanding(o: { error?: string; name?: string; city?: string } = {}) {
+export function scoreLanding(o: { error?: string; name?: string; city?: string; notFound?: boolean; thanks?: boolean } = {}) {
+  if (o.thanks) return page("Thanks", `<h1>Thanks! We're on it.</h1><p class="sub">We'll email you shortly with your next step to get ${esc(o.name || "your business")} on Google.</p>`);
   return page("Free Google profile score", `<h1>How likely is Google to show your business?</h1>
 <p class="sub">Free in 30 seconds. We check your Google listing against the businesses Google shows above you, and tell you exactly what to fix.</p>
 ${o.error ? `<p class="err">${esc(o.error)}</p>` : ""}
+${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</b><p class="sub" style="margin-top:6px">That's what we fix. Readypin creates your Google listing and builds your website. Nothing is charged until Google verifies you.</p>
+<form method="post" action="/score"><input type="hidden" name="action" value="nolisting"><input type="hidden" name="name" value="${esc(o.name)}"><input type="hidden" name="city" value="${esc(o.city)}">
+<input type="text" name="who" placeholder="Your name" required maxlength="80" autocomplete="name"><input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
+<label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button class="btn">Get me on Google</button></form></div>` : ""}
 <form class="find" method="post" action="/score"><label for="n">Business name</label><input id="n" type="text" name="name" required maxlength="120" value="${esc(o.name)}" autocomplete="organization">
 <label for="c">Town or city</label><input id="c" type="text" name="city" required maxlength="80" value="${esc(o.city)}" placeholder="Spokane, WA">
 <button class="btn">Check my score</button></form>`);

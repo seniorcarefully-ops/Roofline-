@@ -34,8 +34,17 @@ async function places(path: string, init: RequestInit & { fields: string }) {
 
 /** Search candidates for "name, city" so the visitor can pick their business. */
 export async function findBusiness(name: string, city: string) {
-  const b = await places("places:searchText", { method: "POST", fields: "places.id,places.displayName,places.formattedAddress", body: JSON.stringify({ textQuery: `${name} ${city}`.trim(), pageSize: 5 }) });
-  return (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), address: p.formattedAddress ?? null }));
+  // Try the most specific search first, then looser ones (listing names often differ from what people type).
+  const short = name.replace(/\b(llc|inc|co|corp|company|ltd)\.?$/i, "").trim();
+  const town = city.split(",")[0]!.trim();
+  const tries = [...new Set([`${name} ${city}`, `${short} ${town}`, `${short} near ${city}`, short])].filter((q) => q.trim());
+  const seen = new Map<string, { id: string; name: string; address: string | null }>();
+  for (const q of tries) {
+    const b = await places("places:searchText", { method: "POST", fields: "places.id,places.displayName,places.formattedAddress", body: JSON.stringify({ textQuery: q.trim(), pageSize: 5 }) });
+    for (const p of b.places ?? []) if (!seen.has(p.id)) seen.set(String(p.id), { id: String(p.id), name: String(p.displayName?.text ?? ""), address: p.formattedAddress ?? null });
+    if (seen.size >= 3) break;
+  }
+  return [...seen.values()].slice(0, 6);
 }
 
 export async function placeDetail(id: string): Promise<PlaceDetail> {
