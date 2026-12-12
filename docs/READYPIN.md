@@ -19,7 +19,7 @@ Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 ro
 - Stripe price `readypin_monthly` (needs owner OK; run billing setup).
 - `READYPIN_FROM` sender address (customer emails skipped until set).
 - Google Business Profile API application (draft once domain + Google account exist), then build `src/readypin/gbp.ts`.
-- Home page and audit page drafts (artifacts): home https://claude.ai/artifact/LCbjV9Cm1skJ37gJdXDuAS, audit https://claude.ai/artifact/SAJKvRcSdAVei2XHp9Pb84. Open issues: Google colors on "Google Maps" may hurt API approval; audit claims must come from real checks.
+- Home page and audit page drafts (artifacts): home (current) https://claude.ai/artifact/D1SkZN8VuDgaX6HEpZT4g5 (older draft: LCbjV9Cm1skJ37gJdXDuAS, matches docs/readypin-drafts/home.html), audit https://claude.ai/artifact/SAJKvRcSdAVei2XHp9Pb84. Open issues: Google colors on "Google Maps" may hurt API approval; audit claims must come from real checks.
 - Page drafts are also saved in docs/readypin-drafts/ (home.html, audit.html).
 - Plan math and the 50-state data report: /home/user/reports/New business data 50 states.md (not in repo).
 
