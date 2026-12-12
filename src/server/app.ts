@@ -662,6 +662,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (a === "done" && f.step === "verify") { await S.ownerSaysDone(pool, f); return send(res, 303, "", "text/plain", { Location: here }); }
           return send(res, 303, "", "text/plain", { Location: here });
         }
+        if (f.step === "verify" && f.gbp_status === "verification_pending" && await S.checkVerification(pool, f)) f = (await S.flowByToken(pool, f.token))!;
         if (url.searchParams.get("back") === "designs" && f.step === "details") { await S.reopenDesigns(pool, f); f = (await S.flowByToken(pool, f.token))!; }
         const q = url.searchParams.get("q");
         const html = f.step === "site" ? P.sitePage(f, { round: url.searchParams.has("round") ? Number(url.searchParams.get("round")) : undefined, error: url.searchParams.get("e") })
@@ -712,7 +713,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (vm && req.method === "POST") {
           const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
           await (await import("../readypin/start.js")).markVerified(pool, Number(vm[1]), "owner");
-          return send(res, 303, "", "text/plain", { Location: "/owner#readypin" });
+          return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#signups" });
         }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {
@@ -722,7 +723,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 303, "", "text/plain", { Location: "/owner#phones" });
         }
         if ((url.pathname === "/owner" || url.pathname === "/owner/") && req.method === "GET")
-          return send(res, 200, await O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche")), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+          return send(res, 200, await (url.searchParams.get("brand") === "readypin" ? O.readypinOwnerPage(pool) : O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche"))), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         return send(res, 302, "", "text/plain", { Location: "/owner" });
       }
       if (req.method === "GET" && url.pathname === "/purchase/enter") {

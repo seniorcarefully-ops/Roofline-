@@ -110,6 +110,20 @@ describe("start flow", () => {
     expect(g.gbp_status).toBe("waiting_api_access");
     expect(await (await fetch(`${base}/start/${f.token}`)).text()).toContain("creating your Google profile");
   });
+  it("verification is checked automatically; nothing is charged while Google can't confirm", async () => {
+    const f = (await S.flowByToken(pool, (await S.ensureFlow(pool, pid)).token))!;
+    await pool.query(`UPDATE start_flows SET gbp_status = 'verification_pending', gbp_location_id = 'locations/1' WHERE id = $1`, [f.id]);
+    expect(await S.checkVerification(pool, (await S.flowByToken(pool, f.token))!)).toBe(false);
+    expect((await S.checkAllVerifications(pool)).live).toBe(0);
+    expect((await S.flowByToken(pool, f.token))!.charge_state).toBe("none");
+  });
+  it("owner HQ toggles between Roofline and Readypin", async () => {
+    const { readypinOwnerPage } = await import("../src/server/owner.js");
+    const html = await readypinOwnerPage(pool);
+    expect(html).toContain("Sign-ups in progress");
+    expect(html).toContain('href="/owner"');
+    expect(html).toContain("Business Profile API access");
+  });
   it("rejects cross-site posts and unknown links", async () => {
     const f = await S.ensureFlow(pool, pid);
     const r = await fetch(`${base}/start/${f.token}`, { method: "POST", body: "action=done", headers: { origin: "https://evil.test", "content-type": "application/x-www-form-urlencoded" }, redirect: "manual" });

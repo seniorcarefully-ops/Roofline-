@@ -7,6 +7,9 @@ body.sh{margin:0;background:var(--paper);color:var(--ink)}
 .sh-side{position:fixed;inset:0 auto 0 0;width:248px;background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 14px;z-index:20;overflow-y:auto}
 .sh-logo{display:flex;align-items:center;gap:10px;padding:0 10px 22px;font:800 21px/1 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;color:var(--navy);text-decoration:none;text-transform:uppercase}
 .sh-logo i{font-style:normal;font:700 11px/1 Inter,system-ui,sans-serif;background:var(--navy);color:#fff;border-radius:6px;padding:4px 6px;letter-spacing:.04em}
+.sh-switch{display:flex;background:var(--paper);border-radius:12px;padding:4px;margin:0 4px 8px}
+.sh-switch a{flex:1;text-align:center;padding:8px 6px;border-radius:9px;font-weight:600;font-size:14px;color:var(--ink2);text-decoration:none}
+.sh-switch a.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .sh-group{font-size:12.5px;color:var(--ink3);padding:18px 12px 6px;font-weight:500}
 .sh-side a.it{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
 .sh-side a.it:hover{background:var(--paper);text-decoration:none}
@@ -80,11 +83,11 @@ const ICON: Record<string, string> = {
 export interface NavItem { id: string; label: string; icon: keyof typeof ICON | string; badge?: number | null }
 export interface NavGroup { title?: string; items: NavItem[] }
 
-export function sidebar(o: { brand: string; tag?: string; home: string; groups: NavGroup[]; who: string; signOut: string }) {
+export function sidebar(o: { brand: string; tag?: string; home: string; groups: NavGroup[]; who: string; signOut: string; switcher?: { label: string; href: string; on: boolean }[] }) {
   const items = o.groups.map((g) => `${g.title ? `<div class="sh-group">${esc(g.title)}</div>` : ""}${g.items.map((it, i) =>
     `<a class="it${g === o.groups[0] && i === 0 ? " on" : ""}" href="#${esc(it.id)}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[it.icon] ?? ICON.home}</svg>${esc(it.label)}${it.badge ? `<span class="bd">${it.badge > 99 ? "99+" : it.badge}</span>` : ""}</a>`).join("")}`).join("");
   return `<div class="sh-burger"><b>${esc(o.brand)}</b><button type="button" onclick="document.body.classList.toggle('open')" aria-label="Menu">Menu</button></div>
-<aside class="sh-side"><a class="sh-logo" href="${esc(o.home)}">${esc(o.brand)}${o.tag ? `<i>${esc(o.tag)}</i>` : ""}</a><nav>${items}</nav>
+<aside class="sh-side"><a class="sh-logo" href="${esc(o.home)}">${esc(o.brand)}${o.tag ? `<i>${esc(o.tag)}</i>` : ""}</a>${o.switcher ? `<div class="sh-switch" role="tablist">${o.switcher.map((x) => `<a role="tab" aria-selected="${x.on}" class="${x.on ? "on" : ""}" href="${esc(x.href)}">${esc(x.label)}</a>`).join("")}</div>` : ""}<nav>${items}</nav>
 <div class="sh-foot"><div class="who">${esc(o.who)}</div>${o.signOut}</div></aside>
 <script>(function(){var l=document.querySelectorAll(".sh-side a.it");l.forEach(function(a){a.addEventListener("click",function(){l.forEach(function(x){x.classList.remove("on")});a.classList.add("on");document.body.classList.remove("open")})});
 if("IntersectionObserver" in window){var m={};l.forEach(function(a){var s=document.getElementById(a.getAttribute("href").slice(1));if(s)m[s.id]=a});

@@ -137,7 +137,6 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const P = await import("../owner/pipeline.js");
   const warm = await P.warmList(pool);
   const mism = await (await import("../owner/phonereview.js")).pendingMismatches(pool).catch(() => [] as any[]);
-  const toVerify = flows.filter((f: any) => f.step === "verify" && f.owner_says_done_at);
   const dueBacks = calls.filter((c: any) => c.last_outcome === "call_back");
   const months = (await pool.query(`SELECT to_char(m, 'Mon') AS label,
       (SELECT count(*)::int FROM customers c WHERE c.livemode AND c.created_at < m + interval '1 month'
@@ -147,7 +146,6 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const change = pct(ov.subs.web, lastMonthCustomers);
   const when = (d: any) => { const ms = Date.now() - new Date(d).getTime(); return ms < 3_600_000 ? "Now" : ms < 86_400_000 ? "Today" : new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
   const waiting = [
-    ...toVerify.map((f: any) => ({ title: f.business_name, sub: "Says Google verification is done. Check and mark verified.", href: "#readypin", when: "Now" })),
     ...warm.slice(0, 6).map((w: any) => ({ title: w.business_name, sub: w.clicked_buy ? "Clicked Get this site. Call now." : `Looked at their site (${w.site_views + w.audit_views} views). Call while it's fresh.`, href: "#warm", when: when(w.last_seen) })),
     ...dueBacks.slice(0, 4).map((c: any) => ({ title: c.business_name, sub: "Call-back is due", href: "#calls", when: "Now" })),
     ...(mism.length ? [{ title: `${mism.length} phone number${mism.length === 1 ? "" : "s"} to check`, sub: "Google and website numbers differ. Not emailed until you choose.", href: "#phones" }] : []),
@@ -189,10 +187,10 @@ ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent
 </section><section id="tax"><h2>Sales tax set aside</h2><p class="sub">Not charged to customers yet. Until Washington confirms whether our subscription is taxable, keep this much aside.</p><div class="card">${await taxReserveHtml(pool)}</div>
 </section><section id="health"><h2>Health</h2><div style="height:16px"></div><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
 <p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div></section>`;
-  const side = sidebar({ brand: "Roofline", tag: "HQ", home: "/owner", who: "Roofline Websites", signOut: "", groups: [
+  const side = sidebar({ brand: "Roofline", tag: "HQ", home: "/owner", who: "Roofline Websites", signOut: "", switcher: SWITCH("roofline"), groups: [
     { items: [{ id: "home", label: "Dashboard", icon: "home", badge: waiting.length }] },
     { title: "Sales", items: [{ id: "warm", label: "Warm calls", icon: "fire", badge: warm.length }, { id: "calls", label: "Call list", icon: "phone", badge: calls.length },
-      { id: "sent", label: "Sent emails", icon: "mail" }, ...(flows.length ? [{ id: "readypin", label: "Readypin sign-ups", icon: "pin", badge: flows.length }] : [])] },
+      { id: "sent", label: "Sent emails", icon: "mail" }] },
     { title: "Outreach", items: [{ id: "stats", label: "Numbers", icon: "chart" }, { id: "email", label: "Email plan", icon: "mail" }, { id: "offer", label: "Offer test", icon: "star" }, { id: "phones", label: "Phone check", icon: "phone", badge: mism.length }] },
     { title: "Business", items: [{ id: "customers", label: "Customers", icon: "users" }, { id: "pipeline", label: "Pipeline", icon: "chart" }, { id: "spending", label: "Spending", icon: "dollar" }, { id: "tax", label: "Tax", icon: "dollar" }] },
     { title: "Setup", items: [{ id: "launch", label: "Launch", icon: "check" }, { id: "checkpoints", label: "Checkpoints", icon: "check" }, { id: "health", label: "Health", icon: "pulse", badge: ov.alerts.length }] },
@@ -207,7 +205,7 @@ ${rows.map((r: any) => `<tr><td><a href="/owner?niche=${encodeURIComponent(r.nic
 ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => `<tr><td><b>${esc(w.business_name)}</b>${w.contact_first_name ? `<div class="f">Owner: ${esc(w.contact_first_name)}</div>` : ""}</td>
 <td><a href="tel:${esc(String(w.phone).replace(/[^\d+]/g, ""))}">${esc(w.phone)}</a></td><td class="f">${w.clicked_buy ? "<b>Clicked Get this site</b> · " : ""}${w.site_views} site view${w.site_views === 1 ? "" : "s"} · ${w.audit_views} audit view${w.audit_views === 1 ? "" : "s"} · last ${esc(new Date(w.last_seen).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</td>
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
-</section>${readypin}<section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
+</section><section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Call result</th></tr>
 ${calls.map((c: any) => callRow(c, baseUrl)).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`, side);
 }
@@ -279,4 +277,52 @@ async function offerTestHtml(pool: pg.Pool) {
   return `<table><tr><th>Offer</th><th>Emailed</th><th>Viewed audit</th><th>Clicked buy</th><th>Signed up</th><th>Paying</th><th>Paying rate</th></tr>
 ${rows.map((r: any) => `<tr><td>${r.offer === "trial" ? "First month free" : "$120 now"}</td><td class="n">${r.emailed}</td><td class="n">${r.audit_views}</td><td class="n">${r.checkouts}</td><td class="n">${r.signed_up}</td><td class="n">${r.paying}</td><td class="n">${pct(r.paying, r.emailed)}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No emails sent yet.</td></tr>`}</table>
 <p class="muted f">"Paying" counts free-month customers only after their first real payment, so the fair comparison is ~30 days after sending.</p>`;
+}
+
+const SWITCH = (on: "roofline" | "readypin") => [{ label: "Roofline", href: "/owner", on: on === "roofline" }, { label: "Readypin", href: "/owner?brand=readypin", on: on === "readypin" }];
+
+/** Readypin view of HQ. Fully automated: only problems the system can't fix itself show as "waiting on you". */
+export async function readypinOwnerPage(pool: pg.Pool) {
+  const q = async (sql: string, fb: any[] = []) => (await pool.query(sql).catch(() => ({ rows: fb }))).rows;
+  const steps: Record<string, number> = {};
+  for (const r of await q(`SELECT step, count(*)::int n FROM start_flows GROUP BY step`)) steps[r.step] = r.n;
+  const live = Number((await q(`SELECT count(*)::int n FROM subscriptions WHERE service = 'readypin' AND livemode AND status IN ('active','past_due')`, [{ n: 0 }]))[0]?.n ?? 0);
+  const months = await q(`SELECT to_char(m, 'Mon') AS label, (SELECT count(*)::int FROM start_flows f WHERE f.charged_at IS NOT NULL AND f.livemode AND f.charged_at < m + interval '1 month') AS value
+    FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m ORDER BY m`);
+  const flows = await q(`SELECT f.*, p.business_name FROM start_flows f JOIN prospects p ON p.id = f.prospect_id ORDER BY f.updated_at DESC LIMIT 100`);
+  const { gbpEnabled } = await import("../readypin/gbp.js");
+  const api = gbpEnabled();
+  const problems = flows.filter((f: any) => f.charge_state === "failed" || f.gbp_status === "failed" || f.gbp_status === "existing_needs_access" || f.stuck_alerted_at);
+  const waiting = problems.map((f: any) => ({ title: f.business_name, href: "#signups",
+    sub: f.charge_state === "failed" ? `First charge failed: ${f.charge_error ?? "unknown error"}` : f.gbp_status === "existing_needs_access" ? "Already has a Google profile. Needs an access request." : f.gbp_status === "failed" ? "Google profile creation failed." : "Hasn't finished Google verification in 7+ days." }));
+  const apiWaiting = flows.filter((f: any) => f.gbp_status === "waiting_api_access").length;
+  const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
+  const guide: { tag: string; title: string; text: string; ok?: boolean }[] = [
+    ...(!api ? [{ tag: "Setup · Blocked", title: "Google Business Profile API access isn't approved yet", text: `Until it is, profiles can't be created or verified automatically.${apiWaiting ? ` ${apiWaiting} sign-up${apiWaiting === 1 ? " is" : "s are"} waiting on it.` : ""} Nothing is charged while they wait.` }] : []),
+    ...(problems.length ? [{ tag: "Sign-ups · Check", title: `${problems.length} sign-up${problems.length === 1 ? "" : "s"} need${problems.length === 1 ? "s" : ""} a look`, text: "The system retried and couldn't finish these on its own." }] : []),
+  ];
+  if (!guide.length) guide.push({ tag: "All clear", title: "Everything is running on its own", text: "Sign-ups, Google verification checks and first charges happen automatically.", ok: true });
+  const funnel: [string, string][] = [["site", "Picking a design"], ["details", "Filling in details"], ["card", "Adding a card"], ["verify", "Verifying with Google"], ["live", "Live"]];
+  const statusText = (f: any) => f.step === "verify"
+    ? (f.gbp_status === "waiting_api_access" ? "Waiting on Google API access" : f.gbp_status === "verification_pending" ? `Customer verifying with Google${f.owner_says_done_at ? " (says done, checking automatically)" : ""}` : f.gbp_status)
+    : (funnel.find(([k]) => k === f.step)?.[1] ?? f.step);
+  const inProgress = funnel.slice(0, 4).reduce((a, [k]) => a + (steps[k] ?? 0), 0);
+  const side = sidebar({ brand: "Readypin", tag: "HQ", home: "/owner?brand=readypin", who: "Readypin", signOut: "", switcher: SWITCH("readypin"), groups: [
+    { items: [{ id: "home", label: "Dashboard", icon: "home", badge: waiting.length }, { id: "signups", label: "Sign-ups", icon: "pin", badge: inProgress }] },
+  ] });
+  const rows = flows.map((f: any) => `<tr><td><b>${esc(f.business_name)}</b>${f.livemode === false ? ' <span class="muted">(test)</span>' : ""}</td><td class="f">${esc(statusText(f))}</td>
+<td class="f">${esc(f.charge_state === "none" ? "Not charged" : f.charge_state)}${f.charge_error ? ` · ${esc(f.charge_error)}` : ""}</td>
+<td>${!api && f.step === "verify" && f.card_saved_at ? `<form method="post" action="/owner/start/${f.id}/verified" onsubmit="return confirm('Only if you checked Google and the profile is verified. This charges $99.')"><button>Confirm verified</button></form>` : ""}</td></tr>`).join("");
+  const body = `${head(process.env.OWNER_NAME ?? "Micah")}
+<div class="sh-cards">
+<div class="sh-card"><h3>Monthly revenue</h3><div class="sh-big o">${money(live * 9900)}<small>/month</small></div>
+<div class="sh-meta">${live} live customer${live === 1 ? "" : "s"} at $99</div>${bars(months)}
+<div class="sh-legend"><span><i style="background:var(--navy)"></i>Live customers</span><span><i style="background:var(--orange)"></i>This month</span></div></div>
+${listCard("Waiting on you", waiting.length, waiting.slice(0, 7), "Nothing. Everything is running on its own.")}
+<div class="sh-card"><h3>Sign-ups in progress</h3><div class="sh-big">${inProgress}</div>
+<ul class="sh-list">${funnel.map(([k, l]) => `<li><div><b>${l}</b></div><em>${steps[k] ?? 0}</em></li>`).join("")}</ul></div></div>
+${guidance(guide)}
+<section id="signups" style="margin-top:0"><h2>Sign-ups</h2><p class="sub">Every step runs automatically. Google verification is checked on its own, and the first $99 charge starts the moment Google confirms.${api ? "" : " Until API access is approved, you can confirm a verification by hand after checking Google."}</p>
+<div class="card"><table><tr><th>Business</th><th>Where they are</th><th>Charge</th><th></th></tr>${rows || `<tr><td colspan="4" class="muted">No sign-ups yet.</td></tr>`}</table></div></section>`;
+  return PAGE("Readypin", body, side);
 }

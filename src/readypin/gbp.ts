@@ -20,6 +20,16 @@ export async function createProfile(_f: Flow): Promise<ProfileResult> {
   return { status: "failed", error: "Business Profile API client not built yet" };
 }
 
+/**
+ * Has Google verified this location? Polled automatically (page visits, "I've done it", daily run).
+ * Without API access the answer is "unknown": we never guess a verification.
+ */
+export async function verificationStatus(_locationId: string | null): Promise<"verified" | "pending" | "unknown"> {
+  if (!gbpEnabled() || !_locationId) return "unknown";
+  // Built with API access: locations.getVoiceOfMerchantState -> hasVoiceOfMerchant === true means verified.
+  return "unknown";
+}
+
 /** Plain steps for each verification method Google may offer. Pure. */
 export function verificationSteps(method: string | null): string[] {
   switch ((method ?? "").toUpperCase()) {

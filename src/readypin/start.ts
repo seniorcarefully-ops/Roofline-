@@ -319,9 +319,7 @@ export async function ownerSaysDone(pool: pg.Pool, f: Flow) {
   if (f.step !== "verify") return;
   await pool.query(`UPDATE start_flows SET owner_says_done_at = now(), updated_at = now() WHERE id = $1`, [f.id]);
   await event(pool, f.prospect_id, "start_owner_says_verified", {});
-  const { notifyOwner } = await import("../leads/email.js");
-  await notifyOwner(pool, `readypin_done_${f.id}`, "Readypin: customer says Google verification is done",
-    `Flow #${f.id} (prospect ${f.prospect_id}) says they finished Google verification. Confirm it on Google, then mark verified in the owner page. Nothing has been charged yet.`).catch(() => {});
+  await checkVerification(pool, f);
 }
 
 /**
@@ -358,6 +356,24 @@ export async function markVerified(pool: pg.Pool, flowId: number, source: "googl
     await notifyOwner(pool, `readypin_charge_${f.id}`, "Readypin: first charge failed", `Flow #${f.id} (prospect ${f.prospect_id}) is verified but the first charge failed: ${msg}`).catch(() => {});
     return { charged: false, error: msg };
   }
+}
+
+/**
+ * Automatic verification check: asks Google whether each pending profile is verified and starts the
+ * charge the moment it is. No owner step. Runs on the customer's page visit, on "I've done it", and daily.
+ */
+export async function checkVerification(pool: pg.Pool, f: Flow): Promise<boolean> {
+  if (f.step !== "verify" || f.gbp_status !== "verification_pending") return false;
+  const G = await import("./gbp.js");
+  const st = await G.verificationStatus((f as any).gbp_location_id ?? null).catch(() => "unknown" as const);
+  if (st !== "verified") return false;
+  return (await markVerified(pool, f.id, "google_api")).charged;
+}
+export async function checkAllVerifications(pool: pg.Pool) {
+  const rows: Flow[] = (await pool.query(`SELECT * FROM start_flows WHERE step = 'verify' AND gbp_status = 'verification_pending'`)).rows;
+  let live = 0;
+  for (const f of rows) if (await checkVerification(pool, f)) live++;
+  return { checked: rows.length, live };
 }
 
 /** Day 1, 3 and 7 reminders while Google verification is pending; owner alert after 7 days. Run daily. */
