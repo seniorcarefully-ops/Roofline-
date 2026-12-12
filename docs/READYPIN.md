@@ -46,3 +46,6 @@ Same as CLAUDE.md: never simulate sends/charges/consent/verification, never inve
 
 ## Reply with the code (built 2026-12-12, mocked only)
 Customers can reply to our text or email with Google's code instead of opening the page. See STATUS.md for routes and env. To go live: buy a Readypin Twilio number (owner approval), register A2P, point its inbound webhook at `/hooks/readypin-sms?token=...`; set up a Readypin inbound address in Resend pointing at `/hooks/readypin-inbox`.
+
+## Google profile score (built in the Roofline chat 2026-12-12, deployed)
+Free check at `/score`, report `/score/<token>` (also the audit for businesses that already have a Google profile), Google score section on Roofline audits, nightly `googleScores` step. Code: `src/research/gscore.ts`, `src/server/score.ts`, `migrations/040_gscores.sql`, `test/gscore.test.ts`. Details in STATUS.md. Next: existing-profile onboarding (manager access, needs API approval), keyword data vendor (needs owner OK), automatic tune-ups.
