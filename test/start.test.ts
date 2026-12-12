@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import * as G from "../src/readypin/gbp.js";
 import type pg from "pg";
 import { freshDb } from "./helpers.js";
 import { roofing } from "../src/niches/roofing.js";
@@ -129,5 +130,63 @@ describe("start flow", () => {
     const r = await fetch(`${base}/start/${f.token}`, { method: "POST", body: "action=done", headers: { origin: "https://evil.test", "content-type": "application/x-www-form-urlencoded" }, redirect: "manual" });
     expect(r.status).toBe(403);
     expect((await fetch(`${base}/start/AAAAAAAAAAAAAAAAAAAAAAAAAA`)).status).toBe(404);
+  });
+});
+
+describe("Google pieces (pure)", () => {
+  it("reads US addresses, hours and picks a code method first", () => {
+    expect(G.parseUsAddress("12 Main St, Hartford, CT 06103")).toMatchObject({ locality: "Hartford", administrativeArea: "CT", postalCode: "06103" });
+    expect(G.parseUsAddress("somewhere in town")).toBeNull();
+    expect(G.hoursToPeriods("Mon 09:00-17:00; Tue closed")).toEqual([{ openDay: "MONDAY", openTime: { hours: 9, minutes: 0 }, closeDay: "MONDAY", closeTime: { hours: 17, minutes: 0 } }]);
+    expect(G.pickMethod([{ verificationMethod: "ADDRESS" }, { verificationMethod: "SMS" }])).toBe("SMS");
+    const push = { message: { data: Buffer.from(JSON.stringify({ locationName: "accounts/1/locations/987", notificationType: "VOICE_OF_MERCHANT_UPDATED" })).toString("base64") } };
+    expect(G.locationFromPush(push)).toBe("locations/987");
+  });
+});
+
+describe("instant verification (Google API on, mocked)", () => {
+  it("creates the profile, takes Google's code on our page, and charges only after Google says verified", async () => {
+    const realFetch = globalThis.fetch;
+    let verified = false;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (u: any, init: any) => {
+      const url = String(u); calls.push(`${init?.method ?? "GET"} ${url.split("?")[0]}`);
+      const j = (b: any, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+      if (url.startsWith("https://oauth2.googleapis.com")) return j({ access_token: "t", expires_in: 3600 });
+      if (url.includes("/categories")) return j({ categories: [{ name: "categories/gcid:roofing_contractor" }] });
+      if (url.includes("places:searchText")) return j({ places: [{ id: "place_spokane", displayName: { text: "Spokane" } }] });
+      if (url.includes("/locations?requestId")) return j({ name: "locations/555" });
+      if (url.endsWith(":fetchVerificationOptions")) return j({ options: [{ verificationMethod: "SMS", phoneNumber: "+15095550100" }] });
+      if (url.endsWith(":verify")) return j({ verification: { name: "locations/555/verifications/v1" } });
+      if (url.endsWith(":complete")) { const ok = JSON.parse(init.body).pin === "123456"; verified = ok; return ok ? j({ verification: { state: "COMPLETED" } }) : j({ error: { message: "bad pin" } }, 400); }
+      if (url.endsWith("/VoiceOfMerchantState")) return j({ hasVoiceOfMerchant: verified });
+      if (url.includes("api.stripe.com/v1/prices")) return j({ data: [{ id: "price_rp" }] });
+      if (url.includes("api.stripe.com/v1/subscriptions")) return j({ id: "sub_rp" });
+      if (url.endsWith("/admins")) return j({ name: "admin" });
+      return realFetch(u, init);
+    });
+    process.env.GBP_API_ENABLED = "1"; process.env.GBP_ACCOUNT = "accounts/1"; process.env.GBP_PUSH_TOKEN = "push_secret_123";
+    try {
+      const f0 = (await S.flowByToken(pool, (await S.ensureFlow(pool, pid)).token))!;
+      await pool.query(`UPDATE start_flows SET gbp_status = 'not_started', verification_name = NULL, gbp_location_id = NULL, charge_state = 'none', step = 'verify' WHERE id = $1`, [f0.id]);
+      await S.startProfile(pool, (await S.flowByToken(pool, f0.token))!);
+      let f = (await S.flowByToken(pool, f0.token))!;
+      expect(f.gbp_status).toBe("verification_pending");
+      expect(f.verification_method).toBe("SMS");
+      expect(await (await fetch(`${base}/start/${f.token}`)).text()).toContain("Code from Google");
+      // Wrong code: no charge.
+      expect(await (await post(`/start/${f.token}`, { action: "code", pin: "000000" })).text()).toContain("didn");
+      expect((await S.flowByToken(pool, f.token))!.charge_state).toBe("none");
+      // Right code: live and charged in the same request.
+      expect((await post(`/start/${f.token}`, { action: "code", pin: "123456" })).status).toBe(303);
+      f = (await S.flowByToken(pool, f.token))!;
+      expect(f.step).toBe("live"); expect(f.charge_state).toBe("charged");
+      expect(calls.some((c) => c.endsWith("/admins"))).toBe(true);
+      // Google push with a bad token is refused.
+      expect((await realFetch(`${base}/hooks/gbp?token=nope_nope_nope_1`, { method: "POST", body: "{}" })).status).toBe(401);
+      expect((await realFetch(`${base}/hooks/gbp?token=push_secret_123`, { method: "POST", body: "{}" })).status).toBe(204);
+    } finally {
+      vi.unstubAllGlobals(); delete process.env.GBP_API_ENABLED;
+    }
   });
 });

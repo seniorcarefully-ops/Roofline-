@@ -94,7 +94,7 @@ export function createApp(pool: pg.Pool) {
         return send(res, 301, "", "text/plain", { Location: url.pathname.toLowerCase().replace(/\/$/, "") + url.search });
 
       // Rate limits (webhooks excluded: they are signature-checked and the senders retry).
-      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname) && url.pathname !== "/hooks/hello-inbox") {
+      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname) && url.pathname !== "/hooks/hello-inbox" && url.pathname !== "/hooks/gbp") {
         const { clientIp, limited } = await import("./ratelimit.js");
         const ip = clientIp(req);
         const bucket = m?.[2] ? "checkout"
@@ -659,6 +659,15 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             try { return send(res, 303, "", "text/plain", { Location: await S.startCardSetup(pool, f, APP_BASE_URL) }); }
             catch { return send(res, 200, P.cardPage(f, { error: "We couldn't open the secure card page. Please try again in a minute." }), undefined, nf); }
           }
+          if (a === "code" && f.step === "verify") {
+            const r = await S.submitCode(pool, f, b.get("pin") ?? "");
+            if (!r.ok) return send(res, 200, P.verifyPage((await S.flowByToken(pool, f.token))!, { error: r.error }), undefined, nf);
+            return send(res, 303, "", "text/plain", { Location: here });
+          }
+          if (a === "resend" && f.step === "verify") {
+            const ok = await S.resendCode(pool, f);
+            return send(res, 200, P.verifyPage((await S.flowByToken(pool, f.token))!, ok ? { resent: true } : { error: "We couldn't send a new code. Reply to our email and we'll help." }), undefined, nf);
+          }
           if (a === "done" && f.step === "verify") { await S.ownerSaysDone(pool, f); return send(res, 303, "", "text/plain", { Location: here }); }
           return send(res, 303, "", "text/plain", { Location: here });
         }
@@ -762,6 +771,19 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, canceledPage(valid ? NicheConfig.parse(valid.config).brand : await currentBrand(pool), valid ? previewUrlFor(valid.token) : null));
       }
 
+      if (req.method === "POST" && url.pathname === "/hooks/gbp") {
+        // Google Pub/Sub push: shared token in the push URL. The notice only triggers a re-check; Google's status decides.
+        const want = process.env.GBP_PUSH_TOKEN ?? "";
+        const got = url.searchParams.get("token") ?? "";
+        if (!want || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) return send(res, 401, "unauthorized", "text/plain");
+        const body = await readBody(req, 100_000);
+        send(res, 204, "", "text/plain");
+        let parsed: any = null; try { parsed = JSON.parse(body); } catch {}
+        const G = await import("../readypin/gbp.js");
+        const loc = G.locationFromPush(parsed);
+        if (loc) (await import("../readypin/start.js")).onGoogleNotice(pool, loc).catch((e) => console.error("gbp notice failed:", e instanceof Error ? e.message : e));
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/hooks/hello-inbox") {
         const secret = await (await import("../billing/livesetup.js")).appSecret(pool, "resend_inbox_secret", "RESEND_INBOX_SECRET");
         if (!secret) return send(res, 503, "not configured", "text/plain");

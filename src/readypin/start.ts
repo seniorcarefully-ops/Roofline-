@@ -147,6 +147,7 @@ export interface Flow {
   stripe_customer_id: string | null; payment_method_id: string | null; livemode: boolean | null;
   gbp_status: string; verification_method: string | null; owner_says_done_at: string | null; verified_at: string | null;
   charge_state: string; charge_error: string | null; subscription_id: string | null; reminders_sent?: number;
+  gbp_location_id?: string | null; verification_name?: string | null; code_tries?: number; code_resends?: number; site_url?: string | null;
 }
 
 export async function flowByToken(pool: pg.Pool, token: string): Promise<Flow | null> {
@@ -303,15 +304,51 @@ export async function onSetupCompleted(pool: pg.Pool, session: any): Promise<voi
 /** Create the Google profile through the API adapter. Without approved API access it waits and tells the owner. */
 export async function startProfile(pool: pg.Pool, f: Flow) {
   const G = await import("./gbp.js");
-  const res = await G.createProfile(f).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
-  await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, updated_at = now() WHERE id = $1`,
-    [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null]);
+  const tok = (await pool.query(`SELECT pv.token FROM previews pv WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1`, [f.prospect_id])).rows[0]?.token;
+  const { APP_BASE_URL } = await import("../build/pipeline.js");
+  const res = await G.createProfile({ ...f, site_url: tok ? `${APP_BASE_URL}/site/${tok}` : null }).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
+  await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, verification_name = $5, updated_at = now() WHERE id = $1`,
+    [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null, (res as any).verificationName ?? null]);
   await event(pool, f.prospect_id, "start_profile", res);
   if (res.status !== "verification_pending") {
     const { notifyOwner } = await import("../leads/email.js");
     await notifyOwner(pool, `readypin_profile_${f.id}_${res.status}`, `Readypin: Google profile ${res.status === "waiting_api_access" ? "waiting on API access" : "needs you"}`,
       `Flow #${f.id} (prospect ${f.prospect_id}) saved a card and is ready for a Google profile. Status: ${res.status}${(res as any).error ? ` (${(res as any).error})` : ""}. Nothing has been charged.`).catch(() => {});
   }
+}
+
+/**
+ * Customer typed Google's code on our page. Google checks it right away; when accepted they are live
+ * and charged in the same request. Wrong codes are capped so nobody can guess.
+ */
+export const MAX_CODE_TRIES = 6;
+export async function submitCode(pool: pg.Pool, f: Flow, pin: string): Promise<{ ok: boolean; error?: string }> {
+  if (f.step !== "verify" || !f.verification_name) return { ok: false, error: "There's no code to enter right now." };
+  if (!/^\d{4,8}$/.test(pin.replace(/\s/g, ""))) return { ok: false, error: "Enter the code Google sent (numbers only)." };
+  if ((f.code_tries ?? 0) >= MAX_CODE_TRIES) return { ok: false, error: "Too many tries. Tap \"Send a new code\"." };
+  await pool.query(`UPDATE start_flows SET code_tries = code_tries + 1, updated_at = now() WHERE id = $1`, [f.id]);
+  const G = await import("./gbp.js");
+  const r = await G.completeVerification(f.verification_name, pin);
+  await event(pool, f.prospect_id, "start_code_entered", { ok: r.ok });
+  if (!r.ok) return r;
+  // Charge only on Google's own verified status, never on our code result alone.
+  const st = await G.verificationStatus(f.gbp_location_id ?? null).catch(() => "unknown" as const);
+  if (st === "verified") await markVerified(pool, f.id, "google_api");
+  return { ok: true };
+}
+/** Send a new code (max 3), resetting the try counter. */
+export async function resendCode(pool: pg.Pool, f: Flow): Promise<boolean> {
+  if (f.step !== "verify" || !f.gbp_location_id || !f.verification_method || (f.code_resends ?? 0) >= 3) return false;
+  const G = await import("./gbp.js");
+  const name = await G.startVerification(f.gbp_location_id, f.verification_method, undefined, valueOf(f.prefill, f.answers, "email")).catch(() => null);
+  if (!name) return false;
+  await pool.query(`UPDATE start_flows SET verification_name = $2, code_tries = 0, code_resends = code_resends + 1, updated_at = now() WHERE id = $1`, [f.id, name]);
+  return true;
+}
+/** Google pushed a notice about a location: re-check that flow right away (Google's status decides, not the notice). */
+export async function onGoogleNotice(pool: pg.Pool, locationId: string) {
+  const f: Flow | undefined = (await pool.query(`SELECT * FROM start_flows WHERE gbp_location_id = $1`, [locationId])).rows[0];
+  if (f) await checkVerification(pool, f);
 }
 
 /** The owner tapped "I've done it". This is NOT verification: we wait for Google (or the owner's confirmation). */
@@ -346,6 +383,8 @@ export async function markVerified(pool: pg.Pool, flowId: number, source: "googl
     await pool.query(`UPDATE start_flows SET step = 'live', subscription_id = $2, charge_state = 'charged', charged_at = now(), charge_error = NULL, updated_at = now() WHERE id = $1`, [f.id, sub.id]);
     await pool.query(`UPDATE prospects SET prospect_state = 'purchased', updated_at = now() WHERE id = $1 AND prospect_state IN ('contacted','interested')`, [f.prospect_id]);
     await event(pool, f.prospect_id, "start_charged", { subscription: sub.id });
+    try { const G = await import("./gbp.js"); if (f.gbp_location_id) { await G.inviteOwner(f.gbp_location_id, valueOf(f.prefill, f.answers, "email")); await pool.query(`UPDATE start_flows SET owner_invited_at = now() WHERE id = $1`, [f.id]); } }
+    catch (e) { await event(pool, f.prospect_id, "start_owner_invite_failed", { error: String(e instanceof Error ? e.message : e).slice(0, 200) }); }
     await sendCustomer(pool, f, "You're live on Google Maps", "Google verified your business profile, so customers can now find you on Google Maps. Your $99/month plan has started. Reply anytime if you'd like a change.");
     return { charged: true };
   } catch (e) {

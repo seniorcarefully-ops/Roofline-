@@ -171,14 +171,20 @@ export function cardPage(f: Flow, o: { returning?: boolean; error?: string | nul
 }
 
 // ---------- step 4 ----------
-export function verifyPage(f: Flow) {
+export function verifyPage(f: Flow, o: { error?: string | null; resent?: boolean } = {}) {
   const steps = verificationSteps(f.verification_method);
   const waiting = f.gbp_status !== "verification_pending";
+  const code = !waiting && !!f.verification_name && ["SMS", "PHONE_CALL", "EMAIL", "ADDRESS"].includes(String(f.verification_method));
   return shell(f, "Verify with Google", `<h1>Last step: confirm with Google.</h1>
     <p class="sub">Google checks every new business before it shows on Maps. Only you can do this part.</p>
-    <div class="status"><i></i><span>${waiting ? "We're creating your Google profile now. We'll email you the moment Google is ready for you." : f.owner_says_done_at ? "Thanks! We're waiting for Google to confirm. We'll email you when you're live." : "Google is ready for you to verify."}</span></div>
-    ${waiting ? "" : `<ol class="how">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-    ${f.owner_says_done_at ? "" : `<form method="post"><input type="hidden" name="action" value="done"><div class="bar"><button class="btn">I've done it</button></div></form>`}`}
+    <div class="status"><i></i><span>${waiting ? "We're creating your Google profile now. We'll email you the moment Google is ready for you." : code ? "Google sent you a code." : "Google is checking your business."}</span></div>
+    ${waiting ? "" : `<ol class="how">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>`}
+    ${o.resent ? `<p class="note">New code sent.</p>` : ""}${o.error ? `<div class="err">${esc(o.error)}</div>` : ""}
+    ${code ? `<form method="post"><input type="hidden" name="action" value="code">
+      <input type="text" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code from Google" required style="font-size:26px;letter-spacing:6px;text-align:center">
+      <div class="bar"><button class="btn">Confirm code</button></div></form>
+      <form method="post"><input type="hidden" name="action" value="resend"><button class="btn link">Send a new code</button></form>`
+      : waiting || f.owner_says_done_at ? "" : `<form method="post"><input type="hidden" name="action" value="done"><div class="bar"><button class="btn">I've done it</button></div></form>`}
     <p class="note">Nothing is charged until Google verifies your profile.</p>`);
 }
 
