@@ -616,6 +616,51 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
           : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
       }
+      const scm = url.pathname.match(/^\/score(?:\/([A-Za-z0-9_-]{12,40}))?\/?$/);
+      if (scm) {
+        const P = await import("./score.js");
+        const nf = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
+        if (req.method === "POST") { const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain"); }
+        if (!scm[1]) {
+          if (req.method !== "POST") return send(res, 200, P.scoreLanding(), undefined, nf);
+          const b = new URLSearchParams(await readBody(req, 4_000));
+          const q = { name: (b.get("name") ?? "").trim().slice(0, 120), city: (b.get("city") ?? "").trim().slice(0, 80) };
+          const place = (b.get("place") ?? "").trim();
+          if (!q.name || !q.city) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
+          const cap = Number(process.env.GSCORE_DAILY_MAX ?? 300);
+          if ((await pool.query(`SELECT count(*)::int n FROM gscores WHERE created_at > now() - interval '1 day' AND prospect_id IS NULL`)).rows[0].n >= cap)
+            return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
+          const G = await import("../research/gscore.js");
+          try {
+            const cands = await G.findBusiness(q.name, q.city);
+            if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, error: "We couldn't find that business on Google. Check the spelling, or try a nearby town." }), undefined, nf);
+            if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);
+            const { token } = await G.scoreFor(pool, place);
+            return send(res, 303, "", "text/plain", { Location: `/score/${token}` });
+          } catch (e) {
+            console.error("google score failed:", e instanceof Error ? e.message : e);
+            return send(res, 200, P.scoreLanding({ ...q, error: "Google didn't answer just now. Please try again in a minute." }), undefined, nf);
+          }
+        }
+        const row = (await pool.query(`SELECT g.token, g.report, g.claimed_at, g.prospect_id, p.contact_first_name FROM gscores g LEFT JOIN prospects p ON p.id = g.prospect_id WHERE g.token = $1`, [scm[1]])).rows[0];
+        if (!row) return send(res, 404, messagePage(await currentBrand(pool), "Not found", "This report isn't available.", "Run a new free check at /score."));
+        if (req.method === "POST") {
+          const b = new URLSearchParams(await readBody(req, 4_000));
+          const name = (b.get("name") ?? "").trim().slice(0, 80), email = (b.get("email") ?? "").trim().toLowerCase().slice(0, 120), phone = (b.get("phone") ?? "").trim().slice(0, 30);
+          if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || b.get("consent") !== "yes")
+            return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, error: "Add your name, a valid email, and tick the box." }), undefined, nf);
+          const { clientIp } = await import("./ratelimit.js");
+          const done = await pool.query(`UPDATE gscores SET claim_name = $2, claim_email = $3, claim_phone = $4, claim_consent = $5, claim_ip = $6, claimed_at = now() WHERE token = $1 AND claimed_at IS NULL`,
+            [row.token, name, email, phone || null, P.CLAIM_CONSENT, clientIp(req)]);
+          if (done.rowCount) {
+            const { notifyOwner } = await import("../leads/email.js");
+            await notifyOwner(pool, `gscore_claim_${row.token}`, `Readypin: ${row.report.detail?.name ?? "a business"} wants their Google profile optimized`,
+              `Score ${row.report.score?.score ?? "?"}/100. ${name}, ${email}${phone ? `, ${phone}` : ""}. Report: ${APP_BASE_URL}/score/${row.token}\nNext step (manager access to their existing profile) needs Google API approval.`).catch(() => {});
+          }
+          return send(res, 303, "", "text/plain", { Location: `/score/${row.token}` });
+        }
+        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at }), undefined, nf);
+      }
       const stm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})(?:\/site\/(\d{1,3})\/(\d))?\/?$/);
       if (stm) {
         const S = await import("../readypin/start.js");

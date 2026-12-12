@@ -43,6 +43,13 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 - Reviewer now scrolls the page and waits for every image before judging.
 - Open: map embed shows blank in this sandbox; verify once publicly hosted.
 
+## Google profile score (built 2026-12-12, not deployed)
+- `/score`: free public check (business name + town -> pick listing -> report). Readypin brand, "not affiliated with Google".
+- Report `/score/<token>`: 0-100 score from public Google Places data only (rank position in 2 local searches, reviews vs top 3 competitors, rating, review recency, website, hours, phone, photos, category). Review replies and posts are shown as "unknown" and not scored. Searches-to-win keyword chips (typical phrasings, no search volumes). Claim form (name, email, optional mobile, consent) alerts the owner; the hands-off next step (manager access to their existing profile) needs Google API approval.
+- Same report is the existing-business audit: prospects with a Google listing get one nightly (`googleScores` step, `GSCORE_NIGHTLY_MAX`, default 60; CLI `gscores`), with a "Hi <name>" greeting.
+- Roofline audit pages show a Google score section linking to the full report when one exists.
+- Cost: about 3-4 Places calls per new report (cached 7 days per place); public reports capped by `GSCORE_DAILY_MAX` (default 300/day) plus the form rate limit. Tested with mocked Google responses only.
+
 ## Readypin start flow (built 2026-12-11, not deployed, not live)
 Same company, DBA "Readypin" ($99/mo Google profile + management + website). Private link `/start/<token>` (one per prospect, needs an approved built site).
 - Step 1: 3 designs of their built site (swipe on mobile); "Try again" builds 3 entirely new ones (no layout+font repeats), capped at 5 rounds/day. Approving saves the exact look (site_looks).

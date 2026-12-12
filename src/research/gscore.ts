@@ -1,0 +1,161 @@
+/**
+ * Google profile score ("how likely Google shows you"). Built only from public Google Places data:
+ * nothing invented. Anything Places doesn't expose (owner review replies, posts, the owner-written
+ * description) is reported as "unknown" and never scored.
+ *
+ * Rank = the business's position in a Google Places text search for a common local search
+ * (e.g. "roof repair in Spokane, WA"). It's a real search result position, not a guarantee of
+ * what every person sees (Google personalizes by location).
+ */
+import pg from "pg";
+
+export interface PlaceDetail {
+  id: string; name: string; primaryType: string | null; primaryTypeLabel: string | null; types: string[];
+  address: string | null; phone: string | null; website: string | null;
+  rating: number | null; reviews: number; hasHours: boolean; photoCount: number; // Places returns at most 10 photos
+  newestReviewAt: string | null; status: string | null; mapsUrl: string | null;
+}
+export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null }[] }
+export interface Check { key: string; label: string; status: "good" | "fix" | "unknown"; points: number; max: number; detail: string; fix: string }
+export interface Score { score: number | null; checks: Check[]; known: number; possible: number }
+
+const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri";
+const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount";
+
+async function places(path: string, init: RequestInit & { fields: string }) {
+  const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": init.fields };
+  if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  const m = await import("../costs/meter.js"); m.meter("google", m.RATES.placesSearch, "google score");
+  const res = await fetch(`https://places.googleapis.com/v1/${path}`, { ...init, headers });
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Places ${res.status}: ${body?.error?.message ?? "error"}`);
+  return body;
+}
+
+/** Search candidates for "name, city" so the visitor can pick their business. */
+export async function findBusiness(name: string, city: string) {
+  const b = await places("places:searchText", { method: "POST", fields: "places.id,places.displayName,places.formattedAddress", body: JSON.stringify({ textQuery: `${name} ${city}`.trim(), pageSize: 5 }) });
+  return (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), address: p.formattedAddress ?? null }));
+}
+
+export async function placeDetail(id: string): Promise<PlaceDetail> {
+  const p = await places(`places/${encodeURIComponent(id)}`, { method: "GET", fields: DETAIL_FIELDS });
+  const times = (p.reviews ?? []).map((r: any) => r.publishTime).filter(Boolean).sort();
+  return {
+    id: p.id, name: p.displayName?.text ?? "", primaryType: p.primaryType ?? null, primaryTypeLabel: p.primaryTypeDisplayName?.text ?? null, types: p.types ?? [],
+    address: p.formattedAddress ?? null, phone: p.nationalPhoneNumber ?? null, website: p.websiteUri ?? null,
+    rating: p.rating ?? null, reviews: p.userRatingCount ?? 0, hasHours: !!p.regularOpeningHours?.periods?.length,
+    photoCount: (p.photos ?? []).length, newestReviewAt: times.length ? times[times.length - 1] : null, status: p.businessStatus ?? null, mapsUrl: p.googleMapsUri ?? null,
+  };
+}
+
+export async function rankFor(placeId: string, query: string): Promise<RankResult> {
+  const b = await places("places:searchText", { method: "POST", fields: SEARCH_FIELDS, body: JSON.stringify({ textQuery: query, pageSize: 20 }) });
+  const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null }));
+  const i = list.findIndex((p: any) => p.id === placeId);
+  return { query, position: i < 0 ? null : i + 1, checked: list.length, top: list.slice(0, 3) };
+}
+
+/** Common local searches per trade. These are typical phrasings, not measured search volumes. */
+const KEYWORDS: [RegExp, string[]][] = [
+  [/roof/, ["roofer", "roof repair", "roof replacement", "roofing contractor", "metal roofing", "roof leak repair", "storm damage roof repair"]],
+  [/plumb/, ["plumber", "emergency plumber", "drain cleaning", "water heater repair", "leak repair"]],
+  [/electric/, ["electrician", "electrical repair", "panel upgrade", "lighting installation", "ev charger installation"]],
+  [/hvac|heating|air_condition/, ["hvac repair", "ac repair", "furnace repair", "heating and cooling", "hvac installation"]],
+  [/landscap|lawn|garden/, ["landscaping", "lawn care", "landscaper", "yard cleanup", "lawn mowing"]],
+  [/clean|maid|janitor/, ["house cleaning", "cleaning service", "deep cleaning", "move out cleaning", "maid service"]],
+  [/nail/, ["nail salon", "manicure", "pedicure", "gel nails", "acrylic nails"]],
+  [/hair|salon|barber|beauty/, ["hair salon", "haircut", "hair color", "balayage", "barber"]],
+  [/car_repair|mechanic|auto/, ["auto repair", "mechanic", "brake repair", "oil change", "check engine light"]],
+  [/paint/, ["painter", "house painting", "interior painting", "exterior painting", "cabinet painting"]],
+  [/mov/, ["movers", "moving company", "local movers", "packing services"]],
+  [/tow/, ["towing", "tow truck", "roadside assistance"]],
+  [/bak/, ["bakery", "custom cakes", "cupcakes", "bread"]],
+  [/restaurant|food|cafe/, ["restaurant", "food near me", "takeout", "lunch"]],
+];
+export function keywordsFor(d: { primaryType: string | null; types: string[]; primaryTypeLabel?: string | null }): string[] {
+  const hay = [d.primaryType ?? "", ...d.types].join(" ").toLowerCase();
+  for (const [re, kws] of KEYWORDS) if (re.test(hay)) return kws;
+  return d.primaryTypeLabel ? [d.primaryTypeLabel.toLowerCase()] : [];
+}
+export const cityOf = (address: string | null) => {
+  const parts = String(address ?? "").split(",").map((s) => s.trim());
+  // "123 Main St, Spokane, WA 99201, USA" -> "Spokane, WA"
+  return parts.length >= 3 ? `${parts[parts.length - 3]}, ${parts[parts.length - 2]!.replace(/\s*\d{5}(-\d{4})?$/, "")}` : null;
+};
+
+/** Pure scoring. Only known facts earn or lose points; unknowns are listed but excluded from the total. */
+export function scoreProfile(d: PlaceDetail, ranks: RankResult[], now = new Date()): Score {
+  const comp = ranks.flatMap((r) => r.top).filter((t) => t.id !== d.id);
+  const compAvg = comp.length ? Math.round(comp.reduce((a, c) => a + c.reviews, 0) / comp.length) : null;
+  const days = d.newestReviewAt ? Math.floor((now.getTime() - new Date(d.newestReviewAt).getTime()) / 86_400_000) : null;
+  const best = ranks.map((r) => r.position).filter((p): p is number => p != null).sort((a, b) => a - b)[0] ?? null;
+  const c: Check[] = [
+    { key: "rank", label: "Shows up in local searches", max: 25, status: ranks.length ? (best != null && best <= 3 ? "good" : "fix") : "unknown",
+      points: !ranks.length ? 0 : best == null ? 0 : best <= 3 ? 25 : best <= 10 ? 12 : 5,
+      detail: ranks.length ? ranks.map((r) => `"${r.query}": ${r.position ? `#${r.position}` : `not in the top ${r.checked}`}`).join(" · ") : "Couldn't check",
+      fix: "Strong categories, services and steady reviews are what move you into Google's top 3." },
+    { key: "reviews", label: "Number of reviews", max: 20, status: compAvg == null ? (d.reviews >= 25 ? "good" : "fix") : d.reviews >= compAvg ? "good" : "fix",
+      points: compAvg ? Math.min(20, Math.round((20 * d.reviews) / Math.max(compAvg, 1))) : Math.min(20, Math.round(d.reviews / 2.5)),
+      detail: `${d.reviews} review${d.reviews === 1 ? "" : "s"}${compAvg != null ? ` · top competitors average ${compAvg}` : ""}`,
+      fix: "Ask every happy customer for a review with a simple text link." },
+    { key: "rating", label: "Star rating", max: 10, status: d.rating == null ? "fix" : d.rating >= 4.5 ? "good" : "fix",
+      points: d.rating == null ? 0 : d.rating >= 4.7 ? 10 : d.rating >= 4.5 ? 8 : d.rating >= 4.0 ? 5 : 2,
+      detail: d.rating == null ? "No rating yet" : `${d.rating.toFixed(1)} stars`, fix: "More recent reviews lift your average; reply to every one." },
+    { key: "fresh", label: "Recent reviews", max: 10, status: days == null ? "fix" : days <= 30 ? "good" : "fix",
+      points: days == null ? 0 : days <= 30 ? 10 : days <= 90 ? 6 : 2,
+      detail: days == null ? "No reviews yet" : `Newest review ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`}`, fix: "Google favors businesses with a steady stream of new reviews." },
+    { key: "website", label: "Website linked", max: 10, status: d.website ? "good" : "fix", points: d.website ? 10 : 0,
+      detail: d.website ? "Linked" : "No website on your listing", fix: "Link a fast, mobile site that lists your services and towns." },
+    { key: "hours", label: "Hours listed", max: 5, status: d.hasHours ? "good" : "fix", points: d.hasHours ? 5 : 0,
+      detail: d.hasHours ? "Listed" : "Missing", fix: "Add hours so Google can show you as open." },
+    { key: "phone", label: "Phone number", max: 5, status: d.phone ? "good" : "fix", points: d.phone ? 5 : 0,
+      detail: d.phone ?? "Missing", fix: "Add a local number customers can tap to call." },
+    { key: "photos", label: "Photos", max: 10, status: d.photoCount >= 10 ? "good" : "fix", points: Math.min(10, d.photoCount),
+      detail: d.photoCount >= 10 ? "10+ photos" : `${d.photoCount} photo${d.photoCount === 1 ? "" : "s"}`, fix: "Add fresh photos of your work every month." },
+    { key: "category", label: "Business category", max: 5, status: d.primaryType ? "good" : "fix", points: d.primaryType ? 5 : 0,
+      detail: d.primaryTypeLabel ?? d.primaryType ?? "Not set", fix: "Pick the most specific primary category, plus the right secondary ones." },
+    { key: "replies", label: "Replies to reviews", max: 0, status: "unknown", points: 0, detail: "Unknown (Google doesn't share this publicly)", fix: "Reply to every review within a day." },
+    { key: "posts", label: "Google posts", max: 0, status: "unknown", points: 0, detail: "Unknown (Google doesn't share this publicly)", fix: "Post an update or offer every week." },
+  ];
+  const possible = c.reduce((a, x) => a + (x.status === "unknown" ? 0 : x.max), 0);
+  const known = c.reduce((a, x) => a + (x.status === "unknown" ? 0 : x.points), 0);
+  return { score: possible ? Math.round((100 * known) / possible) : null, checks: c, known, possible };
+}
+
+export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string }
+
+/** Run the full check for one Google place (about 3 Places calls). */
+export async function runScore(placeId: string): Promise<ScoreReport> {
+  const detail = await placeDetail(placeId);
+  const city = cityOf(detail.address);
+  const keywords = keywordsFor(detail);
+  const ranks: RankResult[] = [];
+  if (city) for (const k of keywords.slice(0, 2)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString() };
+}
+
+/** Cached per place for 7 days. */
+export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
+  const report = await runScore(placeId);
+  const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
+  await pool.query(`INSERT INTO gscores(token, place_id, prospect_id, score, report) VALUES ($1,$2,$3,$4,$5)`, [token, placeId, prospectId, report.score.score, JSON.stringify(report)]);
+  return { token, report };
+}
+
+/**
+ * Nightly: score prospects that have a Google listing and an approved preview (their audit page),
+ * plus contacted prospects, so each audit and each existing-business audit has a fresh Google score.
+ */
+export async function scoreProspects(pool: pg.Pool, limit = 60) {
+  const rows = (await pool.query(`SELECT p.id, p.place_id FROM prospects p
+    WHERE p.place_id IS NOT NULL AND p.prospect_state NOT IN ('closed','purchased')
+      AND EXISTS (SELECT 1 FROM previews pv WHERE pv.prospect_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM gscores g WHERE g.prospect_id = p.id AND g.created_at > now() - interval '30 days')
+    ORDER BY p.id DESC LIMIT $1`, [limit])).rows;
+  let ok = 0, failed = 0;
+  for (const r of rows) { try { await scoreFor(pool, r.place_id, Number(r.id)); ok++; } catch { failed++; } }
+  return { checked: rows.length, ok, failed };
+}

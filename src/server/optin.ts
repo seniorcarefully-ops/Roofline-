@@ -1,3 +1,4 @@
+import { scoreSection } from "./score.js";
 import { speedBand, type SpeedResult } from "../research/pagespeed.js";
 import { displayName } from "../build/branding.js";
 import type pg from "pg";
@@ -32,6 +33,7 @@ export interface OptinData {
   offer?: "standard" | "trial";
   newShots?: Record<string, string>;     // close-ups of the new site by section
   competitors?: { name: string; reviews: number; rating: number | null }[];
+  gscore?: { token: string; report: import("../research/gscore.js").ScoreReport } | null;
   city?: string | null;
   variant?: "classic" | "guided";
 }
@@ -151,6 +153,7 @@ export async function loadOptin(pool: pg.Pool, token: string): Promise<OptinData
         AND split_part(p.address, ',', greatest(array_length(string_to_array(p.address, ','), 1) - 2, 1)) ILIKE '%' || $2 || '%'
         AND p.google_review_count IS NOT NULL ORDER BY p.google_review_count DESC LIMIT 3`, [row.prospect_id, row.city, cfg.niche])).rows
       .map((x: any) => ({ name: x.name, reviews: Number(x.reviews), rating: x.rating == null ? null : Number(x.rating) })),
+    gscore: (await pool.query(`SELECT token, report FROM gscores WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [row.prospect_id])).rows[0] ?? null,
     thumbV: row.thumb_v ? String(row.thumb_v).slice(0, 10) : undefined,
   };
 }
@@ -306,6 +309,7 @@ ${compare}
 ${audit}
 ${speedSection(d, c)}
 ${reviewsSection(d, c)}`}
+${d.gscore ? scoreSection(d.gscore.token, d.gscore.report, displayName(d.company)) : ""}
 ${valueSection(d)}
 ${faqSection(d)}
 <section class="cta" id="get"><div class="wrap">${d.hasThumb ? `<a class="phone cta-ph" href="${previewHref}"><div class="scr"><img src="/s/${d.token}/thumb.jpg?v=${d.thumbV ?? ""}" alt="Your new website" loading="lazy"></div></a>` : ""}<div>
