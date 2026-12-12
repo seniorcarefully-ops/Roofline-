@@ -23,6 +23,11 @@ Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 ro
 - Page drafts are also saved in docs/readypin-drafts/ (home.html, audit.html).
 - Plan math and the 50-state data report: /home/user/reports/New business data 50 states.md (not in repo).
 
+## Instant verification (build the day API access is approved)
+- Code methods (SMS, phone call, email): the customer enters Google's code on our verify page; we submit it with the Verifications API (complete with PIN). Verified on the spot -> markVerified -> charge + "You're live" email in seconds.
+- Other methods (video, Google-side approval): subscribe to Business Profile notifications (Cloud Pub/Sub, verification / voice-of-merchant updates) and call markVerified when the notice arrives.
+- Keep the existing automatic checks (page visit, "I've done it", daily run) as the backup. Remove the owner "Confirm verified" fallback once this is on.
+
 ## Next: Readypin client dashboard (not built)
 - Reuse the new shared layout (`src/server/shell.ts`) with Readypin branding (pin logo, green check) instead of Roofline.
 - Cards: Google profile status (creating / verify now / live), Your website (visitors, taps to call, view link), Waiting on you (finish Google verification, new leads, payment problem). Later: Google search views and calls once the Business Profile API is approved; ads upsell card after they're live.
