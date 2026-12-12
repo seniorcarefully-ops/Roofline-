@@ -1,3 +1,4 @@
+import { SHELL_CSS, sidebar, head, bars, listCard, pct } from "./shell.js";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type pg from "pg";
@@ -238,7 +239,7 @@ td,th{border-bottom:1px solid var(--line)}th{font-size:12px;font-weight:500;colo
 .pv-phone,.phone2{border-color:#1d1d1f;border-radius:40px;box-shadow:0 30px 60px rgba(0,0,0,.12)}
 .payoff{background:#f0fdf4;border:0}.soon{background:#f0f6ff;border:0}
 @media (max-width:640px){.w{padding:0 16px}main{padding:28px 0 72px}.hello h1{font-size:32px}.card{padding:20px;border-radius:20px}}
-</style></head><body>${body}</body></html>`;
+${body.includes('class="sh-side"') ? SHELL_CSS + ".sh-main .w{max-width:none;padding:0}.sh-main main{padding:0}" : ""}</style></head><body${body.includes('class="sh-side"') ? ' class="sh"' : ""}>${body}</body></html>`;
 
 export function loginPage(state: { sent?: boolean; error?: string; email?: string } = {}) {
   return LAYOUT("Log in", `<div class="top"><div class="w"><b>Roofline</b></div></div><main><div class="w" style="max-width:440px"><div class="card">
@@ -254,7 +255,7 @@ ${state.sent ? `<p class="ok">If that email belongs to a Roofline customer, we j
 }
 
 export async function dashboardPage(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string) {
-  const c = (await pool.query(`SELECT c.*, p.business_name, p.id AS pid,
+  const c = (await pool.query(`SELECT c.*, p.business_name, p.id AS pid, p.contact_first_name,
       (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1) AS token,
       (SELECT status FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website' ORDER BY updated_at DESC LIMIT 1) AS sub_status
     FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
@@ -399,8 +400,32 @@ document.getElementById("rv-file").addEventListener("change",function(e){var f=e
   const { activeReferralCount } = await import("../billing/referrals.js");
   const activeRefs = await activeReferralCount(pool, customerId);
   const siteUrl = c.token ? `${baseUrl}/site/${c.token}` : null;
-  return LAYOUT("Dashboard", `<div class="top"><div class="w"><b>${esc(c.business_name ?? "Your business")}</b><form method="post" action="/logout"><button>Log out</button></form></div></div>
-<main><div class="w"><div class="hello"><p>${esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }))}</p><h1>${(() => { const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Los_Angeles" })); return h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening."; })()}</h1></div>${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
+  const weeks = (await pool.query(`SELECT to_char(w, 'FMMM/FMDD') AS label, (SELECT count(*)::int FROM leads l WHERE l.customer_id = $1 AND l.created_at >= w AND l.created_at < w + interval '7 days') AS value
+    FROM generate_series(date_trunc('week', now()) - interval '7 weeks', date_trunc('week', now()), interval '1 week') w ORDER BY w`, [customerId])).rows;
+  const fresh = leads.filter((l: any) => Date.now() - new Date(l.created_at).getTime() < 3 * 86_400_000);
+  const openReqs = reqs.filter((r: any) => r.status === "open" || r.status === "in_progress");
+  const ago = (x: any) => { const ms = Date.now() - new Date(x).getTime(); return ms < 3_600_000 ? "Now" : ms < 86_400_000 ? "Today" : d(x); };
+  const todo = [
+    ...fresh.slice(0, 5).map((l: any) => ({ title: l.name, sub: `New lead${l.service ? `: ${l.service}` : ""}. Call ${l.phone}`, href: `tel:${String(l.phone).replace(/[^\d+]/g, "")}`, when: ago(l.created_at) })),
+    ...(dom?.status === "live" ? [] : [{ title: "Put your site on your own domain", sub: dom ? `Connecting ${dom.domain}. Tap to see what's left.` : "Connect a domain you own, or pick a free .com (included).", href: "#settings" }]),
+    ...(c.sub_status === "past_due" ? [{ title: "Update your card", sub: "Your last payment didn't go through.", href: "#settings" }] : []),
+  ];
+  const lchg = pct(lc.l1, lc.l0);
+  const cards = `<div class="sh-cards">
+<div class="sh-card"><h3>Leads this month</h3><div class="sh-big o">${lc.l1}<small>${lc.l1 === 1 ? "lead" : "leads"}</small></div>
+<div class="sh-meta">${lchg !== null ? `<span class="sh-tag${lchg <= 0 ? " flat" : ""}">${lchg > 0 ? "↑" : lchg < 0 ? "↓" : ""} ${Math.abs(lchg)}% vs last month</span>` : ""}${lc.l0} last month</div>
+${bars(weeks)}<div class="sh-legend"><span><i style="background:var(--navy)"></i>Leads per week</span><span><i style="background:var(--orange)"></i>This week</span></div></div>
+${listCard("Waiting on you", todo.length, todo, "You're all set. New leads show up here.")}
+<div class="sh-card"><h3>Your website</h3><div class="sh-big">${stat.v1}</div><p class="sh-note">visitors this month${stat.v0 ? ` · ${stat.v0} last month` : ""}</p>
+<ul class="sh-list"><li><div><b>Taps to call you</b><span>This month</span></div><em>${stat.c1}</em></li>
+<li><div><b>Status</b><span>${dom?.status === "live" ? esc(dom.domain) : "Live on our hosting"}</span></div><em>${siteUrl ? `<a href="${esc(siteUrl)}" target="_blank" rel="noopener">View ↗</a>` : ""}</em></li>
+<li><div><b>Changes in progress</b><span>${openReqs.length ? "We're working on them" : "None right now"}</span></div><em>${openReqs.length}</em></li></ul></div></div>`;
+  const side = sidebar({ brand: "Roofline", home: "/dashboard", who: c.business_name ?? "Your business", signOut: `<form method="post" action="/logout"><button>Sign out</button></form>`, groups: [
+    { items: [{ id: "home", label: "Dashboard", icon: "home", badge: todo.length }, { id: "leads", label: "Leads", icon: "fire", badge: fresh.length }] },
+    { title: "Your business", items: [{ id: "update", label: "Website", icon: "globe" }, ...(reviewsCard ? [{ id: "reviews", label: "Reviews", icon: "star" }] : []), ...(addonCard ? [{ id: "addon", label: "Add-ons", icon: "plus" }] : [])] },
+    { title: "Account", items: [{ id: "settings", label: "Settings", icon: "gear" }] },
+  ] });
+  return LAYOUT("Dashboard", `${side}<div class="sh-main"><main><div class="w">${head(c.contact_first_name || null)}${cards}${flash ? `<p class="ok">${esc(flash)}</p>` : ""}
 <div class="install" id="install" hidden><img src="/app/icon-192.png" alt=""><div><b>Get the Roofline app</b><span id="inst-txt">Put your dashboard on your home screen. New leads and updates, one tap away.</span></div>
 <button class="btn" id="inst-btn" hidden>Install</button><button class="x2" id="inst-x" aria-label="Dismiss">×</button></div>
 <script>(function(){var b=document.getElementById("install"),t=document.getElementById("inst-txt"),btn=document.getElementById("inst-btn"),ev=null;
@@ -410,7 +435,7 @@ if(ios){t.innerHTML="On iPhone: tap the <b>Share</b> button, then <b>Add to Home
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;btn.hidden=false;b.hidden=false});
 btn.onclick=function(){if(ev){ev.prompt();ev.userChoice.then(function(){b.hidden=true})}};
 document.getElementById("inst-x").onclick=function(){b.hidden=true;try{localStorage.setItem("rl_inst_off","1")}catch(e){}};})();</script>
-<div class="stack">${dom?.status === "live" ? "" : `<div class="setup-cta first"><div><b>Finish setup: put your site on your own domain</b><span>${dom ? `Connecting ${esc(dom.domain)}…` : "Connect a domain you own, or pick a free .com (included)."}</span></div><button class="btn" type="button" data-dlg="dlg-domain">${dom ? "See status" : "Set up domain"}</button></div>`}
+<div class="stack">
 ${updateCard}
 ${leadsCard}
 ${addonCard}
@@ -461,7 +486,7 @@ ${refs.length ? `<table>${refs.map((r) => `<tr><td>${d(r.created_at)}</td><td>${
 <script>(function(){document.querySelectorAll("[data-dlg]").forEach(function(b){b.addEventListener("click",function(){var d=document.getElementById(b.dataset.dlg);if(d.showModal)d.showModal();else d.setAttribute("open","")})});
 document.querySelectorAll("dialog.dlg").forEach(function(d){d.addEventListener("click",function(e){if(e.target===d||e.target.hasAttribute("data-close"))d.close()})});
 if(location.hash==="#domain"){var x=document.getElementById("dlg-domain");if(x&&x.showModal)x.showModal()}})();</script>
-</div></div></main>`);
+</div></div></main></div>`);
 }
 
 /** Pick-a-name page for the included domain. Prices are never shown to the customer; it's included. */

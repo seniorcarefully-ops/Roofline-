@@ -1,3 +1,4 @@
+import { SHELL_CSS, sidebar, head, bars, listCard, guidance, pct } from "./shell.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type pg from "pg";
@@ -86,16 +87,15 @@ button{font:inherit;font-weight:500;padding:12px 22px;border-radius:980px;border
 @media (max-width:640px){main{padding:36px 16px 72px}h1{font-size:34px}h2{font-size:21px}section{margin-top:48px}.card{padding:18px;border-radius:16px}header.top .in{padding:0 16px;gap:18px}.goal{grid-template-columns:repeat(2,1fr)}.goal b{font-size:24px}.card table{min-width:600px}}
 `;
 
-const NAV: [string, string][] = [["overview", "Overview"], ["stats", "Numbers"], ["launch", "Launch"], ["sent", "Sent"], ["phones", "Phone check"], ["checkpoints", "Checkpoints"], ["email", "Email"], ["offer", "Offer test"], ["spending", "Spending"], ["tax", "Tax"], ["health", "Health"], ["pipeline", "Pipeline"], ["warm", "Warm calls"], ["calls", "Call list"]];
-const PAGE = (title: string, body: string, nav = true) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<meta name="color-scheme" content="light dark"><link rel="manifest" href="/owner.webmanifest"><link rel="apple-touch-icon" href="/app/owner-apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Roofline HQ"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2a37"><title>${esc(title)}</title><style>${CSS}</style></head><body>
-<header class="top"><div class="in"><span class="brand">Roofline</span>${nav ? `<nav>${NAV.map(([id, l]) => `<a href="#${id}">${l}</a>`).join("")}</nav>` : ""}</div></header>
-<main>${body}</main><script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.copy");if(!b)return;navigator.clipboard.writeText(b.dataset.text).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy text"},1500)})});
+const PAGE = (title: string, body: string, side = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark"><link rel="manifest" href="/owner.webmanifest"><link rel="apple-touch-icon" href="/app/owner-apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Roofline HQ"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1f2a37"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800&display=swap" rel="stylesheet"><style>${CSS}${side ? SHELL_CSS : ""}</style></head><body${side ? ' class="sh"' : ""}>
+${side ? side : `<header class="top"><div class="in"><span class="brand">Roofline</span></div></header>`}
+<main${side ? ' class="sh-main"' : ""}>${body}</main><script>document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button.copy");if(!b)return;navigator.clipboard.writeText(b.dataset.text).then(function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy text"},1500)})});
 document.addEventListener("submit",function(e){var f=e.target;if(!f.classList||!f.classList.contains("callf"))return;var l=f.cbLocal.value;f.callbackAt.value=l?new Date(l).toISOString():"";if(f.outcome.value==="call_back"&&!l){e.preventDefault();alert("Pick a call-back time")}});</script><script>if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})});</script></body></html>`;
 
 export const ownerLoginPage = (sent = false, bad = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a 6-digit code.</p></div>${sent
   ? `<p>${bad ? "That code didn't work. Check the newest email, or request a new one." : "If that's the owner email, a code is on its way."}</p><form method="post" action="/owner/code"><p><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" required style="font-size:22px;letter-spacing:4px;width:10em"> <button>Sign in</button></p></form><p class="f"><a href="/owner">Send a new code</a></p>`
-  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a code</button></p></form>`}`, false);
+  : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a code</button></p></form>`}`);
 
 /** Business overview numbers. Live-mode only for money (test purchases never count). */
 export async function businessOverview(pool: pg.Pool) {
@@ -134,7 +134,45 @@ export async function ownerPage(pool: pg.Pool, baseUrl: string, niche: string | 
   const goalPace = 74;   // ~1,000 in 18 months at 3% monthly churn
   const dd = ov.daily?.detail ?? {};
   const label: Record<string, string> = { anthropic: "AI (Claude)", google: "Google", twilio: "Texting (Twilio)" };
-  const overview = `<section id="overview" class="first"><div class="hero"><p class="eyebrow">${esc(new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }))}</p><h1>Business</h1><p class="sub">Live customers only. Test purchases don't count.</p></div>
+  const P = await import("../owner/pipeline.js");
+  const warm = await P.warmList(pool);
+  const mism = await (await import("../owner/phonereview.js")).pendingMismatches(pool).catch(() => [] as any[]);
+  const toVerify = flows.filter((f: any) => f.step === "verify" && f.owner_says_done_at);
+  const dueBacks = calls.filter((c: any) => c.last_outcome === "call_back");
+  const months = (await pool.query(`SELECT to_char(m, 'Mon') AS label,
+      (SELECT count(*)::int FROM customers c WHERE c.livemode AND c.created_at < m + interval '1 month'
+        AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.customer_id = c.id AND s.service = 'website')) AS value
+    FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m ORDER BY m`).catch(() => ({ rows: [] as any[] }))).rows;
+  const lastMonthCustomers = months.length > 1 ? months[months.length - 2].value : 0;
+  const change = pct(ov.subs.web, lastMonthCustomers);
+  const when = (d: any) => { const ms = Date.now() - new Date(d).getTime(); return ms < 3_600_000 ? "Now" : ms < 86_400_000 ? "Today" : new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
+  const waiting = [
+    ...toVerify.map((f: any) => ({ title: f.business_name, sub: "Says Google verification is done. Check and mark verified.", href: "#readypin", when: "Now" })),
+    ...warm.slice(0, 6).map((w: any) => ({ title: w.business_name, sub: w.clicked_buy ? "Clicked Get this site. Call now." : `Looked at their site (${w.site_views + w.audit_views} views). Call while it's fresh.`, href: "#warm", when: when(w.last_seen) })),
+    ...dueBacks.slice(0, 4).map((c: any) => ({ title: c.business_name, sub: "Call-back is due", href: "#calls", when: "Now" })),
+    ...(mism.length ? [{ title: `${mism.length} phone number${mism.length === 1 ? "" : "s"} to check`, sub: "Google and website numbers differ. Not emailed until you choose.", href: "#phones" }] : []),
+  ];
+  const stale = !ov.daily || Date.now() - new Date(ov.daily.created_at).getTime() > 26 * 3_600_000;
+  const hot = ov.budgets.filter((b) => b.allow && b.spent / b.allow >= 0.8);
+  const guide = [
+    ...(stale ? [{ tag: "System · Fix this", title: "The nightly run hasn't finished in over a day", text: "No new businesses are being checked or emailed. Look at Health below." }] : []),
+    ...(warm.length ? [{ tag: "Sales · Do this", title: `${warm.length} business${warm.length === 1 ? "" : "es"} looked at their site this week`, text: `${warm.slice(0, 3).map((w: any) => `${w.business_name}${w.phone ? ` (${w.phone})` : ""}`).join("; ")}. A call while it's fresh is the best close you have.` }] : []),
+    ...(dueBacks.length ? [{ tag: "Sales · Today", title: `${dueBacks.length} call-back${dueBacks.length === 1 ? "" : "s"} due`, text: "They asked you to call back. They're at the top of the call list." }] : []),
+    ...hot.map((b) => ({ tag: "Spending · Heads up", title: `${label[b.v]} is at ${Math.round(b.spent / b.allow * 100)}% of this month's allowance`, text: "Prospecting pauses automatically at 100%." })),
+    ...(ov.subs.past_due ? [{ tag: "Billing · Check", title: `${ov.subs.past_due} customer${ov.subs.past_due === 1 ? "" : "s"} with a payment problem`, text: "Stripe retries automatically; reach out if it doesn't clear." }] : []),
+  ];
+  if (!guide.length) guide.push({ tag: "All clear", title: "Nothing needs you right now", text: "The system is running. New items show up here as they happen.", ok: true } as any);
+  const overview = `${head(process.env.OWNER_NAME ?? "Micah")}
+<div class="sh-cards" id="overview">
+<div class="sh-card"><h3>Monthly revenue</h3><div class="sh-big o">${money(ov.mrr)}<small>/month</small></div>
+<div class="sh-meta">${change !== null ? `<span class="sh-tag${change <= 0 ? " flat" : ""}">${change > 0 ? "↑" : change < 0 ? "↓" : ""} ${Math.abs(change)}% vs last month</span>` : ""}${ov.subs.web} website customer${ov.subs.web === 1 ? "" : "s"}${ov.subs.trials ? ` · ${ov.subs.trials} in free month` : ""}${ov.subs.sms ? ` · ${ov.subs.sms} texting` : ""}</div>
+${months.length ? bars(months) : ""}<div class="sh-legend"><span><i style="background:var(--navy)"></i>Paying customers</span><span><i style="background:var(--orange)"></i>This month</span></div>
+<p class="sh-meta">${ov.subs.new_month} new this month (goal pace ~${goalPace}) · ${ov.subs.canceled_month} canceled</p></div>
+${listCard("Waiting on you", waiting.length, waiting.slice(0, 7), "Nothing is waiting on you.", waiting.length > 7 ? `And ${waiting.length - 7} more below.` : undefined)}
+<div class="sh-card"><h3>System</h3><div class="sh-big">${ov.alerts.length}</div><p class="sh-note">${ov.alerts.length ? `issue${ov.alerts.length === 1 ? "" : "s"} logged in the last 7 days. See Health.` : "No issues in the last 7 days."}</p>
+<ul class="sh-list"><li><div><b>Nightly run</b><span>${ov.daily ? esc(new Date(ov.daily.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" })) : "Not run yet"}</span></div><em>${stale ? "Late" : "OK"}</em></li>
+${ov.budgets.map((b) => `<li><div><b>${label[b.v]}</b><span>${money(b.spent)} of ${money(b.allow)}</span></div><em>${b.allow ? Math.round(b.spent / b.allow * 100) : 0}%</em></li>`).join("")}</ul></div>
+</div>${guidance(guide)}<section id="customers" style="margin-top:0"><h2>Customers</h2><p class="sub">Live customers only. Test purchases don't count.</p>
 <div class="goal"><div><b>${ov.subs.web.toLocaleString()}</b>website customers</div><div><b>${ov.subs.sms.toLocaleString()}</b>texting + reviews</div>
 <div><b>${money(ov.mrr)}</b>monthly revenue</div><div><b>${ov.subs.new_month}</b>new this month <span class="muted">(goal pace ~${goalPace})</span></div>
 <div><b>${ov.subs.trials ?? 0}</b>in free month</div><div><b>${ov.subs.canceled_month}</b>canceled this month</div>${ov.subs.past_due ? `<div><b>${ov.subs.past_due}</b>payment problems</div>` : ""}</div>
@@ -151,6 +189,14 @@ ${ov.budgets.map((b) => `<tr><td>${label[b.v]}</td><td class="n">${money(b.spent
 </section><section id="tax"><h2>Sales tax set aside</h2><p class="sub">Not charged to customers yet. Until Washington confirms whether our subscription is taxable, keep this much aside.</p><div class="card">${await taxReserveHtml(pool)}</div>
 </section><section id="health"><h2>Health</h2><div style="height:16px"></div><div class="card"><p><b>Daily run:</b> ${ov.daily ? `${esc(new Date(ov.daily.created_at).toLocaleString("en-US"))}${dd.budget ? ` · Google allowed: ${dd.budget.google ? "yes" : "no"}, AI allowed: ${dd.budget.anthropic ? "yes" : "no"}` : ""}` : "no run recorded yet"}</p>
 <p><b>Needs attention (7 days):</b> ${ov.alerts.length ? `${ov.alerts.length}` : "nothing"}</p>${ov.alerts.length ? `<table>${ov.alerts.map((x: any) => `<tr><td class="f">${esc(new Date(x.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</td><td class="f">${esc(x.subject_type)} ${esc(x.subject_id)}</td><td class="f">${esc(String(x.reason).slice(0, 180))}</td></tr>`).join("")}</table>` : ""}</div></section>`;
+  const side = sidebar({ brand: "Roofline", tag: "HQ", home: "/owner", who: "Roofline Websites", signOut: "", groups: [
+    { items: [{ id: "home", label: "Dashboard", icon: "home", badge: waiting.length }] },
+    { title: "Sales", items: [{ id: "warm", label: "Warm calls", icon: "fire", badge: warm.length }, { id: "calls", label: "Call list", icon: "phone", badge: calls.length },
+      { id: "sent", label: "Sent emails", icon: "mail" }, ...(flows.length ? [{ id: "readypin", label: "Readypin sign-ups", icon: "pin", badge: flows.length }] : [])] },
+    { title: "Outreach", items: [{ id: "stats", label: "Numbers", icon: "chart" }, { id: "email", label: "Email plan", icon: "mail" }, { id: "offer", label: "Offer test", icon: "star" }, { id: "phones", label: "Phone check", icon: "phone", badge: mism.length }] },
+    { title: "Business", items: [{ id: "customers", label: "Customers", icon: "users" }, { id: "pipeline", label: "Pipeline", icon: "chart" }, { id: "spending", label: "Spending", icon: "dollar" }, { id: "tax", label: "Tax", icon: "dollar" }] },
+    { title: "Setup", items: [{ id: "launch", label: "Launch", icon: "check" }, { id: "checkpoints", label: "Checkpoints", icon: "check" }, { id: "health", label: "Health", icon: "pulse", badge: ov.alerts.length }] },
+  ] });
   return PAGE("Business", overview + `<section id="pipeline"><h2>Pipeline</h2><p class="sub">Goal: 1,000 subscribers · needs about 27,000 qualified businesses a month for 3–5 sales a day.${daily ? ` Last daily run ${esc(new Date(daily.created_at).toLocaleString("en-US"))}.` : ""}</p>
 <div class="goal" style="margin-bottom:12px"><div><b>${(tot.purchased ?? 0).toLocaleString()}</b>subscribers</div><div><b>${(tot.email_ready ?? 0).toLocaleString()}</b>ready to email</div><div><b>${(tot.call_ready ?? 0).toLocaleString()}</b>ready to call</div><div><b>${(tot.found ?? 0).toLocaleString()}</b>businesses found</div></div>
 <div class="card"><table><tr><th>Trade</th>${cols.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
@@ -163,7 +209,7 @@ ${(await (await import("../owner/pipeline.js")).warmList(pool)).map((w: any) => 
 <td>${w.token ? `<a href="${baseUrl}/s/${esc(w.token)}" target="_blank" rel="noopener">audit + site</a>` : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Nobody yet.</td></tr>`}</table></div>
 </section>${readypin}<section id="calls"><h2>Call list${niche ? ` · ${esc(niche)}` : ""}</h2><p class="sub">Phone only: roofers with no findable email (built sites first, then roofers with no website at all; offer to build one). Calls need a person (federal rules on automated calls). Check do-not-call status and calling hours before dialing.</p>
 <div class="card"><table><tr><th>Business</th><th>Phone</th><th>What I found</th><th>Their new site</th><th>Call result</th></tr>
-${calls.map((c: any) => callRow(c, baseUrl)).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`);
+${calls.map((c: any) => callRow(c, baseUrl)).join("") || `<tr><td colspan="5" class="muted">Nobody on the call list yet.</td></tr>`}</table></div></section>`, side);
 }
 
 const READY = ["approved", "ready_to_send"], BUILDING = ["build_queued", "building", "reviewing"];
