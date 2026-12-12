@@ -190,3 +190,68 @@ describe("instant verification (Google API on, mocked)", () => {
     }
   });
 });
+
+describe("reply with Google's code by text or email (mocked)", () => {
+  it("finds the code in a reply", () => {
+    expect(S.codeFromText("123456")).toBe("123456");
+    expect(S.codeFromText("here it is: 123 456 thanks")).toBe("123456");
+    expect(S.codeFromText("call me 509-555-0100")).toBe(null);
+    expect(S.codeFromText("no code here")).toBe(null);
+    expect(S.codeFromText("1234 or 5678?")).toBe(null);
+  });
+  it("asks by text and email, then a texted or emailed reply makes them live and charged", async () => {
+    const realFetch = globalThis.fetch;
+    let verified = false;
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (u: any, init: any) => {
+      const url = String(u);
+      const j = (b: any, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+      if (url.startsWith("https://oauth2.googleapis.com")) return j({ access_token: "t", expires_in: 3600 });
+      if (url.includes("/categories")) return j({ categories: [{ name: "categories/gcid:roofing_contractor" }] });
+      if (url.includes("places:searchText")) return j({ places: [{ id: "p1", displayName: { text: "Spokane" } }] });
+      if (url.includes("/locations?requestId")) return j({ name: "locations/777" });
+      if (url.endsWith(":fetchVerificationOptions")) return j({ options: [{ verificationMethod: "SMS", phoneNumber: "+15095550100" }] });
+      if (url.endsWith(":verify")) return j({ verification: { name: "locations/777/verifications/v1" } });
+      if (url.endsWith(":complete")) { const ok = JSON.parse(init.body).pin === "654321"; verified = ok; return ok ? j({ verification: { state: "COMPLETED" } }) : j({ error: { message: "bad pin" } }, 400); }
+      if (url.endsWith("/VoiceOfMerchantState")) return j({ hasVoiceOfMerchant: verified });
+      if (url.includes("api.twilio.com")) { sent.push("sms"); return j({ sid: "SM1", status: "queued" }); }
+      if (url.includes("api.resend.com/emails")) { sent.push("email:" + JSON.parse(init.body).subject); return j({ id: "e1" }); }
+      if (url.includes("api.stripe.com/v1/prices")) return j({ data: [{ id: "price_rp" }] });
+      if (url.includes("api.stripe.com/v1/subscriptions")) return j({ id: "sub_rp2" });
+      if (url.endsWith("/admins")) return j({ name: "admin" });
+      return realFetch(u, init);
+    });
+    Object.assign(process.env, { GBP_API_ENABLED: "1", GBP_ACCOUNT: "accounts/1", READYPIN_SMS_FROM: "+15095550000", READYPIN_FROM: "Readypin <hi@readypin.test>",
+      READYPIN_REPLY_TO: "code@readypin.test", READYPIN_SMS_HOOK_TOKEN: "sms_hook_token_1", TWILIO_ACCOUNT_SID: "AC1", TWILIO_API_KEY: "k", TWILIO_API_SECRET: "s" });
+    const reset = async (id: number) => pool.query(`UPDATE start_flows SET gbp_status = 'not_started', verification_name = NULL, gbp_location_id = NULL, charge_state = 'none', step = 'verify', code_tries = 0,
+      answers = answers || '{"phone":"(509) 555-0100","email":"Owner@Example.com","texts_ok":"yes"}'::jsonb WHERE id = $1`, [id]);
+    try {
+      const f0 = (await S.flowByToken(pool, (await S.ensureFlow(pool, pid)).token))!;
+      await reset(f0.id);
+      await S.startProfile(pool, (await S.flowByToken(pool, f0.token))!);
+      expect(sent).toContain("sms"); expect(sent).toContain("email:Reply with Google's code to go live");
+      // Unknown number: no match, empty reply.
+      const hook = (from: string, body: string, token = "sms_hook_token_1") => realFetch(`${base}/hooks/readypin-sms?token=${token}`, { method: "POST", body: new URLSearchParams({ From: from, Body: body }) });
+      expect((await hook("+15095550100", "1", "wrong_token_000")).status).toBe(401);
+      expect(await (await hook("+12065550199", "654321")).text()).not.toContain("<Message>");
+      expect(await (await hook("+15095550100", "000000")).text()).toContain("didn");
+      expect((await S.flowByToken(pool, f0.token))!.charge_state).toBe("none");
+      expect(await (await hook("+15095550100", "654321")).text()).toContain("live on Google Maps");
+      let f = (await S.flowByToken(pool, f0.token))!;
+      expect(f.step).toBe("live"); expect(f.charge_state).toBe("charged");
+
+      // Email reply works the same way (and only once per email).
+      await pool.query(`UPDATE start_flows SET charge_state = 'none', subscription_id = NULL WHERE id = $1`, [f0.id]);
+      await reset(f0.id); verified = false;
+      await S.startProfile(pool, (await S.flowByToken(pool, f0.token))!);
+      const mail = async () => ({ from: "Owner <owner@example.com>", subject: "Re: Reply with Google's code to go live", text: "654321\n\nOn Tue, Readypin wrote:\n> old 111111" });
+      const r = await S.handleCodeEmail(pool, "em_1", mail);
+      expect(r).toMatchObject({ matched: true, ok: true });
+      expect((await S.flowByToken(pool, f0.token))!.step).toBe("live");
+      expect(await S.handleCodeEmail(pool, "em_1", mail)).toEqual({ duplicate: true });
+    } finally {
+      vi.unstubAllGlobals();
+      for (const k of ["GBP_API_ENABLED", "READYPIN_SMS_FROM", "READYPIN_FROM", "READYPIN_REPLY_TO", "READYPIN_SMS_HOOK_TOKEN", "TWILIO_ACCOUNT_SID", "TWILIO_API_KEY", "TWILIO_API_SECRET"]) delete process.env[k];
+    }
+  });
+});

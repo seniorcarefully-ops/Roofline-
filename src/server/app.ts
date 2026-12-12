@@ -94,7 +94,7 @@ export function createApp(pool: pg.Pool) {
         return send(res, 301, "", "text/plain", { Location: url.pathname.toLowerCase().replace(/\/$/, "") + url.search });
 
       // Rate limits (webhooks excluded: they are signature-checked and the senders retry).
-      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname) && url.pathname !== "/hooks/hello-inbox" && url.pathname !== "/hooks/gbp") {
+      if (!/^\/(stripe|instantly)\/webhook$/.test(url.pathname) && !/^\/hooks\/(hello-inbox|gbp|readypin-sms|readypin-inbox)$/.test(url.pathname)) {
         const { clientIp, limited } = await import("./ratelimit.js");
         const ip = clientIp(req);
         const bucket = m?.[2] ? "checkout"
@@ -771,6 +771,31 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, canceledPage(valid ? NicheConfig.parse(valid.config).brand : await currentBrand(pool), valid ? previewUrlFor(valid.token) : null));
       }
 
+      if (req.method === "POST" && url.pathname === "/hooks/readypin-sms") {
+        // Twilio inbound text to the Readypin number: shared token in the webhook URL.
+        const want = process.env.READYPIN_SMS_HOOK_TOKEN ?? "";
+        const got = url.searchParams.get("token") ?? "";
+        if (!want || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) return send(res, 401, "unauthorized", "text/plain");
+        const p = new URLSearchParams(await readBody(req, 50_000));
+        const S = await import("../readypin/start.js");
+        const r = await S.handleCodeReply(pool, { channel: "sms", from: p.get("From") ?? "", text: p.get("Body") ?? "" }).catch((e) => { console.error("readypin sms failed:", e instanceof Error ? e.message : e); return { matched: false } as { matched: boolean; reply?: string }; });
+        const xml = r.reply ? `<Message>${r.reply.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</Message>` : "";
+        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?><Response>${xml}</Response>`, "text/xml");
+      }
+      if (req.method === "POST" && url.pathname === "/hooks/readypin-inbox") {
+        // Resend inbound email to the Readypin reply address (svix-signed).
+        const secret = process.env.READYPIN_INBOX_SECRET;
+        if (!secret) return send(res, 503, "not configured", "text/plain");
+        const body = await readBody(req, 1_000_000);
+        const H = await import("../inbox/hello.js");
+        if (!H.verifySvix(body, { id: String(req.headers["svix-id"] ?? ""), timestamp: String(req.headers["svix-timestamp"] ?? ""), signature: String(req.headers["svix-signature"] ?? "") }, secret))
+          return send(res, 401, "unauthorized", "text/plain");
+        const ev = JSON.parse(body);
+        send(res, 200, "ok", "text/plain");
+        if (ev?.type === "email.received" && ev.data?.email_id) (await import("../readypin/start.js")).handleCodeEmail(pool, String(ev.data.email_id))
+          .catch((e) => console.error("readypin inbox failed:", e instanceof Error ? e.message : e));
+        return;
+      }
       if (req.method === "POST" && url.pathname === "/hooks/gbp") {
         // Google Pub/Sub push: shared token in the push URL. The notice only triggers a re-check; Google's status decides.
         const want = process.env.GBP_PUSH_TOKEN ?? "";

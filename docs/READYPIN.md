@@ -43,3 +43,6 @@ Private link `/start/<token>`: 1) pick 1 of 3 designs, "Try again" = 3 new (5 ro
 
 ## Shared rules
 Same as CLAUDE.md: never simulate sends/charges/consent/verification, never invent facts or reviews, secrets only via the credential store, purchases and price changes need owner approval, run npm test + npm run check before committing.
+
+## Reply with the code (built 2026-12-12, mocked only)
+Customers can reply to our text or email with Google's code instead of opening the page. See STATUS.md for routes and env. To go live: buy a Readypin Twilio number (owner approval), register A2P, point its inbound webhook at `/hooks/readypin-sms?token=...`; set up a Readypin inbound address in Resend pointing at `/hooks/readypin-inbox`.

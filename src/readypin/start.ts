@@ -310,6 +310,10 @@ export async function startProfile(pool: pg.Pool, f: Flow) {
   await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, verification_name = $5, updated_at = now() WHERE id = $1`,
     [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null, (res as any).verificationName ?? null]);
   await event(pool, f.prospect_id, "start_profile", res);
+  if (res.status === "verification_pending" && (res as any).verificationName && G.CODE_METHODS.includes((res as any).method)) {
+    const fresh: Flow | undefined = (await pool.query(`SELECT * FROM start_flows WHERE id = $1`, [f.id])).rows[0];
+    if (fresh) await askForCode(pool, fresh).catch(() => {});
+  }
   if (res.status !== "verification_pending") {
     const { notifyOwner } = await import("../leads/email.js");
     await notifyOwner(pool, `readypin_profile_${f.id}_${res.status}`, `Readypin: Google profile ${res.status === "waiting_api_access" ? "waiting on API access" : "needs you"}`,
@@ -442,13 +446,75 @@ export async function verificationReminders(pool: pg.Pool, baseUrl: string, now 
   return { sent, alerted };
 }
 
+/**
+ * Reply-with-the-code: right after Google sends its code we text (if they said texts are OK) and email the
+ * customer asking them to reply with it. Whichever reply arrives first is checked with Google.
+ */
+export const ASK_CODE_TEXT = "Readypin: Google just sent you a verification code. Reply to this message with the code and you'll be live on Google Maps. Reply STOP to opt out.";
+export const digits10 = (p: string) => String(p ?? "").replace(/\D/g, "").slice(-10);
+/** Pull Google's code (4-8 digits, spaces or dashes allowed) from a reply. Null if none or ambiguous. */
+export function codeFromText(text: string): string | null {
+  const found = new Set<string>();
+  for (const m of String(text ?? "").slice(0, 500).matchAll(/(?<!\d[ -]?)\d(?:[ -]?\d){3,7}(?![ -]?\d)/g)) found.add(m[0].replace(/[ -]/g, ""));
+  return found.size === 1 ? [...found][0]! : null;
+}
+export async function askForCode(pool: pg.Pool, f: Flow) {
+  if (f.step !== "verify" || !f.verification_name) return;
+  const phone = valueOf(f.prefill, f.answers, "phone"), smsFrom = process.env.READYPIN_SMS_FROM;
+  if (valueOf(f.prefill, f.answers, "texts_ok") === "yes" && phone && smsFrom) {
+    try { const { sendSms } = await import("../sms/twilio.js"); await sendSms(`+1${digits10(phone)}`, ASK_CODE_TEXT, smsFrom); await event(pool, f.prospect_id, "start_code_asked", { channel: "sms" }); }
+    catch (e) { await event(pool, f.prospect_id, "start_code_ask_failed", { channel: "sms", error: String(e instanceof Error ? e.message : e).slice(0, 200) }); }
+  } else await event(pool, f.prospect_id, "start_code_ask_skipped", { channel: "sms", reason: !smsFrom ? "READYPIN_SMS_FROM not set" : "no texts consent or phone" });
+  await sendCustomer(pool, f, "Reply with Google's code to go live",
+    "Google just sent you a verification code. Reply to this email with the code and you'll be live on Google Maps. (You can also enter it on your setup page.)");
+}
+
+/** A reply arrived by text or email. Match it to the waiting customer by phone or email, then check the code with Google. */
+export async function handleCodeReply(pool: pg.Pool, msg: { channel: "sms" | "email"; from: string; text: string }): Promise<{ matched: boolean; ok?: boolean; reply?: string }> {
+  const rows: Flow[] = (await pool.query(`SELECT * FROM start_flows WHERE step = 'verify' AND verification_name IS NOT NULL ORDER BY updated_at DESC`)).rows;
+  const who = msg.channel === "sms" ? digits10(msg.from) : msg.from.trim().toLowerCase();
+  const f = rows.find((r) => msg.channel === "sms" ? digits10(valueOf(r.prefill, r.answers, "phone")) === who && who.length === 10
+    : valueOf(r.prefill, r.answers, "email").trim().toLowerCase() === who);
+  if (!f) return { matched: false };
+  if (msg.channel === "sms" && /^\s*(stop|stopall|unsubscribe|cancel|end|quit)\s*$/i.test(msg.text)) {
+    await pool.query(`UPDATE start_flows SET answers = answers || '{"texts_ok":"no"}'::jsonb, updated_at = now() WHERE id = $1`, [f.id]);
+    await event(pool, f.prospect_id, "start_sms_stop", {});
+    return { matched: true };
+  }
+  const pin = codeFromText(msg.text);
+  if (!pin) return { matched: true, ok: false, reply: "We couldn't find a code in your reply. Please reply with just the numbers Google sent." };
+  const r = await submitCode(pool, f, pin);
+  await event(pool, f.prospect_id, "start_code_reply", { channel: msg.channel, ok: r.ok });
+  if (!r.ok) return { matched: true, ok: false, reply: `That code didn't work: ${r.error ?? "please check it and try again."}` };
+  const now = (await pool.query(`SELECT step FROM start_flows WHERE id = $1`, [f.id])).rows[0]?.step;
+  return { matched: true, ok: true, reply: now === "live" ? "Got it. You're live on Google Maps!" : "Got it. Google accepted your code; your profile will go live shortly." };
+}
+
+/** Inbound email to the Readypin reply address: fetch it from Resend once, run the code check, answer by email. */
+export async function handleCodeEmail(pool: pg.Pool, emailId: string, fetchEmail?: (id: string) => Promise<any>) {
+  const fresh = await pool.query(`INSERT INTO billing_events(stripe_event_id, type, created) VALUES ($1,'readypin_inbound',now()) ON CONFLICT DO NOTHING`, [`readypin:${emailId}`]);
+  if (!fresh.rowCount) return { duplicate: true };
+  const H = await import("../inbox/hello.js");
+  const e = await (fetchEmail ?? ((id: string) => H.resend(`/emails/receiving/${id}`)))(emailId);
+  const from = H.addr(e.from ?? "");
+  const text = H.stripQuoted(String(e.text ?? String(e.html ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")));
+  const r = await handleCodeReply(pool, { channel: "email", from, text: `${text}\n${String(e.subject ?? "").replace(/^re:\s*/i, "")}`.slice(0, 500) });
+  const sender = process.env.READYPIN_FROM;
+  if (r.reply && sender) {
+    const { sendEmail } = await import("../leads/email.js");
+    await sendEmail({ to: from, from: sender, subject: r.ok ? "You're live on Google Maps" : "About your Google code", text: r.reply, html: `<p>${r.reply.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`,
+      ...(process.env.READYPIN_REPLY_TO ? { replyTo: process.env.READYPIN_REPLY_TO } : {}) }).catch(() => {});
+  }
+  return r;
+}
+
 async function sendCustomer(pool: pg.Pool, f: Flow, subject: string, text: string) {
   const to = valueOf(f.prefill, f.answers, "email");
   if (!to) return;
   const { sendEmail } = await import("../leads/email.js");
   const from = process.env.READYPIN_FROM;
   if (!from) { await event(pool, f.prospect_id, "start_email_skipped", { subject, reason: "READYPIN_FROM not set" }); return; }
-  await sendEmail({ to, subject, text, html: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`, from });
+  await sendEmail({ to, subject, text, html: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`, from, ...(process.env.READYPIN_REPLY_TO ? { replyTo: process.env.READYPIN_REPLY_TO } : {}) });
   await event(pool, f.prospect_id, "start_email", { subject });
 }
 

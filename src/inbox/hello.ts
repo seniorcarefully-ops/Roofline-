@@ -43,10 +43,10 @@ export function skipReason(from: string, headers: Record<string, string>, subjec
   return null;
 }
 
-const addr = (s: string) => (String(s).match(/<([^>]+)>/)?.[1] ?? String(s)).trim().toLowerCase();
-const stripQuoted = (t: string) => t.replace(/\r/g, "").split(/\n\s*On .+wrote:\s*\n|\n-{2,}\s*Original Message|\n>/)[0]!.trim();
+export const addr = (s: string) => (String(s).match(/<([^>]+)>/)?.[1] ?? String(s)).trim().toLowerCase();
+export const stripQuoted = (t: string) => t.replace(/\r/g, "").split(/\n\s*On .+wrote:\s*\n|\n-{2,}\s*Original Message|\n>/)[0]!.trim();
 
-async function resend(path: string) {
+export async function resend(path: string) {
   const headers: Record<string, string> = {};
   if (process.env.RESEND_API_KEY) headers.Authorization = `Bearer ${process.env.RESEND_API_KEY}`;
   const r = await fetch(`https://api.resend.com${path}`, { headers });
