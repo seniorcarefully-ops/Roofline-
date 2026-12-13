@@ -638,7 +638,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (scm) {
         const P = await import("./score.js");
         const nf = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
-        if (req.method === "POST") { const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain"); }
+        if (req.method === "POST") { const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain"); }
         if (!scm[1]) {
           if (req.method !== "POST") return send(res, 200, P.scoreLanding(), undefined, nf);
           const b = new URLSearchParams(await readBody(req, 4_000));
@@ -705,7 +705,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const here = `/start/${f.token}`;
         if (req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const b = new URLSearchParams(await readBody(req, 8_000));
           const a = b.get("action");
           if (a === "round" && f.step === "site") {
@@ -761,13 +761,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
         if (url.pathname === "/owner/code" && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const sid = await O.ownerUseCode(pool, new URLSearchParams(await readBody(req, 2_000)).get("code") ?? "");
           if (!sid) return send(res, 200, O.ownerLoginPage(true, true), undefined, { "Cache-Control": "no-store" });
           return send(res, 303, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (url.pathname === "/owner/login" && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL).catch(() => {});
           return send(res, 200, O.ownerLoginPage(true), undefined, { "Cache-Control": "no-store" });
         }
@@ -780,13 +780,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         const sm = url.pathname.match(/^\/owner\/stop\/(\d+)$/);
         if (sm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await (await import("../owner/review.js")).stopProspect(pool, Number(sm[1]));
           return send(res, 303, "", "text/plain", { Location: "/owner#sent" });
         }
         const cm = url.pathname.match(/^\/owner\/call\/(\d+)$/);
         if (cm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const f = new URLSearchParams(await readBody(req, 4_000));
           const C = await import("../owner/calls.js");
           if (f.get("action") === "build") await C.requestBuild(pool, Number(cm[1]));
@@ -795,13 +795,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const vm = url.pathname.match(/^\/owner\/start\/(\d+)\/verified$/);
         if (vm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await (await import("../readypin/start.js")).markVerified(pool, Number(vm[1]), "owner");
           return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#signups" });
         }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const dec = new URLSearchParams(await readBody(req, 2_000)).get("decision");
           if (dec === "send" || dec === "skip") await (await import("../owner/phonereview.js")).decideMismatch(pool, Number(pm[1]), dec);
           return send(res, 303, "", "text/plain", { Location: "/owner#phones" });
@@ -938,4 +938,9 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (!res.headersSent) send(res, 500, messagePage(FALLBACK_BRAND, "Something went wrong", "Something went wrong.", "Please try again in a moment."));
     }
   });
+}
+
+/** A form post is ours when it comes from our main address or from the address the visitor is on (same-origin). */
+function sameSite(origin: string, req: { headers: Record<string, unknown> }) {
+  try { const o = new URL(origin); return o.origin === new URL(APP_BASE_URL).origin || o.host === String(req.headers.host ?? ""); } catch { return false; }
 }
