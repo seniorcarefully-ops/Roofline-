@@ -40,9 +40,9 @@ ul.ticks{list-style:none;display:grid;gap:8px}ul.ticks li:before{content:"✓";c
 .consent{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:flex-start}
 .fine{font-size:13px;color:var(--mute);margin-top:28px}`;
 
-function page(title: string, body: string) {
+function page(title: string, body: string, head = "", pre = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Readypin</title><meta name="robots" content="noindex,nofollow"><style>${CSS}</style></head><body>
+<title>${esc(title)} · Readypin</title><meta name="robots" content="noindex,nofollow"><style>${CSS}</style>${head}</head><body>${pre}
 <header class="top"><a class="logo" href="/score">${PIN}Readypin</a></header><main>${body}
 <p class="fine">Readypin is not affiliated with Google. Scores use public Google listing data; search positions are from one search and can differ by where you search from.</p></main></body></html>`;
 }
@@ -95,7 +95,7 @@ export const AUTOMATIC = [
   "Monthly report: where you rank and what changed",
 ];
 
-export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string } = {}) {
+export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string; intro?: boolean } = {}) {
   const fixes = r.score.checks.filter((c) => c.status === "fix");
   const best = r.ranks.map((k) => k.position).filter((p): p is number => p != null).sort((a, b) => a - b)[0];
   return page(`${r.detail.name} Google score`, `${o.firstName ? `<p class="sub" style="margin:0 0 6px">Hi ${esc(o.firstName)}, we checked your Google listing.</p>` : ""}
@@ -110,7 +110,128 @@ ${o.claimed ? `<p class="err" style="background:#e6f4ea;color:#1e8e3e">Thanks! W
 <form method="post" action="/score/${esc(token)}"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
 <input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
 <label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button class="btn">Optimize my Google profile</button></form>`}</div>
-<p class="fine">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.</p>`);
+<p class="fine">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.</p>`, o.intro ? INTRO_HEAD : "", o.intro ? introOverlay(token, r) : "");
+}
+
+/* ---------- Research animation: a replay of the real data we just pulled, then the report. ---------- */
+const INTRO_HEAD = `<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+#rx{position:fixed;inset:0;z-index:1000;background:#fff;overflow:hidden;transition:opacity .7s}#rx.out{opacity:0;pointer-events:none}
+#rxmap{position:absolute;inset:0;filter:grayscale(1) contrast(.75) brightness(1.12);transition:opacity .8s}#rxmap.dim{opacity:.35}
+.rx-top{position:absolute;top:0;left:0;right:0;z-index:5;text-align:center;padding:18px 16px 30px;background:linear-gradient(#fff 55%,rgba(255,255,255,0))}
+.rx-dots{display:flex;gap:10px;justify-content:center;align-items:center;height:16px}.rx-dots i{width:7px;height:7px;border-radius:50%;background:#d2d2d7}
+.rx-dots i.done{background:#1d1d1f}.rx-dots i.now{width:15px;height:15px;background:none;border:2px solid #c7c7cc;border-top-color:#1d1d1f;animation:rxspin .8s linear infinite}
+@keyframes rxspin{to{transform:rotate(360deg)}}
+.rx-step{margin-top:12px;font-size:clamp(18px,3vw,23px);font-weight:600;letter-spacing:-.01em;background:linear-gradient(90deg,#1d1d1f 40%,#34a853 50%,#1d1d1f 60%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rxshine 2.2s linear infinite}
+@keyframes rxshine{from{background-position:100% 0}to{background-position:0 0}}
+.rx-time{position:absolute;top:18px;right:20px;z-index:6;font-size:14px;color:#1d1d1f}
+.rx-skip{position:absolute;bottom:18px;right:20px;z-index:6;font:600 14px/1 inherit;background:#fff;border:1px solid #d2d2d7;border-radius:999px;padding:10px 16px;cursor:pointer;color:#1d1d1f}
+.rx-stage{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:90px 16px 70px;pointer-events:none}
+.rx-pane{opacity:0;transform:translateY(18px) scale(.98);transition:opacity .6s,transform .6s;position:absolute}.rx-pane.on{opacity:1;transform:none;position:relative}
+.rx-pin{display:flex;flex-direction:column;align-items:center;gap:6px;font:600 14px/1.2 -apple-system,sans-serif;color:#1d1d1f;white-space:nowrap;text-shadow:0 0 4px #fff,0 0 4px #fff}
+.rx-pin b{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1d1d1f;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.25);animation:rxdrop .6s cubic-bezier(.2,1.4,.4,1)}
+.rx-pin b:after{content:"";width:12px;height:12px;border-radius:50%;background:#34a853}
+@keyframes rxdrop{from{transform:translateY(-40px) rotate(-45deg);opacity:0}}
+.rx-comp{width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #c5221f;box-shadow:0 0 0 6px rgba(197,34,31,.15);animation:rxpop .5s ease-out both}
+.rx-comp-l{font:600 12px/1.2 -apple-system,sans-serif;color:#c5221f;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff;margin:4px 0 0 -40%}
+@keyframes rxpop{from{transform:scale(0)}}
+.rx-card{display:grid;grid-template-columns:1fr 1fr;width:min(780px,92vw);background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.18)}
+.rx-card .t{padding:28px}.rx-card h3{font-size:clamp(22px,3.4vw,32px);line-height:1.1;letter-spacing:-.02em}.rx-card .a{color:#6e6e73;font-size:14px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx-card .m{display:flex;gap:12px;align-items:center;margin-top:14px;font-size:15px}.rx-st{color:#f4b400;letter-spacing:1px}.rx-card p{margin-top:16px;font-size:15px;color:#3a3a3c}
+.rx-ph{position:relative;min-height:240px;background:#f5f5f7}.rx-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .7s}.rx-ph img.on{opacity:1}
+.rx-ph em{position:absolute;inset:0;display:grid;place-items:center;color:#8e8e93;font-style:normal;font-size:14px}
+.rx-ph small{position:absolute;bottom:10px;right:12px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 9px;font-size:12px}
+.rx-revs{position:relative;width:min(430px,90vw);height:300px}
+.rx-rev{position:absolute;inset:0 0 auto;background:#fff;border-radius:18px;padding:26px 26px 22px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.14);transition:transform .8s cubic-bezier(.2,.8,.2,1),opacity .8s}
+.rx-rev q{display:block;font-size:16px;line-height:1.45;margin-top:10px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rx-rev .av{width:42px;height:42px;border-radius:50%;background:#1a73e8;color:#fff;display:grid;place-items:center;font-weight:700;margin:16px auto 6px}.rx-rev small{color:#8e8e93;display:block}
+.rx-web{width:min(720px,92vw);background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.18);border:1px solid #e5e5ea}
+.rx-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f5f5f7}.rx-bar i{width:10px;height:10px;border-radius:50%;background:#d2d2d7}.rx-bar span{flex:1;text-align:center;background:#fff;border-radius:8px;padding:4px 10px;font-size:13px;color:#3a3a3c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-body{position:relative;padding:22px 24px;display:grid;gap:10px;min-height:250px}
+.rx-row{display:grid;grid-template-columns:22px 110px 1fr;gap:10px;align-items:start;font-size:14px;opacity:.15;transition:opacity .4s}.rx-row.on{opacity:1}.rx-row span{color:#6e6e73}
+.rx-row i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-size:12px}.rx-row i.good{background:#1e8e3e}.rx-row i.fix{background:#b06000}.rx-row i.unknown{background:#aeaeb2}
+.rx-scan{position:absolute;left:0;right:0;top:0;height:3px;background:#34a853;box-shadow:0 0 18px 6px rgba(52,168,83,.35);animation:rxscan 2.4s ease-in-out infinite alternate}
+@keyframes rxscan{to{top:calc(100% - 3px)}}
+.rx-big{font-size:clamp(20px,3vw,26px);font-weight:600;text-align:center;max-width:520px}
+@media(max-width:640px){.rx-card{grid-template-columns:1fr}.rx-ph{min-height:180px;order:-1}.rx-row{grid-template-columns:22px 86px 1fr}}
+@media(prefers-reduced-motion:reduce){#rx{display:none}}
+</style>`;
+
+function introOverlay(token: string, r: ScoreReport) {
+  const d = r.detail;
+  const seen = new Set([d.id]);
+  const comps = r.ranks.flatMap((k) => k.top).filter((t) => !seen.has(t.id) && (seen.add(t.id), t.lat != null && t.lng != null)).slice(0, 6)
+    .map((t) => ({ n: t.name, lat: t.lat, lng: t.lng }));
+  const st = r.site;
+  const mark = (v: boolean | null | undefined) => (v == null ? "unknown" : v ? "good" : "fix");
+  const data = {
+    name: d.name, address: d.address, lat: d.lat ?? null, lng: d.lng ?? null, rating: d.rating, reviews: d.reviews, type: d.primaryTypeLabel,
+    summary: d.summary ?? null, photos: (d.photos ?? []).map((_, i) => `/score/${token}/photo/${i}`), photoCount: d.photoCount,
+    revs: (d.reviewList ?? []).slice(0, 5), comps,
+    web: d.website ? { url: (st?.url ?? d.website).replace(/^https?:\/\//, "").replace(/\/$/, ""), ok: st?.ok ?? null, rows: st?.ok ? [
+      ["Secure (https)", mark(st.https), st.https ? "Yes" : "No"], ["Page title", mark(!!st.title), st.title ?? "Missing"],
+      ["Headline", mark(!!st.h1), st.h1 ?? "No main headline found"], ["Description", mark(!!st.description), st.description ?? "Missing"],
+      ["Phone number", mark(st.phoneShown), st.phoneShown ? "Shown" : "Not found on the homepage"], ["Mobile-ready", mark(st.mobileTag), st.mobileTag ? "Yes" : "Not set up for phones"],
+    ] : [] } : null,
+  };
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  return `<div id="rx" role="dialog" aria-label="Checking your Google listing"><div id="rxmap"></div>
+<div class="rx-top"><div class="rx-dots" id="rxd"></div><div class="rx-step" id="rxs">Finding your location</div></div>
+<div class="rx-time" id="rxt"></div><button class="rx-skip" id="rxk">Skip to report</button>
+<div class="rx-stage" id="rxg"></div></div>
+<script>(function(){var D=${json};
+var $=function(i){return document.getElementById(i)},E=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
+var rx=$("rx"),stage=$("rxg"),done=false,timers=[];document.body.style.overflow="hidden";
+function at(ms,f){timers.push(setTimeout(f,ms))}
+function finish(){if(done)return;done=true;timers.forEach(clearTimeout);rx.classList.add("out");document.body.style.overflow="";setTimeout(function(){rx.remove()},800);history.replaceState(null,"",location.pathname)}
+$("rxk").onclick=finish;
+var revT=D.revs.length?Math.max(4500,D.revs.length*2200):2500;
+var steps=[["Finding your location",6000],["Scanning nearby competitors",D.comps.length?4500:2500],["Reviewing your Google Business Profile",Math.max(5000,Math.min(D.photos.length,6)*1500)],["Reading Google reviews",revT],["Scanning your website",D.web&&D.web.rows.length?6000:3000],["Building your report",2200]];
+var total=steps.reduce(function(a,s){return a+s[1]},0),t0=Date.now();
+function dots(k){$("rxd").innerHTML=steps.map(function(_,i){return '<i class="'+(i<k?"done":i===k?"now":"")+'"></i>'}).join("");$("rxs").textContent=steps[k][0]}
+(function tick(){if(done)return;var left=Math.max(1,Math.round((total-(Date.now()-t0))/1000));$("rxt").textContent="About "+left+" second"+(left===1?"":"s");setTimeout(tick,500)})();
+function show(html){stage.innerHTML='<div class="rx-pane">'+html+'</div>';var p=stage.firstChild;requestAnimationFrame(function(){requestAnimationFrame(function(){p.classList.add("on")})});return p}
+var map=null,hasGeo=D.lat!=null&&D.lng!=null&&window.L;
+if(hasGeo){map=L.map("rxmap",{zoomControl:false,attributionControl:true,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false}).setView([39.5,-98.35],4);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map)}
+var t=0;
+/* 1 location: bird's-eye view, zoom in, drop pin */
+dots(0);
+if(map){at(700,function(){map.flyTo([D.lat,D.lng],16,{duration:4.2})});at(4900,function(){L.marker([D.lat,D.lng],{icon:L.divIcon({className:"",html:'<div class="rx-pin"><b></b>'+E(D.name)+'</div>',iconSize:[0,0],iconAnchor:[0,46]})}).addTo(map)})}
+else at(300,function(){show('<div class="rx-big">'+E(D.name)+'<br><small style="color:#6e6e73;font-size:15px;font-weight:400">'+E(D.address||"")+'</small></div>')});
+t+=steps[0][1];
+/* 2 competitors */
+at(t,function(){dots(1);stage.innerHTML="";
+ if(map&&D.comps.length){var b=L.latLngBounds([[D.lat,D.lng]]);D.comps.forEach(function(c){b.extend([c.lat,c.lng])});map.flyToBounds(b.pad(.25),{duration:1.6,maxZoom:15});
+  D.comps.forEach(function(c,i){at(1500+i*350,function(){L.marker([c.lat,c.lng],{icon:L.divIcon({className:"",html:'<div class="rx-comp"></div><div class="rx-comp-l">'+E(c.n)+'</div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map)})})}
+ else show('<div class="rx-big">'+(D.comps.length?D.comps.length+" nearby competitors found":"Checking who Google shows for your searches")+'</div>')});
+t+=steps[1][1];
+/* 3 profile card with cycling photos */
+at(t,function(){dots(2);$("rxmap").classList.add("dim");
+ var ph=D.photos.length?D.photos.map(function(u,i){return '<img src="'+u+'" alt="" onerror="this.hidden=true" class="'+(i?"":"on")+'">'}).join("")+'<small>'+D.photoCount+(D.photoCount>=10?"+":"")+' photo'+(D.photoCount===1?"":"s")+'</small>':'<em>No photos on your listing</em>';
+ var stars=D.rating!=null?'<span class="rx-st">'+"★★★★★".slice(0,Math.round(D.rating))+'<span style="color:#d2d2d7">'+"★★★★★".slice(Math.round(D.rating))+'</span></span> '+D.rating.toFixed(1)+' <span style="color:#6e6e73">('+D.reviews.toLocaleString()+')</span>':'<span style="color:#6e6e73">No rating yet</span>';
+ var p=show('<div class="rx-card"><div class="t"><h3>'+E(D.name)+'</h3><div class="a">'+E(D.address||"")+'</div><div class="m">'+stars+(D.type?' <span>'+E(D.type)+'</span>':'')+'</div>'+(D.summary?'<p>'+E(D.summary)+'</p>':'')+'</div><div class="rx-ph">'+ph+'</div></div>');
+ var imgs=p.querySelectorAll(".rx-ph img"),k=0;for(var i=1;i<imgs.length;i++)at(i*1500,function(){imgs[k].classList.remove("on");k++;imgs[k].classList.add("on")})});
+t+=steps[2][1];
+/* 4 reviews, stacked, one at a time */
+at(t,function(){dots(3);
+ if(!D.revs.length){show('<div class="rx-big">No Google reviews to read yet</div>');return}
+ var p=show('<div class="rx-revs">'+D.revs.map(function(r,i){var n=r.rating||0;return '<div class="rx-rev"><span class="rx-st">'+"★★★★★".slice(0,n)+'</span><q>'+E(r.text)+'</q><div class="av">'+E((r.author||"?").charAt(0).toUpperCase())+'</div><b>'+E(r.author)+'</b><small>'+E(r.when||"")+'</small></div>'}).join("")+'</div>');
+ var cards=[].slice.call(p.querySelectorAll(".rx-rev")),n=cards.length,per=revT/n;
+ function lay(front){cards.forEach(function(c,i){var d=(i-front+n)%n;c.style.zIndex=10-d;c.style.opacity=d>2?0:1;c.style.transform=d===0?"rotate(-1.5deg)":"translateY("+(d*26)+"px) scale("+(1-d*.05)+") rotate("+(d%2?1.2:-.6)+"deg)"})}
+ lay(0);for(var j=1;j<n;j++)(function(j){at(j*per,function(){cards[j-1].style.transform="translateX(-120%) rotate(-8deg)";cards[j-1].style.opacity=0;at(450,function(){lay(j)})})})(j)});
+t+=steps[3][1];
+/* 5 website scan */
+at(t,function(){dots(4);
+ if(!D.web){show('<div class="rx-big">No website linked on your Google listing</div>');return}
+ if(!D.web.rows.length){show('<div class="rx-web"><div class="rx-bar"><i></i><i></i><i></i><span>'+E(D.web.url)+'</span></div><div class="rx-body"><div class="rx-scan"></div><div class="rx-big" style="margin:auto">We couldn&#39;t load this site to check it</div></div></div>');return}
+ var p=show('<div class="rx-web"><div class="rx-bar"><i></i><i></i><i></i><span>'+E(D.web.url)+'</span></div><div class="rx-body"><div class="rx-scan"></div>'+D.web.rows.map(function(r){return '<div class="rx-row"><i class="'+r[1]+'">'+(r[1]==="good"?"✓":r[1]==="fix"?"!":"?")+'</i><b>'+E(r[0])+'</b><span>'+E(r[2])+'</span></div>'}).join("")+'</div></div>');
+ [].slice.call(p.querySelectorAll(".rx-row")).forEach(function(row,i){at(500+i*800,function(){row.classList.add("on")})})});
+t+=steps[4][1];
+at(t,function(){dots(5);show('<div class="rx-big">Building your report…</div>')});
+at(t+steps[5][1],finish);
+})();</script>`;
 }
 
 /** Compact section for the Roofline website audit. */

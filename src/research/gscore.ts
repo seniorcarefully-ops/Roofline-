@@ -14,13 +14,18 @@ export interface PlaceDetail {
   address: string | null; phone: string | null; website: string | null;
   rating: number | null; reviews: number; hasHours: boolean; photoCount: number; // Places returns at most 10 photos
   newestReviewAt: string | null; status: string | null; mapsUrl: string | null;
+  // For the research animation (optional: older stored reports don't have them).
+  lat?: number | null; lng?: number | null; summary?: string | null; photos?: string[];
+  reviewList?: { author: string; rating: number | null; text: string; when: string | null }[];
 }
-export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null }[] }
+/** What we read on their homepage. null fields = not found or couldn't load. */
+export interface SiteScan { ok: boolean; url: string; https: boolean; title: string | null; description: string | null; h1: string | null; phoneShown: boolean | null; mobileTag: boolean | null }
+export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null; lat?: number | null; lng?: number | null }[] }
 export interface Check { key: string; label: string; status: "good" | "fix" | "unknown"; points: number; max: number; detail: string; fix: string }
 export interface Score { score: number | null; checks: Check[]; known: number; possible: number }
 
-const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri";
-const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount";
+const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri,location,editorialSummary";
+const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount,places.location";
 
 async function places(path: string, init: RequestInit & { fields: string }) {
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": init.fields };
@@ -55,12 +60,16 @@ export async function placeDetail(id: string): Promise<PlaceDetail> {
     address: p.formattedAddress ?? null, phone: p.nationalPhoneNumber ?? null, website: p.websiteUri ?? null,
     rating: p.rating ?? null, reviews: p.userRatingCount ?? 0, hasHours: !!p.regularOpeningHours?.periods?.length,
     photoCount: (p.photos ?? []).length, newestReviewAt: times.length ? times[times.length - 1] : null, status: p.businessStatus ?? null, mapsUrl: p.googleMapsUri ?? null,
+    lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null, summary: p.editorialSummary?.text ?? null,
+    photos: (p.photos ?? []).map((x: any) => String(x.name ?? "")).filter((n: string) => /^places\/[^/]+\/photos\/[\w-]+$/.test(n)).slice(0, 6),
+    reviewList: (p.reviews ?? []).slice(0, 5).map((r: any) => ({ author: String(r.authorAttribution?.displayName ?? "A Google user").slice(0, 60), rating: r.rating ?? null,
+      text: String(r.text?.text ?? r.originalText?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 240), when: r.relativePublishTimeDescription ?? null })).filter((r: any) => r.text),
   };
 }
 
 export async function rankFor(placeId: string, query: string): Promise<RankResult> {
   const b = await places("places:searchText", { method: "POST", fields: SEARCH_FIELDS, body: JSON.stringify({ textQuery: query, pageSize: 20 }) });
-  const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null }));
+  const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null, lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null }));
   const i = list.findIndex((p: any) => p.id === placeId);
   return { query, position: i < 0 ? null : i + 1, checked: list.length, top: list.slice(0, 3) };
 }
@@ -132,7 +141,25 @@ export function scoreProfile(d: PlaceDetail, ranks: RankResult[], now = new Date
   return { score: possible ? Math.round((100 * known) / possible) : null, checks: c, known, possible };
 }
 
-export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string }
+export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null }
+
+/** Read their homepage (one plain fetch, 8 seconds max). Facts only; anything we can't read stays null. */
+export async function scanSite(url: string): Promise<SiteScan> {
+  const out: SiteScan = { ok: false, url, https: /^https:/i.test(url), title: null, description: null, h1: null, phoneShown: null, mobileTag: null };
+  try {
+    const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0 (compatible; ReadypinScore/1.0)" } });
+    if (!r.ok || !/html/i.test(r.headers.get("content-type") ?? "")) return out;
+    const html = (await r.text()).slice(0, 600_000);
+    const clean = (x: string | undefined) => (x ? x.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null : null);
+    out.ok = true; out.url = r.url || url; out.https = /^https:/i.test(out.url);
+    out.title = clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
+    out.description = clean(html.match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)/i)?.[1] ?? html.match(/<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1]);
+    out.h1 = clean(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
+    out.mobileTag = /<meta[^>]+name=["']viewport["']/i.test(html);
+    out.phoneShown = /tel:|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/.test(html);
+  } catch { /* couldn't load: everything stays unknown */ }
+  return out;
+}
 
 /** Run the full check for one Google place (about 3 Places calls). */
 export async function runScore(placeId: string): Promise<ScoreReport> {
@@ -141,7 +168,8 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   const keywords = keywordsFor(detail);
   const ranks: RankResult[] = [];
   if (city) for (const k of keywords.slice(0, 2)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString() };
+  const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site };
 }
 
 /** Cached per place for 7 days. */
@@ -167,4 +195,11 @@ export async function scoreProspects(pool: pg.Pool, limit = 60) {
   let ok = 0, failed = 0;
   for (const r of rows) { try { await scoreFor(pool, r.place_id, Number(r.id)); ok++; } catch { failed++; } }
   return { checked: rows.length, ok, failed };
+}
+
+/** A short-lived public image URL for one listing photo (Places photo media; no key reaches the browser). */
+export async function photoUrl(name: string, width = 900): Promise<string | null> {
+  if (!/^places\/[^/]+\/photos\/[\w-]+$/.test(name)) return null;
+  const b = await places(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, { method: "GET", fields: "photoUri" });
+  return typeof b.photoUri === "string" && /^https:\/\//.test(b.photoUri) ? b.photoUri : null;
 }

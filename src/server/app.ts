@@ -616,6 +616,14 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
           : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
       }
+      const sph = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/photo\/(\d)$/);
+      if (sph && req.method === "GET") {
+        const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [sph[1]])).rows[0];
+        const name = r?.report?.detail?.photos?.[Number(sph[2])];
+        const G = await import("../research/gscore.js");
+        const u = name ? await G.photoUrl(name).catch(() => null) : null;
+        return u ? send(res, 302, "", "text/plain", { Location: u, "Cache-Control": "private, max-age=3000" }) : send(res, 404, "Not found", "text/plain");
+      }
       const scm = url.pathname.match(/^\/score(?:\/([A-Za-z0-9_-]{12,40}))?\/?$/);
       if (scm) {
         const P = await import("./score.js");
@@ -646,7 +654,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, notFound: true, error: "We couldn't find that business on Google. Try the name exactly as customers see it, or a nearby town." }), undefined, nf);
             if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);
             const { token } = await G.scoreFor(pool, place);
-            return send(res, 303, "", "text/plain", { Location: `/score/${token}` });
+            return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` });
           } catch (e) {
             console.error("google score failed:", e instanceof Error ? e.message : e);
             return send(res, 200, P.scoreLanding({ ...q, error: "Google didn't answer just now. Please try again in a minute." }), undefined, nf);
@@ -669,7 +677,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           }
           return send(res, 303, "", "text/plain", { Location: `/score/${row.token}` });
         }
-        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at }), undefined, nf);
+        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at, intro: url.searchParams.get("intro") === "1" && !row.claimed_at }), undefined, nf);
       }
       const stm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})(?:\/site\/(\d{1,3})\/(\d))?\/?$/);
       if (stm) {
