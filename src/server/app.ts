@@ -626,6 +626,14 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const list = await G.suggestBusinesses(q, near, url.searchParams.get("s") ?? undefined).catch((e) => { console.error("score suggest failed:", e instanceof Error ? e.message : e); return []; });
         return send(res, 200, JSON.stringify(list), "application/json", { "Cache-Control": "no-store" });
       }
+      const ssm = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/site$/);
+      if (ssm && req.method === "GET") {
+        const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [ssm[1]])).rows[0];
+        if (!r) return send(res, 404, "Not found", "text/plain");
+        const P = await import("./score.js");
+        const proto = String(req.headers["x-forwarded-proto"] ?? "https").split(",")[0];
+        return send(res, 200, await P.scoreSite(r.report, ssm[1]!, `${proto}://${req.headers.host}`), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+      }
       const sph = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/photo\/(\d)$/);
       if (sph && req.method === "GET") {
         const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [sph[1]])).rows[0];

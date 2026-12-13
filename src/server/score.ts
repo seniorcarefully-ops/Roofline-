@@ -210,7 +210,7 @@ const RCSS = `
 .rp-dark{background:#151515;color:#fff;padding:70px 0;text-align:center}.rp-dark h2{font-size:clamp(28px,4vw,44px);line-height:1.15;letter-spacing:-.02em}
 .rp-site{max-width:980px;margin:36px auto 0;border-radius:16px;overflow:hidden;background:#fff;color:var(--ink);text-align:left;box-shadow:0 0 120px rgba(255,255,255,.08)}
 .rp-site .bar{background:#2a2a2a;padding:9px 12px;display:flex;align-items:center;gap:7px}.rp-site .bar i{width:10px;height:10px;border-radius:50%;background:#555}.rp-site .bar span{flex:1;text-align:center;font-size:13px;color:#ddd;background:#1d1d1d;border-radius:8px;padding:4px}
-.rp-site nav{display:flex;justify-content:space-between;align-items:center;padding:16px 26px}.rp-site nav b{font-size:20px}.rp-site nav a{background:var(--dk);color:#fff;border-radius:999px;padding:9px 16px;font-size:14px;text-decoration:none}
+.rp-site iframe{display:block;width:100%;height:min(720px,75vh);border:0;background:#fff}.rp-site nav{display:flex;justify-content:space-between;align-items:center;padding:16px 26px}.rp-site nav b{font-size:20px}.rp-site nav a{background:var(--dk);color:#fff;border-radius:999px;padding:9px 16px;font-size:14px;text-decoration:none}
 .rp-site .hero{position:relative;height:420px;background:#333 center/cover}.rp-site .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(0,0,0,.72))}
 .rp-site .hero div{position:absolute;left:28px;right:28px;bottom:26px;z-index:1;color:#fff}.rp-site .hero small{font-size:17px;font-weight:600}.rp-site .hero h3{font-size:clamp(28px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin-top:6px}
 .rp-site .row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:22px 26px}.rp-site .row div{background:var(--soft);border-radius:12px;padding:16px;font-size:14px}.rp-site .row b{display:block;font-size:16px;margin-bottom:4px}
@@ -285,11 +285,8 @@ ${photo(0) ? `<div class="rp-shot"><img src="${photo(0)}" alt="" style="height:2
 <div class="rp-gbp">${photo(0) || photo(1) ? `<div class="ph">${[0, 1].map((i) => (photo(i) ? `<img src="${photo(i)}" alt="" onerror="this.hidden=true">` : "<span></span>")).join("")}</div>` : ""}<div class="t"><b>${esc(d.name)}</b><small>${esc(d.address ?? "")}</small>
 <small>${d.rating != null ? `<span class="rp-st">${"★".repeat(Math.round(d.rating))}</span> ${d.rating.toFixed(1)} · ` : ""}${d.reviews.toLocaleString("en-US")} reviews · ${esc(label)}</small></div></div></div>${rows(gbp)}</div></section>
 <section class="rp-dark" id="website"><div class="rp-w"><h2>This could be your new website.<br>Built to win on Google.<br>Live in minutes.</h2>
-<div class="rp-site"><div class="bar"><i></i><i></i><i></i><span>${esc(d.name)}</span></div><nav><b>${esc(d.name)}</b><a href="#claim">${d.phone ? `Call ${esc(d.phone)}` : "Contact us"}</a></nav>
-<div class="hero" style="${photo(0) ? `background-image:url('${photo(0)}')` : "background:linear-gradient(135deg,#14532d,#1e8e3e)"}"><div><small>${town ? `${esc(label)} in ${esc(town)}` : esc(label)}</small><h3>${esc(d.name)}</h3></div></div>
-<div class="row"><div><b>${d.rating != null ? `${d.rating.toFixed(1)} ★ on Google` : "Reviews"}</b>${d.reviews ? `${d.reviews.toLocaleString("en-US")} reviews from local customers` : "Your reviews, shown here as they come in"}</div>
-<div><b>Call or visit</b>${esc(d.phone ?? "Your phone number")}<br>${esc(d.address ?? "")}</div><div><b>What customers say</b>${rev ? `“${esc(rev.text.slice(0, 110))}${rev.text.length > 110 ? "…" : ""}” – ${esc(rev.author)}` : "Your best reviews, featured"}</div></div></div>
-<p class="rp-note">A preview made from your Google listing. You pick from 3 full designs when you start.</p></div></section>
+<div class="rp-site"><div class="bar"><i></i><i></i><i></i><span>${esc(d.name)}</span></div><iframe src="/score/${esc(token)}/site" title="Your new website preview" loading="lazy"></iframe></div>
+<p class="rp-note">Built by Readypin from your Google listing, with your own photos. Scroll inside it, or <a href="/score/${esc(token)}/site" target="_blank" rel="noopener" style="color:#fff">open it full screen</a>. You pick from 3 designs when you start.</p></div></section>
 <section class="rp-price" id="pricing"><h2>$99/month. Nothing charged until Google verifies you.</h2><p>Website included. You keep ownership of your Google profile.</p><a class="rp-big" href="#claim">Start for free</a></section>
 <section class="rp-sec"><div class="rp-w"><h2 class="rp-h" style="text-align:center">Here's everything we do for you:</h2>
 <div class="rp-inc"><div><em>⌂</em><b>A website built for Google</b><span>Mobile-ready, with your town and services in all the places Google reads.</span></div><div><em>◎</em><b>Google profile, fully optimized</b><span>Categories, services, photos and a new post every week.</span></div><div><em>★</em><b>More reviews, every reply written</b><span>Simple review requests to happy customers, and a reply to every review.</span></div></div>
@@ -442,4 +439,49 @@ export function scoreSection(token: string, r: ScoreReport, company: string) {
 ${r.ranks.length ? rankTable(r) : ""}
 ${fixes.length ? `<p style="margin:16px 0 6px"><b>Top fixes</b></p><ul style="margin-left:20px">${fixes.map((c) => `<li><b>${esc(c.label)}:</b> ${esc(c.detail)}. ${esc(c.fix)}</li>`).join("")}</ul>` : ""}
 <p style="margin-top:12px"><a href="/score/${esc(token)}">See the full Google report →</a></p></section>`;
+}
+
+/* ---------- "Your new website": a real site from our builder, made from the score's Google data. ---------- */
+export const READYPIN_BRAND = { name: "Readypin", domain: "readypin.co", colors: { primary: "#1d1d1f", accent: "#1e8e3e" },
+  tagline: "Your Google profile and website, done for you.", postalAddress: "Readypin, PO Box 2106, Woodinville, WA 98072" };
+
+/** Facts only from the stored Google data; photos are the listing's own (served through our photo route). */
+export function briefFromScore(r: ScoreReport, token: string, origin: string) {
+  const d = r.detail;
+  const digits = (d.phone ?? "").replace(/\D/g, "");
+  return {
+    prospectId: 0, version: 1, businessName: d.name, phone: d.phone, phoneE164: digits.length === 10 ? `+1${digits}` : null,
+    city: r.city, serviceArea: [], services: [], hours: null, rating: d.rating, reviewCount: d.reviews, googleMapsUrl: d.mapsUrl, placeId: d.id,
+    license: null, servicesSource: null, sources: [d.mapsUrl ?? "google"],
+    customPhotos: (d.photos ?? []).slice(1).map((_, i) => `${origin}/score/${token}/photo/${i + 1}`),
+    heroPhoto: d.photos?.length ? `${origin}/score/${token}/photo/0` : null,
+    // No verified services and no trade-style steps for non-trade businesses: hide those sections rather than invent.
+    hidden: nicheOf(r) === "roofing" ? [] : ["services", "steps"],
+    // Headline and intro from facts only: their Google category and town.
+    ...(nicheOf(r) === "roofing" ? {} : (() => {
+      const town = (r.city ?? "").split(",")[0]!.trim(), label = d.primaryTypeLabel && !/^(health|store|establishment|point of interest)$/i.test(d.primaryTypeLabel) ? d.primaryTypeLabel : null;
+      const kind = nicheOf(r);
+      return {
+        headline: label && town ? `${label} in ${town}`.slice(0, 80) : null,
+        text: { "hero.kicker": [label, town].filter(Boolean).join(" · "),
+          "hero.intro": kind === "care" ? `${d.name}${town ? `, ${town}` : ""}. Call to ask questions or set up a visit.` : kind === "food" ? `${d.name}${town ? `, ${town}` : ""}. Call ahead or stop by.` : `${d.name}${town ? ` in ${town}` : ""}. Call or send a message and we'll get back to you.` },
+      };
+    })()),
+  };
+}
+/** Which site wording to use: trades get estimates, restaurants/shops get visits, care homes get tours. */
+export function nicheOf(r: ScoreReport): string {
+  const hay = [r.detail.primaryType ?? "", ...r.detail.types, r.detail.name.toLowerCase().replace(/\s+/g, "_")].join(" ").toLowerCase();
+  if (/roof/.test(hay)) return "roofing";
+  if (/adult_family|afh\b|assisted_living|senior|nursing|retirement|elder|memory_care|hospice/.test(hay)) return "care";
+  if (/restaurant|food|cafe|coffee|bakery|bar\b|meal_|pizza|diner|deli|ice_cream/.test(hay)) return "food";
+  if (/store|shop|boutique|salon|spa|barber|beauty|nail|gym|florist|pet_/.test(hay)) return "shop";
+  return "local";
+}
+export async function scoreSite(r: ScoreReport, token: string, origin: string): Promise<string> {
+  const { renderRidge } = await import("../build/render.js");
+
+  const live = { rating: r.detail.rating, count: r.detail.reviews, mapsUrl: r.detail.mapsUrl,
+    reviews: (r.detail.reviewList ?? []).filter((x) => (x.rating ?? 0) >= 4).map((x) => ({ author: x.author, authorUrl: null, photo: null, rating: x.rating ?? 5, text: x.text, when: x.when ?? "" })) };
+  return renderRidge(briefFromScore(r, token, origin), READYPIN_BRAND, { purchaseUrl: `/score/${token}#claim`, niche: nicheOf(r), bare: true, live });
 }

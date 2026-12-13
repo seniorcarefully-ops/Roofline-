@@ -7,11 +7,13 @@ export interface Photo { id: string; tag: string; alt: string | null; raw: strin
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "assets");
 const LIBS = new Map<string, Photo[]>();
+/** Niches with no stock library: never fall back to roofing photos (only the business's own photos). */
+const NO_STOCK = new Set(["food", "care", "shop", "local"]);
 function lib(niche: string): Photo[] {
   if (!LIBS.has(niche)) {
     let l: Photo[];
     try { l = JSON.parse(readFileSync(join(DIR, `photo-library.${niche}.json`), "utf8")); }
-    catch { l = JSON.parse(readFileSync(join(DIR, "photo-library.json"), "utf8")); } // roofing / default
+    catch { l = NO_STOCK.has(niche) ? [] : JSON.parse(readFileSync(join(DIR, "photo-library.json"), "utf8")); } // roofing / default
     LIBS.set(niche, l);
   }
   return LIBS.get(niche)!;
