@@ -144,7 +144,7 @@ export function scoreProfile(d: PlaceDetail, ranks: RankResult[], now = new Date
   return { score: possible ? Math.round((100 * known) / possible) : null, checks: c, known, possible };
 }
 
-export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null }
+export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null; v?: number }
 
 /** Read their homepage (one plain fetch, 8 seconds max). Facts only; anything we can't read stays null. */
 export async function scanSite(url: string): Promise<SiteScan> {
@@ -184,12 +184,12 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
   const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
   if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site };
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 2 };
 }
 
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
-  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 2 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
