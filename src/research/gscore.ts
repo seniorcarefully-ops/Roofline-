@@ -92,12 +92,19 @@ const KEYWORDS: [RegExp, string[]][] = [
   [/mov/, ["movers", "moving company", "local movers", "packing services"]],
   [/tow/, ["towing", "tow truck", "roadside assistance"]],
   [/bak/, ["bakery", "custom cakes", "cupcakes", "bread"]],
-  [/restaurant|food|cafe/, ["restaurant", "food near me", "takeout", "lunch"]],
+  [/adult_family|afh\b|assisted_living|senior|nursing|retirement|elder|memory_care/, ["adult family home", "assisted living", "senior care", "memory care", "elder care"]],
+  [/restaurant|food|cafe/, ["restaurant", "takeout", "lunch"]],
 ];
-export function keywordsFor(d: { primaryType: string | null; types: string[]; primaryTypeLabel?: string | null }): string[] {
-  const hay = [d.primaryType ?? "", ...d.types].join(" ").toLowerCase();
-  for (const [re, kws] of KEYWORDS) if (re.test(hay)) return kws;
-  return d.primaryTypeLabel ? [d.primaryTypeLabel.toLowerCase()] : [];
+const VAGUE = /^(health|store|establishment|point of interest|service|business|company|corporate office|local business)$/i;
+export function keywordsFor(d: { primaryType: string | null; types: string[]; primaryTypeLabel?: string | null; name?: string }): string[] {
+  // The business name counts too: Google files many niches (e.g. adult family homes) under vague types like "Health".
+  const hay = [d.primaryType ?? "", ...d.types, (d.name ?? "").toLowerCase().replace(/\s+/g, "_")].join(" ").toLowerCase();
+  // Same niche first: Google's own category for this business (e.g. "chicken restaurant", "adult family home"),
+  // then the broader trade searches (e.g. "restaurant"), so competitors are the same kind of business.
+  const label = (d.primaryTypeLabel ?? "").trim();
+  const own = VAGUE.test(label) ? "" : label.toLowerCase();
+  const trade = KEYWORDS.find(([re]) => re.test(hay))?.[1] ?? [];
+  return [...new Set([own, ...trade].filter(Boolean))].concat(!own && !trade.length && label ? [label.toLowerCase()] : []);
 }
 export const cityOf = (address: string | null) => {
   const parts = String(address ?? "").split(",").map((s) => s.trim());
@@ -184,12 +191,12 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
   const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
   if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 2 };
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 3 };
 }
 
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
-  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 2 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 3 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
