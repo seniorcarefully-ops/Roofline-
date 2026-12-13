@@ -57,8 +57,22 @@ ${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</
 <input type="text" name="who" placeholder="Your name" required maxlength="80" autocomplete="name"><input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
 <label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button class="btn">Get me on Google</button></form></div>` : ""}
 <form class="find" method="post" action="/score"><label for="n">Business name</label><input id="n" type="text" name="name" required maxlength="120" value="${esc(o.name)}" autocomplete="organization">
-<label for="c">Town or city</label><input id="c" type="text" name="city" required maxlength="80" value="${esc(o.city)}" placeholder="Spokane, WA">
-<button class="btn">Check my score</button></form>`);
+<label for="c">Town or city <span style="font-weight:400;color:var(--mute)">(only if your business isn&#39;t in the list)</span></label><input id="c" type="text" name="city" required maxlength="80" value="${esc(o.city)}" placeholder="Spokane, WA">
+<button class="btn">Check my score</button></form>
+<form id="pickf" method="post" action="/score" hidden><input type="hidden" name="action" value="pick"><input type="hidden" name="place" id="pickp"></form>
+<style>.ac{position:relative}.ac ul{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;list-style:none;background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
+.ac li{padding:10px 12px;border-radius:10px;cursor:pointer}.ac li b{display:block;font-weight:600}.ac li small{color:var(--mute);font-size:14px}.ac li.on,.ac li:hover{background:var(--soft)}</style>
+<script>(function(){var n=document.getElementById("n");if(!n)return;var w=document.createElement("div");w.className="ac";n.parentNode.insertBefore(w,n);w.appendChild(n);
+var ul=document.createElement("ul");ul.hidden=true;ul.setAttribute("role","listbox");w.appendChild(ul);n.setAttribute("autocomplete","off");n.setAttribute("aria-autocomplete","list");
+var sess=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)),items=[],cur=-1,timer,seq=0;
+function E(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function draw(){ul.innerHTML=items.map(function(x,i){return '<li role="option" data-i="'+i+'" class="'+(i===cur?"on":"")+'"><b>'+E(x.name)+'</b><small>'+E(x.address)+'</small></li>'}).join("");ul.hidden=!items.length}
+function pick(i){var x=items[i];if(!x)return;n.value=x.name;ul.hidden=true;document.getElementById("pickp").value=x.id;document.getElementById("pickf").submit()}
+n.addEventListener("input",function(){clearTimeout(timer);var q=n.value.trim();if(q.length<2){items=[];draw();return}
+ timer=setTimeout(function(){var my=++seq;fetch("/score/suggest?q="+encodeURIComponent(q)+"&s="+sess).then(function(r){return r.json()}).then(function(l){if(my!==seq)return;items=l||[];cur=-1;draw()}).catch(function(){})},220)});
+n.addEventListener("keydown",function(e){if(ul.hidden)return;if(e.key==="ArrowDown"){cur=Math.min(cur+1,items.length-1);draw();e.preventDefault()}else if(e.key==="ArrowUp"){cur=Math.max(cur-1,0);draw();e.preventDefault()}else if(e.key==="Enter"&&cur>=0){e.preventDefault();pick(cur)}else if(e.key==="Escape"){ul.hidden=true}});
+ul.addEventListener("mousedown",function(e){var li=e.target.closest("li");if(li){e.preventDefault();pick(+li.dataset.i)}});
+n.addEventListener("blur",function(){setTimeout(function(){ul.hidden=true},150)});})();</script>`);
 }
 
 export function pickPage(cands: { id: string; name: string; address: string | null }[], q: { name: string; city: string }) {

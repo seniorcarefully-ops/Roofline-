@@ -616,6 +616,16 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
           : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
       }
+      if (url.pathname === "/score/suggest" && req.method === "GET") {
+        const { clientIp, limited } = await import("./ratelimit.js");
+        const q = (url.searchParams.get("q") ?? "").trim();
+        if (q.length < 2 || limited("suggest", clientIp(req))) return send(res, 200, "[]", "application/json", { "Cache-Control": "no-store" });
+        const lat = Number(req.headers["cf-iplatitude"]), lng = Number(req.headers["cf-iplongitude"]);
+        const near = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : null;
+        const G = await import("../research/gscore.js");
+        const list = await G.suggestBusinesses(q, near, url.searchParams.get("s") ?? undefined).catch((e) => { console.error("score suggest failed:", e instanceof Error ? e.message : e); return []; });
+        return send(res, 200, JSON.stringify(list), "application/json", { "Cache-Control": "no-store" });
+      }
       const sph = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/photo\/(\d)$/);
       if (sph && req.method === "GET") {
         const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [sph[1]])).rows[0];
@@ -634,7 +644,8 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           const b = new URLSearchParams(await readBody(req, 4_000));
           const q = { name: (b.get("name") ?? "").trim().slice(0, 120), city: (b.get("city") ?? "").trim().slice(0, 80) };
           const place = (b.get("place") ?? "").trim();
-          if (!q.name || !q.city) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
+          const direct = b.get("action") === "pick" && /^[A-Za-z0-9_-]{10,300}$/.test(place);
+          if (!direct && (!q.name || !q.city)) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
           if (b.get("action") === "nolisting") {
             const who = (b.get("who") ?? "").trim().slice(0, 80), email = (b.get("email") ?? "").trim().toLowerCase().slice(0, 120), phone = (b.get("phone") ?? "").trim().slice(0, 30);
             if (!who || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || b.get("consent") !== "yes") return send(res, 200, P.scoreLanding({ ...q, notFound: true, error: "Add your name, a valid email, and tick the box." }), undefined, nf);
@@ -650,6 +661,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
           const G = await import("../research/gscore.js");
           try {
+            if (direct) { const { token } = await G.scoreFor(pool, place); return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` }); }
             const cands = await G.findBusiness(q.name, q.city);
             if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, notFound: true, error: "We couldn't find that business on Google. Try the name exactly as customers see it, or a nearby town." }), undefined, nf);
             if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);

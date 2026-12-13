@@ -203,3 +203,21 @@ export async function photoUrl(name: string, width = 900): Promise<string | null
   const b = await places(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, { method: "GET", fields: "photoUri" });
   return typeof b.photoUri === "string" && /^https:\/\//.test(b.photoUri) ? b.photoUri : null;
 }
+
+/**
+ * Type-ahead for the free score: Places Autocomplete, businesses only, US, biased to the visitor's
+ * approximate location when we know it (Cloudflare visitor-location headers; never asks the browser).
+ */
+export async function suggestBusinesses(input: string, near: { lat: number; lng: number } | null, session?: string) {
+  const body: any = { input: input.slice(0, 120), includedRegionCodes: ["us"], includedPrimaryTypes: ["establishment"] };
+  if (near) body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 } };
+  if (session && /^[\w-]{8,64}$/.test(session)) body.sessionToken = session;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  const m = await import("../costs/meter.js"); m.meter("google", m.RATES.placesAutocomplete, "google score suggest");
+  const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", { method: "POST", headers, body: JSON.stringify(body) });
+  const b: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Places ${res.status}: ${b?.error?.message ?? "error"}`);
+  return (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean).slice(0, 5)
+    .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? "") }));
+}
