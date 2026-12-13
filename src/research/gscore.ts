@@ -19,7 +19,10 @@ export interface PlaceDetail {
   reviewList?: { author: string; rating: number | null; text: string; when: string | null }[];
 }
 /** What we read on their homepage. null fields = not found or couldn't load. */
-export interface SiteScan { ok: boolean; url: string; https: boolean; title: string | null; description: string | null; h1: string | null; phoneShown: boolean | null; mobileTag: boolean | null }
+export interface SiteScan { ok: boolean; url: string; https: boolean; title: string | null; description: string | null; h1: string | null; phoneShown: boolean | null; mobileTag: boolean | null;
+  // Added 2026-12-13 (older reports lack these: treated as unknown)
+  telLink?: boolean; ogTitle?: boolean; ogDesc?: boolean; ogImage?: boolean; twitter?: boolean; favicon?: boolean; schema?: boolean;
+  imgs?: number; imgsAlt?: number; words?: number; text?: string; social?: boolean; faq?: boolean; about?: boolean; reviews?: boolean; hours?: boolean; shot?: string | null }
 export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null; lat?: number | null; lng?: number | null }[] }
 export interface Check { key: string; label: string; status: "good" | "fix" | "unknown"; points: number; max: number; detail: string; fix: string }
 export interface Score { score: number | null; checks: Check[]; known: number; possible: number }
@@ -157,6 +160,17 @@ export async function scanSite(url: string): Promise<SiteScan> {
     out.h1 = clean(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
     out.mobileTag = /<meta[^>]+name=["']viewport["']/i.test(html);
     out.phoneShown = /tel:|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/.test(html);
+    const body = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ");
+    const text = body.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+    const imgs = body.match(/<img\b[^>]*>/gi) ?? [];
+    Object.assign(out, {
+      telLink: /href=["']tel:/i.test(html), ogTitle: /property=["']og:title["']/i.test(html), ogDesc: /property=["']og:description["']/i.test(html), ogImage: /property=["']og:image["']/i.test(html),
+      twitter: /name=["']twitter:card["']/i.test(html), favicon: /rel=["'][^"']*icon[^"']*["']/i.test(html), schema: /application\/ld\+json/i.test(html) && /LocalBusiness|Restaurant|Store|Service|Organization/i.test(html),
+      imgs: imgs.length, imgsAlt: imgs.filter((i) => /\balt=["'][^"']+["']/i.test(i)).length, words: text.split(" ").length, text: text.slice(0, 20000).toLowerCase(),
+      social: /facebook\.com|instagram\.com|tiktok\.com|twitter\.com|x\.com\/|yelp\.com|linkedin\.com/i.test(html),
+      faq: /\bfaq|frequently asked/i.test(text), about: /\babout( us)?\b|our story/i.test(text), reviews: /testimonial|review|stars?\b|★/i.test(text),
+      hours: /\b(mon|monday|tue|tuesday|wed|wednesday|thu|thursday|fri|friday|sat|saturday|sun|sunday)\b[^.]{0,40}\d{1,2}(:\d{2})?\s*(am|pm)/i.test(text) || /\bhours\b/i.test(text),
+    });
   } catch { /* couldn't load: everything stays unknown */ }
   return out;
 }
@@ -167,8 +181,9 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   const city = cityOf(detail.address);
   const keywords = keywordsFor(detail);
   const ranks: RankResult[] = [];
-  if (city) for (const k of keywords.slice(0, 2)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
+  if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
   const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
+  if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
   return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site };
 }
 
@@ -220,4 +235,17 @@ export async function suggestBusinesses(input: string, near: { lat: number; lng:
   if (!res.ok) throw new Error(`Places ${res.status}: ${b?.error?.message ?? "error"}`);
   return (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean).slice(0, 5)
     .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? "") }));
+}
+
+/** Small above-the-fold screenshot of their homepage (JPEG data URI), or null. 20 seconds max. */
+export async function siteShot(url: string): Promise<string | null> {
+  const { launchBrowser } = await import("./inspect.js");
+  const b = await launchBrowser();
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.goto(url, { waitUntil: "load", timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(1200);
+    const buf = await p.screenshot({ type: "jpeg", quality: 55, scale: "css", clip: { x: 0, y: 0, width: 1280, height: 800 } });
+    return buf.length < 400_000 ? `data:image/jpeg;base64,${buf.toString("base64")}` : null;
+  } finally { await b.close().catch(() => {}); }
 }

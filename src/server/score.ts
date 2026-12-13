@@ -109,23 +109,209 @@ export const AUTOMATIC = [
   "Monthly report: where you rank and what changed",
 ];
 
-export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string; intro?: boolean } = {}) {
-  const fixes = r.score.checks.filter((c) => c.status === "fix");
-  const best = r.ranks.map((k) => k.position).filter((p): p is number => p != null).sort((a, b) => a - b)[0];
-  return page(`${r.detail.name} Google score`, `${o.firstName ? `<p class="sub" style="margin:0 0 6px">Hi ${esc(o.firstName)}, we checked your Google listing.</p>` : ""}
-<div class="hero">${gauge(r.score.score)}<div><h1>${esc(r.detail.name)}</h1>
-<p class="sub">${r.ranks.length ? (best ? `Best spot we found: <b>#${best}</b> in Google's local results.` : `You didn't show up in the top results for ${r.ranks.length === 1 ? "this search" : "these searches"}.`) : "We couldn't run a local search check."} ${fixes.length} thing${fixes.length === 1 ? "" : "s"} to fix.</p></div></div>
-${r.ranks.length ? `<h2>Who Google shows first</h2>${rankTable(r)}` : ""}
-<h2>Your checklist</h2>${checkRows(r.score.checks)}
-${r.keywords.length ? `<h2>Searches to win${r.city ? ` in ${esc(r.city)}` : ""}</h2><p class="sub" style="margin:0 0 10px">Common ways people search for a business like yours. Your profile and site should cover each one.</p><div class="chips">${r.keywords.map((k) => `<span>${esc(k)}</span>`).join("")}</div>` : ""}
-<div class="cta"><h2 style="margin-top:0">We fix this automatically</h2><ul class="ticks">${AUTOMATIC.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-<p class="sub">$99/month, including a website if you need one. You keep ownership of your Google profile. No guarantees of a spot (nobody honest can promise that), just everything that gives you the best chance.</p>
-${o.claimed ? `<p class="err" style="background:#e6f4ea;color:#1e8e3e">Thanks! We'll be in touch shortly with your next step.</p>` : `${o.error ? `<p class="err">${esc(o.error)}</p>` : ""}
-<form method="post" action="/score/${esc(token)}"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
-<input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
-<label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button class="btn">Optimize my Google profile</button></form>`}</div>
-<p class="fine">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.</p>`, o.intro ? INTRO_HEAD : "", o.intro ? introOverlay(token, r) : "");
+const INCLUDED: [string, string][] = [
+  ["Best Google categories", "Picked for the searches you want to win."],
+  ["Every service listed", "Written around how people search in your town."],
+  ["Weekly Google posts", "A fresh post every week keeps your profile active."],
+  ["Review replies", "Every review answered in your voice. You choose: approve each one, or let them post."],
+  ["Review requests", "Simple asks to your happy customers. Never fake or paid reviews."],
+  ["Text-a-photo", "Text us job photos and we add them to your profile."],
+  ["Monthly report", "Where you rank and what changed."],
+];
+
+/* ---------- Full report (2026-12-13 redesign). Every line comes from the stored report; unknown stays unknown. ---------- */
+type Row = { label: string; status: "good" | "fix" | "unknown"; detail?: string; why?: string };
+interface Group { title: string; rows: Row[] }
+
+const B = (v: boolean | undefined | null): Row["status"] => (v == null ? "unknown" : v ? "good" : "fix");
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+const BUILDER = /(wixsite\.com|squarespace\.com|godaddysites\.com|weebly\.com|wordpress\.com|business\.site|square\.site|facebook\.com|carrd\.co|webflow\.io|myshopify\.com)$/i;
+
+export function websiteGroups(r: ScoreReport): { search: Group[]; guest: Group[] } | null {
+  const st = r.site;
+  if (!r.detail.website || !st) return null;
+  const town = (r.city ?? "").split(",")[0]!.trim().toLowerCase();
+  const terms = [...new Set([...(r.keywords ?? []), r.detail.primaryTypeLabel ?? ""].map((k) => k.toLowerCase()).filter(Boolean))];
+  const hasTown = (x: string | null | undefined) => (x == null ? null : town ? x.toLowerCase().includes(town) : null);
+  const hasKw = (x: string | null | undefined) => (x == null ? null : terms.some((k) => x.toLowerCase().includes(k) || k.split(" ").filter((w) => w.length > 3).some((w) => x.toLowerCase().includes(w))));
+  if (!st.ok) return { search: [{ title: "Website", rows: [{ label: "Site loads", status: "fix", detail: hostOf(r.detail.website), why: "We couldn't load your site. If customers can't either, you lose them." }] }], guest: [] };
+  const known = st.text != null;
+  const street = (r.detail.address ?? "").match(/^\d+[^,]*/)?.[0]?.toLowerCase() ?? null;
+  const num = street?.match(/^\d+/)?.[0] ?? null;
+  const n = (v: boolean | null | undefined) => (known ? B(v) : "unknown");
+  return {
+    search: [
+      { title: "Domain", rows: [
+        { label: "Your own domain", status: B(!BUILDER.test(hostOf(st.url))), detail: hostOf(st.url), why: "A domain of your own looks established and is easier to remember." },
+        { label: "Secure (https)", status: B(st.https), why: "Browsers warn visitors away from sites without https." }] },
+      { title: "Headline", rows: [
+        { label: "Main headline exists", status: B(!!st.h1), detail: st.h1 ?? undefined, why: "Your main headline tells Google what the page is about." },
+        { label: "Headline mentions your town", status: st.h1 ? B(hasTown(st.h1)) : "fix", why: "Put your town in the headline so Google knows who you serve." },
+        { label: "Headline includes what you do", status: st.h1 ? B(hasKw(st.h1)) : "fix", why: "Words people search for, in your headline, help you rank for them." }] },
+      { title: "Metadata", rows: [
+        { label: "Page title", status: B(!!st.title), detail: st.title ?? undefined, why: "The title is the blue link people click in Google." },
+        { label: "Title mentions your town", status: st.title ? B(hasTown(st.title)) : "fix", why: "A town in the title helps you show up in local searches." },
+        { label: "Description", status: B(!!st.description), detail: st.description ?? undefined, why: "The description is the gray text under your link in Google." },
+        { label: "Description length", status: st.description ? B(st.description.length >= 70) : "fix", why: "A fuller description (70+ characters) gives Google more to show." },
+        { label: "Description mentions your town", status: st.description ? B(hasTown(st.description)) : "fix", why: "Drop your town into the description for a local boost." },
+        { label: "Images have alt text", status: known && st.imgs ? B((st.imgsAlt ?? 0) / st.imgs >= 0.8) : "unknown", detail: known && st.imgs ? `${st.imgsAlt} of ${st.imgs} images` : undefined, why: "Alt text describes your photos to Google and screen readers." },
+        { label: "Social share title & image", status: known ? B(!!st.ogTitle && !!st.ogImage) : "unknown", why: "Controls how your link looks when shared on Facebook or in texts." },
+        { label: "Business info for Google (schema)", status: n(st.schema), why: "Structured business info helps Google show your hours, phone and reviews." }] },
+    ],
+    guest: [
+      { title: "Content", rows: [
+        { label: "Phone number", status: B(st.phoneShown), why: "Many customers want to call. Don't make them hunt for the number." },
+        { label: "Tap-to-call button", status: n(st.telLink), why: "On a phone, one tap should start the call." },
+        { label: "Address on site", status: known && num ? B(st.text!.includes(num) && (street ? st.text!.includes(street.split(" ").slice(1, 2).join(" ")) : true)) : "unknown", why: "Customers need to know where to find you." },
+        { label: "Opening hours", status: n(st.hours), why: "Show your hours so customers know when you're open." },
+        { label: "Enough text", status: known ? B((st.words ?? 0) >= 300) : "unknown", detail: known ? `About ${st.words} words` : undefined, why: "Google needs words on the page to understand what you offer." }] },
+      { title: "Trust", rows: [
+        { label: "Customer reviews shown", status: n(st.reviews), why: "Reviews build trust before someone ever contacts you." },
+        { label: "About section", status: n(st.about), why: "People like to know who they're hiring or buying from." },
+        { label: "FAQ section", status: n(st.faq), why: "An FAQ answers questions and gives Google more to index." },
+        { label: "Social media links", status: n(st.social), why: "More ways for customers to see your work." }] },
+      { title: "Usability", rows: [
+        { label: "Mobile-ready", status: B(st.mobileTag), why: "Most local searches happen on phones." },
+        { label: "Browser icon (favicon)", status: n(st.favicon), why: "A small detail that makes your site look finished." }] },
+    ],
+  };
 }
+
+const RCSS = `
+.rp{--ink:#1d1d1f;--mute:#6e6e73;--line:#ececf0;--soft:#f7f7f5;--g:#1e8e3e;--red:#c5221f;--amber:#b7791f;--dk:#14532d}
+.rp *{box-sizing:border-box}.rp{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+.rp-nav{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:rgba(255,255,255,.88);backdrop-filter:blur(12px)}
+.rp-logo{display:flex;gap:8px;align-items:center;font-weight:700;font-size:20px;color:var(--ink);text-decoration:none}
+.rp-tabs{display:flex;gap:4px;background:#fff;border-radius:999px;padding:5px;box-shadow:0 2px 14px rgba(0,0,0,.08)}.rp-tabs a{padding:8px 16px;border-radius:999px;color:var(--ink);text-decoration:none;font-size:15px;font-weight:500}.rp-tabs a.on{background:var(--ink);color:#fff}
+.rp-cta{background:var(--dk);color:#fff;text-decoration:none;border-radius:10px;padding:11px 16px;font-weight:600;font-size:15px;white-space:nowrap}
+.rp-w{max-width:1080px;margin:0 auto;padding:0 20px}
+.rp-hero{display:flex;gap:44px;align-items:center;justify-content:center;padding:44px 20px 40px;background:#fcfcfb}
+.rp-ring{width:190px;height:190px;flex:none}.rp-hero h1{font-size:clamp(26px,3.6vw,40px);line-height:1.15;letter-spacing:-.02em;max-width:640px}.rp-hero p{color:var(--mute);margin-top:10px}
+.rp-stats{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#fcfcfb}
+.rp-stats div{text-align:center;padding:22px 8px;border-left:1px solid var(--line)}.rp-stats div:first-child{border-left:0}.rp-stats b{display:block;font-size:19px}.rp-stats span{font-size:14px}
+.c-g{color:var(--g)}.c-a{color:var(--amber)}.c-r{color:var(--red)}
+.rp-two{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}.rp-two>div{padding:40px 36px}.rp-two>div+div{border-left:1px solid var(--line)}
+.rp-k{font-size:14px;color:var(--mute)}.rp-h{font-size:22px;letter-spacing:-.01em;margin:6px 0 18px;line-height:1.25}
+.rp-medal{display:flex;gap:14px;align-items:center;padding:7px 0;font-size:17px}.rp-medal i{width:30px;height:34px;border-radius:7px 7px 50% 50%;display:grid;place-items:center;font-size:13px;font-weight:700;font-style:normal;color:#fff;flex:none}
+.m1{background:linear-gradient(#f6d365,#d4a017)}.m2{background:linear-gradient(#e2e2e2,#9e9e9e)}.m3{background:linear-gradient(#e7b98a,#a86b3c)}.m4{background:#f0f0f0;color:#999!important}.rp-medal.you{font-weight:700}.rp-medal.you i{background:var(--dk)}
+.rp-crit{display:flex;gap:10px;align-items:center;background:#fdf1f0;color:var(--red);border-radius:999px;padding:11px 16px;margin-bottom:8px;font-weight:500}.rp-crit:before{content:"✕";width:20px;height:20px;border-radius:50%;background:var(--red);color:#fff;font-size:11px;display:grid;place-items:center;flex:none}
+.rp-sec{padding:56px 0;border-bottom:1px solid var(--line)}
+.rp-tbl{width:100%;border-collapse:collapse;margin-top:8px}.rp-tbl th{font-weight:400;color:var(--mute);font-size:14px;text-align:left;padding:10px 12px}.rp-tbl td{padding:16px 12px;border-top:1px dashed var(--line)}
+.rp-q{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px}.rp-pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:14px;color:var(--mute)}.rp-pill.top{color:var(--g);border-color:#cfe8d6}
+.rp-tbl details summary{cursor:pointer;color:var(--mute);font-size:14px;list-style:none}.rp-tbl details[open] summary{margin-bottom:6px}.rp-tbl details li{font-size:14px;margin-left:18px}
+.rp-split{display:grid;grid-template-columns:400px 1fr;gap:64px;align-items:start}.rp-split .l{position:sticky;top:90px}
+.rp-shot{margin-top:22px;border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.12);border:1px solid var(--line);background:#fff}.rp-shot .bar{height:22px;background:#f5f5f7;display:flex;gap:5px;align-items:center;padding:0 8px}.rp-shot .bar i{width:7px;height:7px;border-radius:50%;background:#d2d2d7}.rp-shot img{display:block;width:100%}
+.rp-g h4{font-size:17px;margin:26px 0 8px}.rp-g h4:first-child{margin-top:0}
+.rp-r{display:grid;grid-template-columns:22px 1fr;gap:12px;padding:9px 0}.rp-r i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;margin-top:3px}
+.rp-r i.good{background:#f1f1f1;color:#444}.rp-r i.fix{background:#fdecea;color:var(--red)}.rp-r i.unknown{background:#f1f1f1;color:#aaa}
+.rp-r b{font-weight:500;font-size:17px}.rp-r.fix b{color:var(--red)}.rp-r small{display:block;color:var(--mute);font-size:14px}.rp-r .u{color:#999;font-size:13px}
+.rp-gbp{margin-top:22px;border-radius:16px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.12);background:#fff}.rp-gbp .ph{display:grid;grid-template-columns:1fr 1fr;gap:3px;height:150px;background:#f2f2f2}.rp-gbp .ph img{width:100%;height:150px;object-fit:cover;display:block}
+.rp-gbp .t{padding:16px 18px}.rp-gbp b{font-size:19px}.rp-gbp small{display:block;color:var(--mute)}.rp-st{color:#f4b400;letter-spacing:1px}
+.rp-dark{background:#151515;color:#fff;padding:70px 0;text-align:center}.rp-dark h2{font-size:clamp(28px,4vw,44px);line-height:1.15;letter-spacing:-.02em}
+.rp-site{max-width:980px;margin:36px auto 0;border-radius:16px;overflow:hidden;background:#fff;color:var(--ink);text-align:left;box-shadow:0 0 120px rgba(255,255,255,.08)}
+.rp-site .bar{background:#2a2a2a;padding:9px 12px;display:flex;align-items:center;gap:7px}.rp-site .bar i{width:10px;height:10px;border-radius:50%;background:#555}.rp-site .bar span{flex:1;text-align:center;font-size:13px;color:#ddd;background:#1d1d1d;border-radius:8px;padding:4px}
+.rp-site nav{display:flex;justify-content:space-between;align-items:center;padding:16px 26px}.rp-site nav b{font-size:20px}.rp-site nav a{background:var(--dk);color:#fff;border-radius:999px;padding:9px 16px;font-size:14px;text-decoration:none}
+.rp-site .hero{position:relative;height:420px;background:#333 center/cover}.rp-site .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,rgba(0,0,0,.72))}
+.rp-site .hero div{position:absolute;left:28px;right:28px;bottom:26px;z-index:1;color:#fff}.rp-site .hero small{font-size:17px;font-weight:600}.rp-site .hero h3{font-size:clamp(28px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin-top:6px}
+.rp-site .row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:22px 26px}.rp-site .row div{background:var(--soft);border-radius:12px;padding:16px;font-size:14px}.rp-site .row b{display:block;font-size:16px;margin-bottom:4px}
+.rp-note{color:#9a9a9a;font-size:13px;margin-top:14px}
+.rp-price{background:#f6f2ec;text-align:center;padding:64px 20px}.rp-price h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.02em}.rp-price p{color:var(--mute);margin-top:8px}
+.rp-big{display:inline-block;margin-top:22px;background:var(--dk);color:#fff;border-radius:999px;padding:16px 70px;font-weight:600;text-decoration:none}
+.rp-inc{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:30px}.rp-inc div{border:1px solid var(--line);border-radius:16px;padding:24px}.rp-inc b{display:block;margin:14px 0 6px;font-size:17px}.rp-inc span{color:#3a3a3c;font-size:15px}.rp-inc em{font-style:normal;width:40px;height:40px;border-radius:10px;background:#f6f2ec;display:grid;place-items:center;font-size:19px}
+.rp-list{margin-top:20px;border-top:1px solid var(--line)}.rp-list div{display:grid;grid-template-columns:300px 1fr;padding:18px 4px;border-bottom:1px solid var(--line)}.rp-list b{font-weight:600}.rp-list b:before{content:"✓";color:#777;margin-right:12px;font-size:13px}
+.rp-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:24px}.rp-steps>div{background:var(--soft);border-radius:18px;padding:22px 24px 26px;min-height:170px;display:flex;flex-direction:column;justify-content:space-between}
+.rp-steps .n{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}.rp-steps .n i{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600;font-style:normal}.rp-steps b{font-size:22px;font-weight:500;color:#555;line-height:1.2}.rp-steps b span{color:var(--ink)}
+.rp-faq details{border-bottom:1px solid var(--line);padding:20px 4px}.rp-faq summary{cursor:pointer;font-size:19px;font-weight:500;list-style:none;display:flex;justify-content:space-between}.rp-faq summary:after{content:"+";font-size:24px;font-weight:300}.rp-faq details[open] summary:after{content:"–"}.rp-faq p{margin-top:12px;color:#3a3a3c;max-width:760px}
+.rp-claim{max-width:560px;margin:0 auto;background:var(--soft);border-radius:20px;padding:26px}.rp-claim form{display:grid;gap:10px;margin-top:14px}.rp-claim input[type=text],.rp-claim input[type=email],.rp-claim input[type=tel]{font:inherit;padding:14px;border:1px solid #c7c7cc;border-radius:12px;width:100%}
+.rp-claim button{background:var(--dk);color:#fff;border:0;border-radius:999px;padding:15px;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer}.rp-claim .consent{font-size:13px;color:var(--mute);display:flex;gap:8px}
+.rp-ok{background:#e6f4ea;color:var(--g);padding:12px 14px;border-radius:12px;margin-top:12px}.rp-err{background:#fde8e7;color:var(--red);padding:12px 14px;border-radius:12px;margin-top:12px}
+.rp-foot{text-align:center;color:var(--mute);font-size:13px;padding:30px 20px 50px}
+@media(max-width:860px){.rp-hero{flex-direction:column;gap:18px;text-align:center}.rp-stats{grid-template-columns:repeat(2,1fr)}.rp-stats div{border-left:0;border-top:1px solid var(--line)}
+.rp-two,.rp-split,.rp-inc,.rp-steps{grid-template-columns:1fr}.rp-two>div+div{border-left:0;border-top:1px solid var(--line)}.rp-two>div{padding:30px 20px}.rp-split{gap:24px}.rp-split .l{position:static}
+.rp-tabs{display:none}.rp-list div{grid-template-columns:1fr;gap:4px}.rp-site .hero{height:280px}.rp-site .row{grid-template-columns:1fr}.rp-tbl .hide{display:none}}`;
+
+function ring(score: number | null) {
+  const s = score ?? 0, r = 80, c = 2 * Math.PI * r, col = s >= 75 ? "#1e8e3e" : s >= 50 ? "#d4a017" : "#c5221f";
+  return `<svg class="rp-ring" viewBox="0 0 190 190" role="img" aria-label="Score ${score ?? "unknown"} of 100"><circle cx="95" cy="95" r="${r}" fill="none" stroke="#eee" stroke-width="16"/>
+<circle cx="95" cy="95" r="${r}" fill="none" stroke="${col}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${((c * s) / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 95 95)"/>
+<text x="95" y="108" text-anchor="middle" font-size="54" font-weight="700" fill="#1d1d1f">${score ?? "?"}</text><text x="95" y="132" text-anchor="middle" font-size="14" fill="#6e6e73">of 100</text></svg>`;
+}
+const ico = (s: Row["status"]) => `<i class="${s}">${s === "good" ? "✓" : s === "fix" ? "✕" : "?"}</i>`;
+const rows = (gs: Group[]) => `<div class="rp-g">${gs.map((g) => `<h4>${esc(g.title)}</h4>${g.rows.map((r) => `<div class="rp-r ${r.status}">${ico(r.status)}<div><b>${esc(r.label)}</b>${r.status === "fix" && r.why ? `<small>${esc(r.why)}</small>` : r.detail ? `<small>${esc(r.detail)}</small>` : ""}${r.status === "unknown" ? `<span class="u">Couldn't check</span>` : ""}</div></div>`).join("")}`).join("")}</div>`;
+const tally = (gs: Group[]) => { const all = gs.flatMap((g) => g.rows).filter((r) => r.status !== "unknown"); return { ok: all.filter((r) => r.status === "good").length, n: all.length }; };
+const tone = (ok: number, n: number) => (!n ? "" : ok / n >= 0.75 ? "c-g" : ok / n >= 0.5 ? "c-a" : "c-r");
+
+export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string; intro?: boolean } = {}) {
+  const d = r.detail, town = (r.city ?? "").split(",")[0]!.trim();
+  const web = websiteGroups(r);
+  const gbp: Group[] = [{ title: "Google profile", rows: r.score.checks.filter((c) => c.key !== "rank").map((c) => ({ label: c.label, status: c.status, detail: c.detail, why: `${c.detail}. ${c.fix}` })) }];
+  const tS = web ? tally(web.search) : { ok: 0, n: 0 }, tG = web ? tally(web.guest) : { ok: 0, n: 0 }, tL = tally(gbp);
+  const parts = [r.score.score != null ? r.score.score : null, tS.n ? Math.round((100 * tS.ok) / tS.n) : null, tG.n ? Math.round((100 * tG.ok) / tG.n) : null].filter((x): x is number => x != null);
+  // Overall: Google profile counts double (it's what decides the map pack); website halves fill the rest.
+  const overall = !parts.length ? null : !web ? (r.score.score != null ? Math.round(r.score.score * 0.8) : null) : Math.round((2 * (parts[0] ?? 0) + parts.slice(1).reduce((a, b) => a + b, 0)) / (parts.length + 1));
+  const primary = r.ranks[0];
+  const best = r.ranks.map((k) => k.position).filter((p): p is number => p != null).sort((a, b) => a - b)[0];
+  const ahead = primary ? (primary.position ? primary.position - 1 : primary.checked) : null;
+  const fixes: string[] = [];
+  if (!d.website) fixes.push("No website on your Google listing");
+  if (primary && (!primary.position || primary.position > 3)) fixes.push(`Not in Google's top 3 for "${primary.query}"`);
+  for (const c of r.score.checks) if (c.status === "fix" && c.key !== "rank" && c.key !== "website") fixes.push(c.label === "Number of reviews" ? "Fewer reviews than the businesses above you" : `${c.label}: ${c.detail}`);
+  if (web) for (const g of web.search.concat(web.guest)) for (const x of g.rows) if (x.status === "fix" && /town|Main headline|Description$|Phone|Mobile|Site loads|Secure/.test(x.label)) fixes.push(({ "Phone number": "Phone number not on your website", "Description": "No description for Google", "Main headline exists": "No main headline on your website", "Mobile-ready": "Website isn't set up for phones", "Secure (https)": "Website isn't secure (no https)", "Site loads": "Website didn't load" } as Record<string, string>)[x.label] ?? x.label);
+  const nIssues = (web ? web.search.concat(web.guest).flatMap((g) => g.rows).filter((x) => x.status === "fix").length : 0) + gbp[0]!.rows.filter((x) => x.status === "fix").length + (d.website ? 0 : 1);
+  const photo = (i: number) => (d.photos?.[i] ? `/score/${esc(token)}/photo/${i}` : null);
+  const rev = (d.reviewList ?? []).find((x) => (x.rating ?? 0) >= 4 && x.text.length > 30);
+  const label = d.primaryTypeLabel ?? "Local business";
+  const tabs = `<nav class="rp-tabs"><a class="on" href="#score">Score</a><a href="#website">New website</a><a href="#pricing">Pricing</a></nav>`;
+  const body = `<div class="rp">
+<header class="rp-nav"><a class="rp-logo" href="/score">${PIN}Readypin</a>${tabs}<a class="rp-cta" href="#claim">Fix it for me</a></header>
+<section class="rp-hero" id="score">${ring(overall)}<div>${o.firstName ? `<p style="margin:0 0 6px">Hi ${esc(o.firstName)}, we checked your Google listing.</p>` : ""}
+<h1>${esc(d.name)} has ${nIssues} issue${nIssues === 1 ? "" : "s"} holding it back on Google.</h1>
+<p>${primary ? (primary.position ? `You're #${primary.position} when people search "${esc(primary.query)}".` : `You're not in the top ${primary.checked} when people search "${esc(primary.query)}".`) : "We couldn't run a local search check this time."} We fix all of it for you, automatically.</p></div></section>
+<div class="rp-stats"><div><b>${best ? `#${best}` : primary ? "Not top 20" : "Unknown"}</b><span>Best local ranking</span></div><div><b class="c-r">${Math.min(fixes.length, 4)}</b><span>Critical issues</span></div>
+<div><b class="${tone(tS.ok, tS.n)}">${web && tS.n ? `${tS.ok}/${tS.n}` : d.website ? "Unknown" : "No site"}</b><span>Search listings</span></div><div><b class="${tone(tG.ok, tG.n)}">${web && tG.n ? `${tG.ok}/${tG.n}` : d.website ? "Unknown" : "No site"}</b><span>Customer experience</span></div>
+<div><b class="${tone(tL.ok, tL.n)}">${tL.ok}/${tL.n}</b><span>Google profile</span></div></div>
+<div class="rp-two"><div><div class="rp-k">Local rankings</div><h2 class="rp-h">${primary ? (ahead ? `${ahead} ${ahead === 1 ? "business is" : "businesses are"} ahead of you on Google` : "You're first on Google for this search") : "Local rankings"}</h2>
+${primary ? primary.top.map((t, i) => `<div class="rp-medal${t.id === d.id ? " you" : ""}"><i class="m${i + 1}">${i + 1}</i>${esc(t.name)}</div>`).join("") + (primary.position && primary.position <= 3 ? "" : `<div class="rp-medal you"><i>${primary.position ?? "–"}</i>${esc(d.name)} (you)</div>`) : `<p class="rp-k">Unknown</p>`}</div>
+<div><div class="rp-k">Critical issues</div><h2 class="rp-h">${fixes.length ? `${Math.min(fixes.length, 4)} critical issue${Math.min(fixes.length, 4) === 1 ? "" : "s"} costing you customers` : "No critical issues found"}</h2>${fixes.slice(0, 4).map((f) => `<div class="rp-crit">${esc(f)}</div>`).join("")}</div></div>
+${r.ranks.length ? `<section class="rp-sec"><div class="rp-w"><div class="rp-k">Where you show up</div><h2 class="rp-h">${best && best <= 3 ? "Where you rank in the searches that bring in customers" : "You're missing from the searches that bring in customers"}</h2>
+<table class="rp-tbl"><tr><th>Search</th><th>Google local results</th><th class="hide">Who's on top</th></tr>${r.ranks.map((k) => `<tr><td class="rp-q">“${esc(k.query.replace(/^./, (c) => c.toUpperCase()))}”</td><td><span class="rp-pill${k.position && k.position <= 3 ? " top" : ""}">${k.position ? `${k.position} of ${k.checked}` : `Outside top ${k.checked}`}</span></td>
+<td class="hide"><details><summary>Top 3 ▾</summary><ol>${k.top.map((t) => `<li>${esc(t.name)} · ${t.reviews.toLocaleString("en-US")} reviews</li>`).join("")}</ol></details></td></tr>`).join("")}</table>
+<p class="rp-k" style="margin-top:12px">From a Google search we ran on ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}. Results vary a little by where the searcher is.</p></div></section>` : ""}
+${web ? `<section class="rp-sec"><div class="rp-w rp-split"><div class="l"><div class="rp-k">Search results</div><h2 class="rp-h">${(() => { const m = web.search.flatMap((g) => g.rows).filter((x) => x.status === "fix").length; return m ? `Your website is missing ${m} signal${m === 1 ? "" : "s"} Google looks for.` : "Your website has the signals Google looks for."; })()}</h2>
+${r.site?.shot ? `<div class="rp-shot"><div class="bar"><i></i><i></i><i></i></div><img src="${r.site.shot}" alt="Your current homepage"></div>` : ""}</div>${rows(web.search)}</div></section>
+${web.guest.length ? `<section class="rp-sec"><div class="rp-w rp-split"><div class="l"><div class="rp-k">Customer experience</div><h2 class="rp-h">${(() => { const m = web.guest.flatMap((g) => g.rows).filter((x) => x.status === "fix").length; return m ? `Your website is missing ${m} thing${m === 1 ? "" : "s"} customers look for.` : "Your website has what customers look for."; })()}</h2>
+${photo(0) ? `<div class="rp-shot"><img src="${photo(0)}" alt="" style="height:240px;object-fit:cover" onerror="this.parentNode.remove()"></div>` : ""}</div>${rows(web.guest)}</div></section>` : ""}` : `<section class="rp-sec"><div class="rp-w"><div class="rp-k">Website</div><h2 class="rp-h">No website is linked on your Google listing.</h2><p>Businesses with a website linked get more calls and rank higher. Readypin builds you one (included).</p></div></section>`}
+<section class="rp-sec"><div class="rp-w rp-split"><div class="l"><div class="rp-k">Google profile</div><h2 class="rp-h">${(() => { const m = gbp[0]!.rows.filter((x) => x.status === "fix").length; return m ? `Your Google profile has ${m} thing${m === 1 ? "" : "s"} to fix before customers choose you.` : "Your Google profile has everything customers look for."; })()}</h2>
+<div class="rp-gbp">${photo(0) || photo(1) ? `<div class="ph">${[0, 1].map((i) => (photo(i) ? `<img src="${photo(i)}" alt="" onerror="this.hidden=true">` : "<span></span>")).join("")}</div>` : ""}<div class="t"><b>${esc(d.name)}</b><small>${esc(d.address ?? "")}</small>
+<small>${d.rating != null ? `<span class="rp-st">${"★".repeat(Math.round(d.rating))}</span> ${d.rating.toFixed(1)} · ` : ""}${d.reviews.toLocaleString("en-US")} reviews · ${esc(label)}</small></div></div></div>${rows(gbp)}</div></section>
+<section class="rp-dark" id="website"><div class="rp-w"><h2>This could be your new website.<br>Built to win on Google.<br>Live in minutes.</h2>
+<div class="rp-site"><div class="bar"><i></i><i></i><i></i><span>${esc(d.name)}</span></div><nav><b>${esc(d.name)}</b><a href="#claim">${d.phone ? `Call ${esc(d.phone)}` : "Contact us"}</a></nav>
+<div class="hero" style="${photo(0) ? `background-image:url('${photo(0)}')` : "background:linear-gradient(135deg,#14532d,#1e8e3e)"}"><div><small>${town ? `${esc(label)} in ${esc(town)}` : esc(label)}</small><h3>${esc(d.name)}</h3></div></div>
+<div class="row"><div><b>${d.rating != null ? `${d.rating.toFixed(1)} ★ on Google` : "Reviews"}</b>${d.reviews ? `${d.reviews.toLocaleString("en-US")} reviews from local customers` : "Your reviews, shown here as they come in"}</div>
+<div><b>Call or visit</b>${esc(d.phone ?? "Your phone number")}<br>${esc(d.address ?? "")}</div><div><b>What customers say</b>${rev ? `“${esc(rev.text.slice(0, 110))}${rev.text.length > 110 ? "…" : ""}” – ${esc(rev.author)}` : "Your best reviews, featured"}</div></div></div>
+<p class="rp-note">A preview made from your Google listing. You pick from 3 full designs when you start.</p></div></section>
+<section class="rp-price" id="pricing"><h2>$99/month. Nothing charged until Google verifies you.</h2><p>Website included. You keep ownership of your Google profile.</p><a class="rp-big" href="#claim">Start for free</a></section>
+<section class="rp-sec"><div class="rp-w"><h2 class="rp-h" style="text-align:center">Here's everything we do for you:</h2>
+<div class="rp-inc"><div><em>⌂</em><b>A website built for Google</b><span>Mobile-ready, with your town and services in all the places Google reads.</span></div><div><em>◎</em><b>Google profile, fully optimized</b><span>Categories, services, photos and a new post every week.</span></div><div><em>★</em><b>More reviews, every reply written</b><span>Simple review requests to happy customers, and a reply to every review.</span></div></div>
+<div class="rp-list">${INCLUDED.map(([h, t]) => `<div><b>${esc(h)}</b><span>${esc(t)}</span></div>`).join("")}</div></div></section>
+<section class="rp-sec"><div class="rp-w"><h2 class="rp-h" style="text-align:center">You can be set up in about 10 minutes.</h2>
+<div class="rp-steps"><div><div class="n"><i>1</i>~2 min</div><b>Website<br><span>picked</span></b></div><div><div class="n"><i>2</i>~5 min</div><b>A few questions<br><span>answered</span></b></div><div><div class="n"><i>3</i>~3 min</div><b>Google<br><span>verified</span></b></div></div>
+<div class="rp-faq" style="margin-top:44px"><h2 class="rp-h" style="text-align:center">Frequently asked questions</h2>
+<details open><summary>What is included?</summary><p>A website built around the searches people use in ${esc(town || "your town")}, plus ongoing work on your Google profile: categories, services, weekly posts, review requests and replies, and a monthly report of where you rank. It's a service: it runs on its own, you don't have to manage anything.</p></details>
+<details><summary>When am I charged?</summary><p>Nothing today. We save your card and the $99/month starts the day Google verifies your profile.</p></details>
+<details><summary>Do I keep my Google profile?</summary><p>Yes. You stay the owner. We're added as a manager so we can do the work.</p></details>
+<details><summary>Can you guarantee a #1 spot?</summary><p>No, and nobody honest can. Google decides. We do everything that gives you the best chance, and show you the results every month.</p></details>
+<details><summary>Is Readypin part of Google?</summary><p>No. Readypin is an independent service and is not affiliated with Google.</p></details></div></div></section>
+<section class="rp-sec" id="claim"><div class="rp-w"><div class="rp-claim"><h2 class="rp-h" style="margin-top:0">Fix ${esc(d.name)} on Google</h2><p class="rp-k">Tell us where to send your next step. It takes about 10 minutes.</p>
+${o.claimed ? `<p class="rp-ok">Thanks! We'll be in touch shortly with your next step.</p>` : `${o.error ? `<p class="rp-err">${esc(o.error)}</p>` : ""}<form method="post" action="/score/${esc(token)}#claim"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
+<input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
+<label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button>Start for free</button></form>`}</div></div></section>
+<p class="rp-foot">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))} from public Google and website data. Items marked "Couldn't check" aren't scored. Readypin is not affiliated with Google.</p></div>
+<script>(function(){var t=document.querySelectorAll(".rp-tabs a"),s=["score","website","pricing"].map(function(i){return document.getElementById(i)});addEventListener("scroll",function(){var k=0;s.forEach(function(e,i){if(e&&e.getBoundingClientRect().top<160)k=i});t.forEach(function(a,i){a.classList.toggle("on",i===k)})},{passive:true})})();</script>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(d.name)} Google score · Readypin</title><meta name="robots" content="noindex,nofollow"><style>html{scroll-behavior:smooth}body{margin:0}${RCSS}</style>${o.intro ? INTRO_HEAD : ""}</head><body>${o.intro ? introOverlay(token, r) : ""}${body}</body></html>`;
+}
+
 
 /* ---------- Research animation: a replay of the real data we just pulled, then the report. ---------- */
 const INTRO_HEAD = `<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
