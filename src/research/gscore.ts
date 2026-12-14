@@ -220,8 +220,44 @@ export async function scanSite(url: string): Promise<SiteScan> {
 }
 
 /** Run the full check for one Google place (about 3 Places calls). */
-export async function runScore(placeId: string): Promise<ScoreReport> {
+/**
+ * Who the free score is for (owner 2026-12-14): independent local service businesses and care homes.
+ * Skipped, before any search runs: restaurants and food places, chains (same name at 3+ places),
+ * very large businesses (1,000+ Google reviews), and places that aren't small businesses.
+ * Deterministic rules; a skipped business gets no report.
+ */
+const NOT_SMALL_BUSINESS = new Set(["hospital", "school", "primary_school", "secondary_school", "university", "local_government_office", "city_hall", "courthouse", "police", "fire_station", "post_office", "embassy", "bank", "atm", "supermarket", "grocery_store", "department_store", "shopping_mall", "warehouse_store", "gas_station", "park", "national_park", "church", "place_of_worship", "mosque", "synagogue", "hindu_temple", "airport", "train_station", "bus_station", "transit_station", "library", "museum", "tourist_attraction", "hotel", "lodging"]);
+const FOOD = /(^|_)restaurant$|^(food|cafe|coffee_shop|bakery|bar|pub|meal_takeaway|meal_delivery|ice_cream_shop|food_court|deli|sandwich_shop|dessert_shop|juice_shop|tea_house|bagel_shop|donut_shop|confectionery|brewery|winery)$/;
+export const MAX_FIT_REVIEWS = 1000;
+export class NotAFit extends Error {
+  constructor(public why: "food" | "big" | "chain" | "type", public bizName: string) { super(`not a fit: ${why}`); this.name = "NotAFit"; }
+}
+/** Checks that need no extra Google call (from the listing details). */
+export function fitFromDetail(d: Pick<PlaceDetail, "name" | "primaryType" | "types" | "reviews">): NotAFit | null {
+  const primary = d.primaryType ?? "";
+  if (FOOD.test(primary) || d.types.some((t) => /(^|_)restaurant$/.test(t))) return new NotAFit("food", d.name);
+  if (NOT_SMALL_BUSINESS.has(primary)) return new NotAFit("type", d.name);
+  if (d.reviews >= MAX_FIT_REVIEWS) return new NotAFit("big", d.name);
+  return null;
+}
+// Franchise locations are often "Brand of Town" or "Brand - Town": compare the brand part.
+const norm = (x: string) => x.toLowerCase().split(/\s+(?:of|-|–|\|)\s+|,/)[0]!.replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").replace(/\b(the|llc|inc|co)\b/g, "").replace(/\s+/g, " ").trim();
+/** Chain check: a search for the brand name within ~30 miles; 3+ listings with the same name = chain. */
+export async function isChain(name: string, lat?: number | null, lng?: number | null): Promise<boolean> {
+  const n0 = name.split(/\s+(?:of|-|–|\|)\s+/i)[0]!;
+  const b = await places("places:searchText", { method: "POST", fields: "places.displayName", body: JSON.stringify({ textQuery: n0, pageSize: 20,
+    ...(lat != null && lng != null ? { locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } } } : {}) }) });
+  const n = norm(name);
+  return n.length > 0 && (b.places ?? []).filter((p: any) => norm(p.displayName?.text ?? "") === n).length >= 3;
+}
+
+export async function runScore(placeId: string, o: { fit?: boolean } = {}): Promise<ScoreReport> {
   const detail = await placeDetail(placeId);
+  if (o.fit) {
+    const nf = fitFromDetail(detail);
+    if (nf) throw nf;
+    if (await isChain(detail.name, detail.lat, detail.lng).catch(() => false)) throw new NotAFit("chain", detail.name);
+  }
   const city = cityOf(detail.address);
   const keywords = keywordsFor(detail);
   const ranks: RankResult[] = [];
@@ -235,10 +271,11 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
 }
 
 /** Cached per place for 7 days. */
-export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
+export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null, o: { fit?: boolean } = {}): Promise<{ token: string; report: ScoreReport }> {
   const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 5 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  if (hit && o.fit) { const nf = fitFromDetail(hit.report.detail); if (nf) throw nf; }
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
-  const report = await runScore(placeId);
+  const report = await runScore(placeId, o);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
   await pool.query(`INSERT INTO gscores(token, place_id, prospect_id, score, report) VALUES ($1,$2,$3,$4,$5)`, [token, placeId, prospectId, report.score.score, JSON.stringify(report)]);
   return { token, report };

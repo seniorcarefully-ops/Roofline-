@@ -680,13 +680,14 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
           const G = await import("../research/gscore.js");
           try {
-            if (direct) { const { token } = await G.scoreFor(pool, place); return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` }); }
+            if (direct) { const { token } = await G.scoreFor(pool, place, null, { fit: true }); return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` }); }
             const cands = await G.findBusiness(q.name, q.city);
             if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, notFound: true, error: "We couldn't find that business on Google. Try the name exactly as customers see it, or a nearby town." }), undefined, nf);
             if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);
-            const { token } = await G.scoreFor(pool, place);
+            const { token } = await G.scoreFor(pool, place, null, { fit: true });
             return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` });
           } catch (e) {
+            if (e instanceof Error && e.name === "NotAFit") return send(res, 200, P.scoreLanding({ ...q, notAFit: (e as any).bizName || q.name || "this business" }), undefined, nf);
             console.error("google score failed:", e instanceof Error ? e.message : e);
             const blocked = e instanceof Error && e.name === "SpendBlocked";
             return send(res, 200, P.scoreLanding({ ...q, notFound: blocked, error: blocked ? "The free check is paused right now. Leave your details below and we'll send your score." : "Google didn't answer just now. Please try again in a minute." }), undefined, nf);

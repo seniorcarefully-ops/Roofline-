@@ -70,11 +70,12 @@ export function botCheck(b: URLSearchParams, now = Date.now()): "ok" | "bot" | "
   return "ok";
 }
 
-export function scoreLanding(o: { error?: string; name?: string; city?: string; notFound?: boolean; thanks?: boolean } = {}) {
+export function scoreLanding(o: { error?: string; name?: string; city?: string; notFound?: boolean; thanks?: boolean; notAFit?: string } = {}) {
   if (o.thanks) return page("Thanks", `<h1>Thanks! We're on it.</h1><p class="sub">We'll email you shortly with your next step to get ${esc(o.name || "your business")} on Google.</p>`);
   return page("Free Google profile score", `<h1>How likely is Google to show your business?</h1>
 <p class="sub">Free in 30 seconds. We check your Google listing against the businesses Google shows above you, and tell you exactly what to fix.</p>
 ${o.error ? `<p class="err">${esc(o.error)}</p>` : ""}
+${o.notAFit ? `<div class="cta" style="margin-top:16px"><b>This check isn't a fit for ${esc(o.notAFit)}.</b><p class="sub" style="margin-top:6px">It's built for independent local service businesses and care homes, so we don't run it for restaurants, chains or large businesses. Checking a different business? Search below.</p></div>` : ""}
 ${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</b><p class="sub" style="margin-top:6px">That's what we fix. Readypin creates your Google listing and builds your website. Nothing is charged until Google verifies you.</p>
 <form method="post" action="/score"><input type="hidden" name="action" value="nolisting"><input type="hidden" name="name" value="${esc(o.name)}"><input type="hidden" name="city" value="${esc(o.city)}">
 <input type="text" name="who" placeholder="Your name" required maxlength="80" autocomplete="name"><input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
