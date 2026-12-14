@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { asReadypin } from "../costs/meter.js";
 import type pg from "pg";
 import { createCheckout } from "../billing/checkout.js";
 import { handleEvent, verifyWebhook } from "../billing/events.js";
@@ -75,6 +76,11 @@ function llmsTxt(b: any, origin: string) {
 
 export function createApp(pool: pg.Pool) {
   return createServer(async (req, res) => {
+    // Readypin pages may spend while Roofline spending is frozen (owner 2026-12-14).
+    if (/^\/(score|start)(\/|$)/.test(new URL(req.url ?? "/", "http://x").pathname)) return asReadypin(() => handle(req, res));
+    return handle(req, res);
+  });
+  async function handle(req: IncomingMessage, res: ServerResponse) {
     try {
       const url = new URL(req.url ?? "/", "http://x");
       // HEAD (uptime monitors, link checkers) = GET without a body; Node drops the body itself. Not for personal
@@ -946,7 +952,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       console.error("request failed:", e instanceof Error ? e.message : e);
       if (!res.headersSent) send(res, 500, messagePage(FALLBACK_BRAND, "Something went wrong", "Something went wrong.", "Please try again in a moment."));
     }
-  });
+  }
 }
 
 /** A form post is ours when it comes from our main address or from the address the visitor is on (same-origin). */

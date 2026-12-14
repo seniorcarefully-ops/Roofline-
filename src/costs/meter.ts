@@ -1,4 +1,9 @@
 import type pg from "pg";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** Readypin work (owner 2026-12-14: Roofline stays frozen, Readypin may keep spending within budget). */
+const brandCtx = new AsyncLocalStorage<"readypin">();
+export const asReadypin = <T>(fn: () => T): T => brandCtx.run("readypin", fn);
 
 /**
  * Cost meter + growth-scaled budgets ("always profitable").
@@ -87,16 +92,18 @@ export async function checkBudgets(p: pg.Pool) {
  * Cached for 60s so it adds no real latency. With no database (unit tests) it allows.
  */
 export class SpendBlocked extends Error { constructor(v: Vendor, why: string) { super(`spending blocked for ${v}: ${why}`); this.name = "SpendBlocked"; } }
-const guardCache = new Map<Vendor, { at: number; ok: boolean; why: string }>();
+const guardCache = new Map<string, { at: number; ok: boolean; why: string }>();
 export async function spendGuard(v: Vendor) {
   if (!pool) return;
-  const hit = guardCache.get(v);
+  const rp = brandCtx.getStore() === "readypin";
+  const key = `${v}:${rp ? "rp" : "all"}`;
+  const hit = guardCache.get(key);
   let st = hit && Date.now() - hit.at < 60_000 ? hit : null;
   if (!st) {
-    const frozen = await pool.query(`SELECT spend_frozen FROM settings`).then((r) => !!r.rows[0]?.spend_frozen).catch(() => true);
+    const frozen = await pool.query(`SELECT spend_frozen FROM settings`).then((r) => !!r.rows[0]?.spend_frozen && !rp).catch(() => true);
     const ok = !frozen && await withinBudget(pool, v).catch(() => false);
     st = { at: Date.now(), ok, why: frozen ? "owner froze spending" : "monthly budget used up" };
-    guardCache.set(v, st);
+    guardCache.set(key, st);
   }
   if (!st.ok) throw new SpendBlocked(v, st.why);
 }
