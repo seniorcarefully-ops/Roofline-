@@ -15,7 +15,7 @@ export interface PlaceDetail {
   rating: number | null; reviews: number; hasHours: boolean; photoCount: number; // Places returns at most 10 photos
   newestReviewAt: string | null; status: string | null; mapsUrl: string | null;
   // For the research animation (optional: older stored reports don't have them).
-  lat?: number | null; lng?: number | null; summary?: string | null; photos?: string[];
+  lat?: number | null; lng?: number | null; summary?: string | null; photos?: string[]; hoursText?: string[];
   reviewList?: { author: string; rating: number | null; text: string; when: string | null }[];
 }
 /** What we read on their homepage. null fields = not found or couldn't load. */
@@ -63,8 +63,9 @@ export async function placeDetail(id: string): Promise<PlaceDetail> {
     address: p.formattedAddress ?? null, phone: p.nationalPhoneNumber ?? null, website: p.websiteUri ?? null,
     rating: p.rating ?? null, reviews: p.userRatingCount ?? 0, hasHours: !!p.regularOpeningHours?.periods?.length,
     photoCount: (p.photos ?? []).length, newestReviewAt: times.length ? times[times.length - 1] : null, status: p.businessStatus ?? null, mapsUrl: p.googleMapsUri ?? null,
+    hoursText: (p.regularOpeningHours?.weekdayDescriptions ?? []).map((x: any) => String(x)).slice(0, 7),
     lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null, summary: p.editorialSummary?.text ?? null,
-    photos: (p.photos ?? []).map((x: any) => String(x.name ?? "")).filter((n: string) => /^places\/[^/]+\/photos\/[\w-]+$/.test(n)).slice(0, 6),
+    photos: (p.photos ?? []).map((x: any) => String(x.name ?? "")).filter((n: string) => /^places\/[^/]+\/photos\/[\w-]+$/.test(n)).slice(0, 10),
     reviewList: (p.reviews ?? []).slice(0, 5).map((r: any) => ({ author: String(r.authorAttribution?.displayName ?? "A Google user").slice(0, 60), rating: r.rating ?? null,
       text: String(r.text?.text ?? r.originalText?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 240), when: r.relativePublishTimeDescription ?? null })).filter((r: any) => r.text),
   };
@@ -191,12 +192,12 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
   const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
   if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 3 };
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 4 };
 }
 
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
-  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 3 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 4 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");

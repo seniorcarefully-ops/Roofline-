@@ -479,6 +479,16 @@ export function nicheOf(r: ScoreReport): string {
   return "local";
 }
 export async function scoreSite(r: ScoreReport, token: string, origin: string): Promise<string> {
+  const kind = nicheOf(r);
+  if (kind !== "roofing") {
+    const d = r.detail, { renderLocal } = await import("../build/local.js");
+    const label = d.primaryTypeLabel && !/^(health|store|establishment|point of interest|service)$/i.test(d.primaryTypeLabel) ? d.primaryTypeLabel : null;
+    return renderLocal({ kind: kind as "food" | "care" | "shop" | "local", name: d.name, category: label ?? (kind === "care" ? "Adult family home" : null),
+      town: (r.city ?? "").split(",")[0]!.trim() || null, address: d.address, phone: d.phone, mapsUrl: d.mapsUrl, hours: d.hoursText ?? [],
+      rating: d.rating, reviewCount: d.reviews, summary: d.summary ?? null, formNote: "Preview: this form becomes active when the site goes live.",
+      reviews: (d.reviewList ?? []).map((x) => ({ author: x.author, rating: x.rating ?? 0, text: x.text, when: x.when ?? "" })),
+      photos: (d.photos ?? []).map((_, i) => `${origin}/score/${token}/photo/${i}`) });
+  }
   const { renderRidge } = await import("../build/render.js");
 
   const live = { rating: r.detail.rating, count: r.detail.reviews, mapsUrl: r.detail.mapsUrl,
