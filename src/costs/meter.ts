@@ -22,6 +22,9 @@ export const RATES = {
   placesSearch: Number(process.env.RATE_PLACES_SEARCH_CENTS ?? 3.2),
   placesAutocomplete: Number(process.env.RATE_PLACES_AUTOCOMPLETE_CENTS ?? 0.3),
   placesDetails: Number(process.env.RATE_PLACES_DETAILS_CENTS ?? 2.5),
+  placesPhoto: Number(process.env.RATE_PLACES_PHOTO_CENTS ?? 0.7),
+  /** Text Search asking for place IDs only: Google's free "Essentials (IDs Only)" tier. */
+  placesIdsOnly: 0,
   sms: Number(process.env.RATE_SMS_CENTS ?? 1.2),
 };
 

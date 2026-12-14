@@ -32,10 +32,10 @@ export interface Score { score: number | null; checks: Check[]; known: number; p
 const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri,location,editorialSummary";
 const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount,places.location";
 
-async function places(path: string, init: RequestInit & { fields: string }) {
+async function places(path: string, init: RequestInit & { fields: string; rate?: "placesSearch" | "placesDetails" | "placesPhoto" | "placesIdsOnly" }) {
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": init.fields };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
-  const m = await import("../costs/meter.js"); await m.spendGuard("google"); m.meter("google", m.RATES.placesSearch, "google score");
+  const m = await import("../costs/meter.js"); await m.spendGuard("google"); m.meter("google", m.RATES[init.rate ?? "placesSearch"], "google score");
   const res = await fetch(`https://places.googleapis.com/v1/${path}`, { ...init, headers });
   const body: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Places ${res.status}: ${body?.error?.message ?? "error"}`);
@@ -58,7 +58,7 @@ export async function findBusiness(name: string, city: string) {
 }
 
 export async function placeDetail(id: string): Promise<PlaceDetail> {
-  const p = await places(`places/${encodeURIComponent(id)}`, { method: "GET", fields: DETAIL_FIELDS });
+  const p = await places(`places/${encodeURIComponent(id)}`, { method: "GET", fields: DETAIL_FIELDS, rate: "placesDetails" });
   const times = (p.reviews ?? []).map((r: any) => r.publishTime).filter(Boolean).sort();
   return {
     id: p.id, name: p.displayName?.text ?? "", primaryType: p.primaryType ?? null, primaryTypeLabel: p.primaryTypeDisplayName?.text ?? null, types: p.types ?? [],
@@ -88,7 +88,7 @@ export async function gridRank(placeId: string, query: string, lat: number, lng:
   const dLat = spacingMiles / 69, dLng = spacingMiles / (69 * Math.cos((lat * Math.PI) / 180));
   const pts = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ lat: lat + y * dLat, lng: lng + x * dLng })));
   const points = await Promise.all(pts.map(async (p) => {
-    const b = await places("places:searchText", { method: "POST", fields: "places.id", body: JSON.stringify({ textQuery: query, pageSize: 20,
+    const b = await places("places:searchText", { method: "POST", fields: "places.id", rate: "placesIdsOnly", body: JSON.stringify({ textQuery: query, pageSize: 20,
       locationBias: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: 2500 } } }) }).catch(() => null);
     if (!b) return { ...p, position: null as number | null, failed: true };
     const i = (b.places ?? []).findIndex((x: any) => x.id === placeId);
@@ -260,10 +260,17 @@ export async function scoreProspects(pool: pg.Pool, limit = 60) {
 }
 
 /** A short-lived public image URL for one listing photo (Places photo media; no key reaches the browser). */
+const photoCache = new Map<string, { uri: string; at: number }>();
+const PHOTO_TTL = 6 * 3_600_000;
 export async function photoUrl(name: string, width = 900): Promise<string | null> {
   if (!/^places\/[^/]+\/photos\/[\w-]+$/.test(name)) return null;
-  const b = await places(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, { method: "GET", fields: "photoUri" });
-  return typeof b.photoUri === "string" && /^https:\/\//.test(b.photoUri) ? b.photoUri : null;
+  // Repeat views of a report reuse the photo link for a few hours instead of paying Google again.
+  const key = `${name}@${width}`, hit = photoCache.get(key);
+  if (hit && Date.now() - hit.at < PHOTO_TTL) return hit.uri;
+  const b = await places(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, { method: "GET", fields: "photoUri", rate: "placesPhoto" });
+  const uri = typeof b.photoUri === "string" && /^https:\/\//.test(b.photoUri) ? b.photoUri : null;
+  if (uri) { if (photoCache.size > 5000) photoCache.clear(); photoCache.set(key, { uri, at: Date.now() }); }
+  return uri;
 }
 
 /**
