@@ -227,6 +227,8 @@ export async function scanSite(url: string): Promise<SiteScan> {
  * Deterministic rules; a skipped business gets no report.
  */
 const NOT_SMALL_BUSINESS = new Set(["hospital", "school", "primary_school", "secondary_school", "university", "local_government_office", "city_hall", "courthouse", "police", "fire_station", "post_office", "embassy", "bank", "atm", "supermarket", "grocery_store", "department_store", "shopping_mall", "warehouse_store", "gas_station", "park", "national_park", "church", "place_of_worship", "mosque", "synagogue", "hindu_temple", "airport", "train_station", "bus_station", "transit_station", "library", "museum", "tourist_attraction", "hotel", "lodging"]);
+/** Too broad to judge on alone in the type-ahead (e.g. "school" also tags tutors); the full check still uses the primary type. */
+const LOOSE_TYPES = new Set(["school", "park", "lodging", "tourist_attraction"]);
 const FOOD = /(^|_)restaurant$|^(food|cafe|coffee_shop|bakery|bar|pub|meal_takeaway|meal_delivery|ice_cream_shop|food_court|deli|sandwich_shop|dessert_shop|juice_shop|tea_house|bagel_shop|donut_shop|confectionery|brewery|winery)$/;
 export const MAX_FIT_REVIEWS = 1000;
 export class NotAFit extends Error {
@@ -251,6 +253,14 @@ export async function isChain(name: string, lat?: number | null, lng?: number | 
   return n.length > 0 && (b.places ?? []).filter((p: any) => norm(p.displayName?.text ?? "") === n).length >= 3;
 }
 
+/** Verdicts from the type-ahead, so a pick of a skipped business is refused without any Google call. */
+const skipSeen = new Map<string, { why: NotAFit["why"]; name: string; at: number }>();
+function rememberSkip(id: string, why: NotAFit["why"], name: string) { if (skipSeen.size > 20000) skipSeen.clear(); skipSeen.set(id, { why, name, at: Date.now() }); }
+export function knownSkip(id: string): NotAFit | null {
+  const h = skipSeen.get(id);
+  return h && Date.now() - h.at < 86_400_000 ? new NotAFit(h.why, h.name) : null;
+}
+
 export async function runScore(placeId: string, o: { fit?: boolean } = {}): Promise<ScoreReport> {
   const detail = await placeDetail(placeId);
   if (o.fit) {
@@ -273,6 +283,7 @@ export async function runScore(placeId: string, o: { fit?: boolean } = {}): Prom
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null, o: { fit?: boolean } = {}): Promise<{ token: string; report: ScoreReport }> {
   const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 5 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  if (o.fit) { const ks = knownSkip(placeId); if (ks) throw ks; }
   if (hit && o.fit) { const nf = fitFromDetail(hit.report.detail); if (nf) throw nf; }
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId, o);
@@ -324,8 +335,16 @@ export async function suggestBusinesses(input: string, near: { lat: number; lng:
   const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", { method: "POST", headers, body: JSON.stringify(body) });
   const b: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Places ${res.status}: ${b?.error?.message ?? "error"}`);
-  return (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean).slice(0, 5)
-    .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? "") }));
+  const list = (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean)
+    .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? ""), types: (p.types ?? []) as string[] }));
+  // Fit, from what the suggestions already tell us (no extra Google call): type, and the same brand 3+ times = chain.
+  const brands = new Map<string, number>();
+  for (const x of list) { const k = norm(x.name); if (k) brands.set(k, (brands.get(k) ?? 0) + 1); }
+  return list.slice(0, 5).map((x: { id: string; name: string; address: string; types: string[] }) => {
+    const skip: NotAFit["why"] | null = x.types.some((t) => FOOD.test(t)) ? "food" : x.types.some((t) => NOT_SMALL_BUSINESS.has(t) && !LOOSE_TYPES.has(t)) ? "type" : (brands.get(norm(x.name)) ?? 0) >= 3 ? "chain" : null;
+    if (skip) rememberSkip(x.id, skip, x.name);
+    return { id: x.id, name: x.name, address: x.address, ...(skip ? { skip } : {}) };
+  });
 }
 
 /** Small above-the-fold screenshot of their homepage (JPEG data URI), or null. 20 seconds max. */

@@ -83,6 +83,7 @@ ${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</
 <form class="find" method="post" action="/score">${botFields()}<label for="n">Business name</label><input id="n" type="text" name="name" required maxlength="120" value="${esc(o.name)}" autocomplete="organization">
 <label for="c">Town or city <span style="font-weight:400;color:var(--mute)">(only if your business isn&#39;t in the list)</span></label><input id="c" type="text" name="city" required maxlength="80" value="${esc(o.city)}" placeholder="Spokane, WA">
 <button class="btn">Check my score</button></form>
+<div class="cta" id="nofit" hidden style="margin-top:16px"><b></b><p class="sub" style="margin-top:6px">It's built for independent local service businesses and care homes, so we don't run it for restaurants, chains or large businesses. Checking a different business? Search again.</p></div>
 <form id="pickf" method="post" action="/score" hidden>${botFields()}<input type="hidden" name="action" value="pick"><input type="hidden" name="place" id="pickp"></form>
 <style>.ac{position:relative}.ac ul{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;list-style:none;background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
 .ac li{padding:10px 12px;border-radius:10px;cursor:pointer}.ac li b{display:block;font-weight:600}.ac li small{color:var(--mute);font-size:14px}.ac li.on,.ac li:hover{background:var(--soft)}</style>
@@ -90,8 +91,8 @@ ${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</
 var ul=document.createElement("ul");ul.hidden=true;ul.setAttribute("role","listbox");w.appendChild(ul);n.setAttribute("autocomplete","off");n.setAttribute("aria-autocomplete","list");
 var sess=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)),items=[],cur=-1,timer,seq=0;
 function E(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function draw(){ul.innerHTML=items.map(function(x,i){return '<li role="option" data-i="'+i+'" class="'+(i===cur?"on":"")+'"><b>'+E(x.name)+'</b><small>'+E(x.address)+'</small></li>'}).join("");ul.hidden=!items.length}
-function pick(i){var x=items[i];if(!x)return;n.value=x.name;ul.hidden=true;document.getElementById("pickp").value=x.id;document.getElementById("pickf").submit()}
+function draw(){ul.innerHTML=items.map(function(x,i){return '<li role="option" data-i="'+i+'" class="'+(i===cur?"on":"")+'"><b>'+E(x.name)+'</b><small>'+E(x.address)+(x.skip?' · <em>Not a fit for this check</em>':'')+'</small></li>'}).join("");ul.hidden=!items.length}
+function pick(i){var x=items[i];if(!x)return;if(x.skip){ul.hidden=true;var m=document.getElementById("nofit");m.querySelector("b").textContent="This check isn\u2019t a fit for "+x.name+".";m.hidden=false;return}n.value=x.name;ul.hidden=true;document.getElementById("pickp").value=x.id;document.getElementById("pickf").submit()}
 n.addEventListener("input",function(){clearTimeout(timer);var q=n.value.trim();if(q.length<2){items=[];draw();return}
  timer=setTimeout(function(){var my=++seq;fetch("/score/suggest?q="+encodeURIComponent(q)+"&s="+sess).then(function(r){return r.json()}).then(function(l){if(my!==seq)return;items=l||[];cur=-1;draw()}).catch(function(){})},220)});
 n.addEventListener("keydown",function(e){if(ul.hidden)return;if(e.key==="ArrowDown"){cur=Math.min(cur+1,items.length-1);draw();e.preventDefault()}else if(e.key==="ArrowUp"){cur=Math.max(cur-1,0);draw();e.preventDefault()}else if(e.key==="Enter"&&cur>=0){e.preventDefault();pick(cur)}else if(e.key==="Escape"){ul.hidden=true}});
