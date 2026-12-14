@@ -25,7 +25,7 @@ const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRat
 async function places(path: string, init: RequestInit & { fields: string }) {
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": init.fields };
   if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
-  const m = await import("../costs/meter.js"); m.meter("google", m.RATES.placesSearch, "google score");
+  const m = await import("../costs/meter.js"); await m.spendGuard("google"); m.meter("google", m.RATES.placesSearch, "google score");
   const res = await fetch(`https://places.googleapis.com/v1/${path}`, { ...init, headers });
   const body: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Places ${res.status}: ${body?.error?.message ?? "error"}`);

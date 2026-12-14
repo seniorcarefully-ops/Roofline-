@@ -100,3 +100,15 @@ describe("score search misses", () => {
     expect((await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'readypin_nolisting'`)).rows[0].n).toBe(1);
   });
 });
+
+describe("spending guard", () => {
+  it("blocks paid Google calls when the owner freezes spending, and the score page says so", async () => {
+    const M = await import("../src/costs/meter.js");
+    M.setMeterPool(pool);
+    await pool.query(`UPDATE settings SET spend_frozen = true`); M._resetSpendGuard();
+    try {
+      await expect(M.spendGuard("google")).rejects.toThrow(/owner froze spending/);
+      expect(await (await post("/score", { name: "Acme", city: "Spokane" })).text()).toContain("paused right now");
+    } finally { await pool.query(`UPDATE settings SET spend_frozen = false`); M._resetSpendGuard(); }
+  });
+});

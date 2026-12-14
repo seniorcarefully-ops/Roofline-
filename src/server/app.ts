@@ -649,7 +649,8 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             return send(res, 303, "", "text/plain", { Location: `/score/${token}` });
           } catch (e) {
             console.error("google score failed:", e instanceof Error ? e.message : e);
-            return send(res, 200, P.scoreLanding({ ...q, error: "Google didn't answer just now. Please try again in a minute." }), undefined, nf);
+            const blocked = e instanceof Error && e.name === "SpendBlocked";
+            return send(res, 200, P.scoreLanding({ ...q, notFound: blocked, error: blocked ? "The free check is paused right now. Leave your details below and we'll send your score." : "Google didn't answer just now. Please try again in a minute." }), undefined, nf);
           }
         }
         const row = (await pool.query(`SELECT g.token, g.report, g.claimed_at, g.prospect_id, p.contact_first_name FROM gscores g LEFT JOIN prospects p ON p.id = g.prospect_id WHERE g.token = $1`, [scm[1]])).rows[0];

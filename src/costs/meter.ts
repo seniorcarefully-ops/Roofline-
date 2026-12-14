@@ -78,3 +78,25 @@ export async function checkBudgets(p: pg.Pool) {
   }
   return report;
 }
+
+/**
+ * Hard spending guard, checked BEFORE every paid call (Claude, Google Places, Twilio texts).
+ * Refuses when the owner has frozen spending (settings.spend_frozen) or the vendor's monthly
+ * allowance is used up. Unlike withinBudget (daily job only), this covers the web app too.
+ * Cached for 60s so it adds no real latency. With no database (unit tests) it allows.
+ */
+export class SpendBlocked extends Error { constructor(v: Vendor, why: string) { super(`spending blocked for ${v}: ${why}`); this.name = "SpendBlocked"; } }
+const guardCache = new Map<Vendor, { at: number; ok: boolean; why: string }>();
+export async function spendGuard(v: Vendor) {
+  if (!pool) return;
+  const hit = guardCache.get(v);
+  let st = hit && Date.now() - hit.at < 60_000 ? hit : null;
+  if (!st) {
+    const frozen = await pool.query(`SELECT spend_frozen FROM settings`).then((r) => !!r.rows[0]?.spend_frozen).catch(() => true);
+    const ok = !frozen && await withinBudget(pool, v).catch(() => false);
+    st = { at: Date.now(), ok, why: frozen ? "owner froze spending" : "monthly budget used up" };
+    guardCache.set(v, st);
+  }
+  if (!st.ok) throw new SpendBlocked(v, st.why);
+}
+export const _resetSpendGuard = () => guardCache.clear();
