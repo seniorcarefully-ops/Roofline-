@@ -337,11 +337,11 @@ export async function suggestBusinesses(input: string, near: { lat: number; lng:
   if (!res.ok) throw new Error(`Places ${res.status}: ${b?.error?.message ?? "error"}`);
   const list = (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean)
     .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? ""), types: (p.types ?? []) as string[] }));
-  // Fit, from what the suggestions already tell us (no extra Google call): type, and the same brand 3+ times = chain.
+  // Fit, from what the suggestions already tell us (no extra Google call): type, and the same brand 2+ times in one short list = chain.
   const brands = new Map<string, number>();
   for (const x of list) { const k = norm(x.name); if (k) brands.set(k, (brands.get(k) ?? 0) + 1); }
   return list.slice(0, 5).map((x: { id: string; name: string; address: string; types: string[] }) => {
-    const skip: NotAFit["why"] | null = x.types.some((t) => FOOD.test(t)) ? "food" : x.types.some((t) => NOT_SMALL_BUSINESS.has(t) && !LOOSE_TYPES.has(t)) ? "type" : (brands.get(norm(x.name)) ?? 0) >= 3 ? "chain" : null;
+    const skip: NotAFit["why"] | null = x.types.some((t) => FOOD.test(t)) ? "food" : x.types.some((t) => NOT_SMALL_BUSINESS.has(t) && !LOOSE_TYPES.has(t)) ? "type" : (brands.get(norm(x.name)) ?? 0) >= 2 ? "chain" : null;
     if (skip) rememberSkip(x.id, skip, x.name);
     return { id: x.id, name: x.name, address: x.address, ...(skip ? { skip } : {}) };
   });
