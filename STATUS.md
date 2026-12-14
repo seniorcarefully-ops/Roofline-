@@ -43,6 +43,12 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 - Reviewer now scrolls the page and waits for every image before judging.
 - Open: map embed shows blank in this sandbox; verify once publicly hosted.
 
+## Roofline stopped (owner decision 2026-12-14, over budget)
+- Owner: "Stop roofline. I don't want to spend anymore." Only Readypin tools are used from now on.
+- Render cron `roofline-daily` (crn-dbvrq8mi0phs73aval20) SUSPENDED 2026-12-14. No discovery, audits, AI site builds, Places/Google calls, Instantly queueing or nightly Google scores. Do not resume without owner approval. Note: the Readypin steps (readypinVerify, reminders, googleScores) lived in the same job and are paused too; give Readypin its own small job before it has customers.
+- Outreach stays paused. Web service stays up (it serves Readypin pages: /start, /score, hooks).
+- Still billing until the owner cancels (owner-only): Instantly plan and the Cole/micah mailboxes, Render cron plan (suspended services may still bill on Render's plan rules), Twilio number, domains.
+
 ## Google profile score (built 2026-12-12, not deployed)
 - `/score`: free public check (business name + town -> pick listing -> report). Readypin brand, "not affiliated with Google".
 - Report `/score/<token>`: 0-100 score from public Google Places data only (rank position in 2 local searches, reviews vs top 3 competitors, rating, review recency, website, hours, phone, photos, category). Review replies and posts are shown as "unknown" and not scored. Searches-to-win keyword chips (typical phrasings, no search volumes). Claim form (name, email, optional mobile, consent) alerts the owner; the hands-off next step (manager access to their existing profile) needs Google API approval.
