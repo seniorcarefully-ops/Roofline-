@@ -45,7 +45,7 @@ export function anthropicCents(u: { input_tokens?: number; output_tokens?: numbe
 /** Record a cost. Never throws: metering must not break the work it measures. */
 export function meter(vendor: Vendor, cents: number, what: string) {
   if (!pool || !(cents > 0)) return;
-  pool.query(`INSERT INTO cost_ledger(vendor, cents, what) VALUES ($1,$2,$3)`, [vendor, cents, what]).catch(() => {});
+  pool.query(`INSERT INTO cost_ledger(vendor, cents, what) VALUES ($1,$2,$3)`, [vendor, cents, brandCtx.getStore() === "readypin" ? `readypin: ${what}` : what]).catch(() => {});
 }
 
 export async function monthlyRevenueCents(p: pg.Pool) {
@@ -58,6 +58,13 @@ export async function monthlyRevenueCents(p: pg.Pool) {
 export async function spendThisMonth(p: pg.Pool) {
   const rows = (await p.query(`SELECT vendor, sum(cents)::float8 c FROM cost_ledger WHERE created_at >= date_trunc('month', now()) GROUP BY vendor`)).rows;
   return Object.fromEntries(rows.map((r) => [r.vendor, Number(r.c)])) as Partial<Record<Vendor, number>>;
+}
+
+/** Readypin's own Google allowance (owner 2026-12-14: $50/month), counted on Readypin's searches only. */
+export const READYPIN_GOOGLE_CENTS = Number(process.env.READYPIN_GOOGLE_BUDGET ?? 5000);
+async function readypinGoogleOk(p: pg.Pool) {
+  const c = Number((await p.query(`SELECT coalesce(sum(cents),0)::float8 c FROM cost_ledger WHERE vendor = 'google' AND what LIKE 'readypin:%' AND created_at >= date_trunc('month', now())`)).rows[0].c);
+  return c < READYPIN_GOOGLE_CENTS;
 }
 
 /** Is discretionary (prospecting) spend allowed right now for this vendor? */
@@ -101,7 +108,7 @@ export async function spendGuard(v: Vendor) {
   let st = hit && Date.now() - hit.at < 60_000 ? hit : null;
   if (!st) {
     const frozen = await pool.query(`SELECT spend_frozen FROM settings`).then((r) => !!r.rows[0]?.spend_frozen && !rp).catch(() => true);
-    const ok = !frozen && await withinBudget(pool, v).catch(() => false);
+    const ok = !frozen && await (rp && v === "google" ? readypinGoogleOk(pool) : withinBudget(pool, v)).catch(() => false);
     st = { at: Date.now(), ok, why: frozen ? "owner froze spending" : "monthly budget used up" };
     guardCache.set(key, st);
   }
