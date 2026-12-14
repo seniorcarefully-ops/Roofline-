@@ -15,6 +15,7 @@ export const setMeterPool = (p: pg.Pool) => { pool ??= p; };
 export const RATES = {
   opusIn: 4 / 1e6 * 100, opusOut: 20 / 1e6 * 100, opusCacheRead: 0.2 / 1e6 * 100, opusCacheWrite: 5 / 1e6 * 100,
   placesSearch: Number(process.env.RATE_PLACES_SEARCH_CENTS ?? 3.2),
+  placesAutocomplete: Number(process.env.RATE_PLACES_AUTOCOMPLETE_CENTS ?? 0.3),
   placesDetails: Number(process.env.RATE_PLACES_DETAILS_CENTS ?? 2.5),
   sms: Number(process.env.RATE_SMS_CENTS ?? 1.2),
 };

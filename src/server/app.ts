@@ -616,17 +616,44 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         return send(res, 200, ok === null ? page(`<h2>Unsubscribe</h2><p>Stop review request emails?</p><form method=post><button style="font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#111827;color:#fff">Unsubscribe</button></form>`)
           : page(ok ? "<h2>You're unsubscribed.</h2><p>You won't get these emails again.</p>" : "<h2>Done.</h2><p>This link is no longer active.</p>"), undefined, { "Cache-Control": "no-store" });
       }
+      if (url.pathname === "/score/suggest" && req.method === "GET") {
+        const { clientIp, limited } = await import("./ratelimit.js");
+        const q = (url.searchParams.get("q") ?? "").trim();
+        if (q.length < 2 || limited("suggest", clientIp(req))) return send(res, 200, "[]", "application/json", { "Cache-Control": "no-store" });
+        const lat = Number(req.headers["cf-iplatitude"]), lng = Number(req.headers["cf-iplongitude"]);
+        const near = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : null;
+        const G = await import("../research/gscore.js");
+        const list = await G.suggestBusinesses(q, near, url.searchParams.get("s") ?? undefined).catch((e) => { console.error("score suggest failed:", e instanceof Error ? e.message : e); return []; });
+        return send(res, 200, JSON.stringify(list), "application/json", { "Cache-Control": "no-store" });
+      }
+      const ssm = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/site$/);
+      if (ssm && req.method === "GET") {
+        const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [ssm[1]])).rows[0];
+        if (!r) return send(res, 404, "Not found", "text/plain");
+        const P = await import("./score.js");
+        const proto = String(req.headers["x-forwarded-proto"] ?? "https").split(",")[0];
+        return send(res, 200, await P.scoreSite(r.report, ssm[1]!, `${proto}://${req.headers.host}`), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+      }
+      const sph = url.pathname.match(/^\/score\/([A-Za-z0-9_-]{12,40})\/photo\/(\d)$/);
+      if (sph && req.method === "GET") {
+        const r = (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [sph[1]])).rows[0];
+        const name = r?.report?.detail?.photos?.[Number(sph[2])];
+        const G = await import("../research/gscore.js");
+        const u = name ? await G.photoUrl(name).catch(() => null) : null;
+        return u ? send(res, 302, "", "text/plain", { Location: u, "Cache-Control": "private, max-age=3000" }) : send(res, 404, "Not found", "text/plain");
+      }
       const scm = url.pathname.match(/^\/score(?:\/([A-Za-z0-9_-]{12,40}))?\/?$/);
       if (scm) {
         const P = await import("./score.js");
         const nf = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
-        if (req.method === "POST") { const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain"); }
+        if (req.method === "POST") { const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain"); }
         if (!scm[1]) {
           if (req.method !== "POST") return send(res, 200, P.scoreLanding(), undefined, nf);
           const b = new URLSearchParams(await readBody(req, 4_000));
           const q = { name: (b.get("name") ?? "").trim().slice(0, 120), city: (b.get("city") ?? "").trim().slice(0, 80) };
           const place = (b.get("place") ?? "").trim();
-          if (!q.name || !q.city) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
+          const direct = b.get("action") === "pick" && /^[A-Za-z0-9_-]{10,300}$/.test(place);
+          if (!direct && (!q.name || !q.city)) return send(res, 200, P.scoreLanding({ ...q, error: "Enter your business name and town." }), undefined, nf);
           if (b.get("action") === "nolisting") {
             const who = (b.get("who") ?? "").trim().slice(0, 80), email = (b.get("email") ?? "").trim().toLowerCase().slice(0, 120), phone = (b.get("phone") ?? "").trim().slice(0, 30);
             if (!who || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || b.get("consent") !== "yes") return send(res, 200, P.scoreLanding({ ...q, notFound: true, error: "Add your name, a valid email, and tick the box." }), undefined, nf);
@@ -642,11 +669,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
           const G = await import("../research/gscore.js");
           try {
+            if (direct) { const { token } = await G.scoreFor(pool, place); return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` }); }
             const cands = await G.findBusiness(q.name, q.city);
             if (!place) return send(res, 200, cands.length ? P.pickPage(cands, q) : P.scoreLanding({ ...q, notFound: true, error: "We couldn't find that business on Google. Try the name exactly as customers see it, or a nearby town." }), undefined, nf);
             if (!cands.some((c: { id: string }) => c.id === place)) return send(res, 200, P.scoreLanding({ ...q, error: "Please pick your business from the list." }), undefined, nf);
             const { token } = await G.scoreFor(pool, place);
-            return send(res, 303, "", "text/plain", { Location: `/score/${token}` });
+            return send(res, 303, "", "text/plain", { Location: `/score/${token}?intro=1` });
           } catch (e) {
             console.error("google score failed:", e instanceof Error ? e.message : e);
             const blocked = e instanceof Error && e.name === "SpendBlocked";
@@ -670,7 +698,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           }
           return send(res, 303, "", "text/plain", { Location: `/score/${row.token}` });
         }
-        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at }), undefined, nf);
+        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at, intro: url.searchParams.get("intro") === "1" && !row.claimed_at }), undefined, nf);
       }
       const stm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})(?:\/site\/(\d{1,3})\/(\d))?\/?$/);
       if (stm) {
@@ -686,7 +714,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const here = `/start/${f.token}`;
         if (req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const b = new URLSearchParams(await readBody(req, 8_000));
           const a = b.get("action");
           if (a === "round" && f.step === "site") {
@@ -742,13 +770,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
         if (url.pathname === "/owner/code" && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const sid = await O.ownerUseCode(pool, new URLSearchParams(await readBody(req, 2_000)).get("code") ?? "");
           if (!sid) return send(res, 200, O.ownerLoginPage(true, true), undefined, { "Cache-Control": "no-store" });
           return send(res, 303, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (url.pathname === "/owner/login" && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL).catch(() => {});
           return send(res, 200, O.ownerLoginPage(true), undefined, { "Cache-Control": "no-store" });
         }
@@ -761,13 +789,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         const sm = url.pathname.match(/^\/owner\/stop\/(\d+)$/);
         if (sm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await (await import("../owner/review.js")).stopProspect(pool, Number(sm[1]));
           return send(res, 303, "", "text/plain", { Location: "/owner#sent" });
         }
         const cm = url.pathname.match(/^\/owner\/call\/(\d+)$/);
         if (cm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const f = new URLSearchParams(await readBody(req, 4_000));
           const C = await import("../owner/calls.js");
           if (f.get("action") === "build") await C.requestBuild(pool, Number(cm[1]));
@@ -776,13 +804,13 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const vm = url.pathname.match(/^\/owner\/start\/(\d+)\/verified$/);
         if (vm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           await (await import("../readypin/start.js")).markVerified(pool, Number(vm[1]), "owner");
           return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#signups" });
         }
         const pm = url.pathname.match(/^\/owner\/phone\/(\d+)$/);
         if (pm && req.method === "POST") {
-          const o = req.headers.origin; if (o && o !== new URL(APP_BASE_URL).origin) return send(res, 403, "Forbidden", "text/plain");
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const dec = new URLSearchParams(await readBody(req, 2_000)).get("decision");
           if (dec === "send" || dec === "skip") await (await import("../owner/phonereview.js")).decideMismatch(pool, Number(pm[1]), dec);
           return send(res, 303, "", "text/plain", { Location: "/owner#phones" });
@@ -919,4 +947,9 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (!res.headersSent) send(res, 500, messagePage(FALLBACK_BRAND, "Something went wrong", "Something went wrong.", "Please try again in a moment."));
     }
   });
+}
+
+/** A form post is ours when it comes from our main address or from the address the visitor is on (same-origin). */
+function sameSite(origin: string, req: { headers: Record<string, unknown> }) {
+  try { const o = new URL(origin); return o.origin === new URL(APP_BASE_URL).origin || o.host === String(req.headers.host ?? ""); } catch { return false; }
 }

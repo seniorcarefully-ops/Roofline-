@@ -142,7 +142,8 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   if (b.facts?.years) chips.push(`<span class="chip">${CHECK}${b.facts.years}+ years</span>`);
   else if (b.facts?.founded) chips.push(`<span class="chip">${CHECK}Since ${b.facts.founded}</span>`);
   for (const c of certs) chips.push(`<span class="chip">${CHECK}${esc(c)}</span>`);
-  const quoteSvcs = [...b.services.slice(0, 5), "Something else"];
+  const K = W.site.kind ?? "estimate";
+  const quoteSvcs = K === "estimate" ? [...b.services.slice(0, 5), "Something else"] : K === "tour" ? ["Schedule a visit", "A question"] : ["A question", "Something else"];
   // "Free" only when the business itself says so on its own site.
   const freeEst = HL.some((h) => /free (estimate|quote|inspection)/i.test(h)) || (b.services ?? []).some((x) => /free/i.test(x));
   const live = !!opts.leadUrl;
@@ -152,12 +153,12 @@ export function renderRidge(input: import("./brief.js").BuildBriefInput, brand: 
   // Same wording as leadConsent() (stored with each lead as proof of what the person agreed to).
   const consent = live ? `<p class="qnote">By sending this, you agree that ${name} may call or text you about your request and your job, including one request to review ${name} after the work is done. Reply STOP to opt out of texts. We don't share your information.</p>` : "";
   const quoteCard = `<form id="quote" class="quote" ${formAttrs(".qnote")}>${trap}
-<h3>${freeEst ? "Get a free estimate" : "Request an estimate"}</h3><p class="qs">What do you need?</p>
+<h3>${K === "tour" ? "Schedule a visit" : K === "visit" ? "Send us a message" : freeEst ? "Get a free estimate" : "Request an estimate"}</h3><p class="qs">${K === "estimate" ? "What do you need?" : "What's this about?"}</p>
 <div class="opts">${quoteSvcs.map((x, i) => `<label><input type="radio" name="service" value="${esc(x)}"${i === 0 ? " checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div>
 <input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
 <input name="phone" placeholder="Phone" autocomplete="tel" inputmode="tel" aria-label="Phone">
-<input name="zip" placeholder="ZIP code" autocomplete="postal-code" inputmode="numeric" aria-label="ZIP code">
-<button class="btn" type="submit">${freeEst ? "Get my free estimate" : "Request my estimate"}</button>
+${K === "estimate" ? `<input name="zip" placeholder="ZIP code" autocomplete="postal-code" inputmode="numeric" aria-label="ZIP code">` : ""}
+<button class="btn" type="submit">${K === "tour" ? "Request a visit" : K === "visit" ? "Send message" : freeEst ? "Get my free estimate" : "Request my estimate"}</button>
 ${live ? consent : `<p class="qnote">Preview: this form becomes active when the site goes live.</p>`}</form>`;
   const why: string[] = [];
   if (showReviews) why.push(`Rated ${rating!.toFixed(1)} stars by ${count} customers on Google`);
@@ -168,7 +169,7 @@ ${live ? consent : `<p class="qnote">Preview: this form becomes active when the 
   // Their own license claims repeat the verified license line above; skip them when we have L&I data.
   for (const h of b.facts?.highlights ?? []) if (!(lic && /licen[sc]/i.test(h))) why.push(esc(h));
   if (city) why.push(`Based in ${city}`);
-  why.push("Straight answers and a clear estimate before work starts");
+  why.push(K === "tour" ? "Visits welcome. Call to set up a time." : K === "visit" ? "Easy to find, easy to reach" : "Straight answers and a clear estimate before work starts");
   why.splice(7);
 
   const reviewCards = showReviews && opts.live?.reviews.length
@@ -176,17 +177,18 @@ ${live ? consent : `<p class="qnote">Preview: this form becomes active when the 
 <figcaption>${r.photo ? `<img src="${esc(r.photo)}" alt="" width="36" height="36" loading="lazy" referrerpolicy="no-referrer">` : `<span class="av">${esc(r.author.slice(0, 1))}</span>`}<span>${r.authorUrl ? `<a href="${esc(r.authorUrl)}" rel="noopener nofollow">${esc(r.author)}</a>` : esc(r.author)}<small>${esc(r.when)} · Google</small></span></figcaption></figure>`).join("")
     : "";
 
-  const area = b.serviceArea.length ? `Serving ${esc(b.serviceArea.join(", "))}.` : city ? `Based in ${city}. Call to confirm we cover your address.` : "Call to confirm we cover your address.";
+  const area = K !== "estimate" ? (b.serviceArea.length ? `Serving ${esc(b.serviceArea.join(", "))}.` : city ? `Find us in ${city}.` : "Call us for directions.") : b.serviceArea.length ? `Serving ${esc(b.serviceArea.join(", "))}.` : city ? `Based in ${city}. Call to confirm we cover your address.` : "Call to confirm we cover your address.";
   const mapQ = encodeURIComponent(`${b.businessName}${b.city ? ", " + b.city : ""}`);
   const hours = b.hours?.length ? `<ul class="hours">${b.hours.map((h) => {
     const [d, ...t] = h.split(": "); return `<li><span>${esc(d ?? "")}</span><span>${esc(t.join(": ").replace(/ | /g, " "))}</span></li>`; }).join("")}</ul>` : "";
 
   const faqs: [string, string][] = [
-    ["How do I get an estimate?", tel ? `Call ${phone} or send a request with the form on this page.` : "Send a request with the form on this page."],
-    ["Do you work in my area?", area],
+    ...(K === "estimate" ? [["How do I get an estimate?", tel ? `Call ${phone} or send a request with the form on this page.` : "Send a request with the form on this page."], ["Do you work in my area?", area]] as [string, string][]
+      : K === "tour" ? [["Can I visit?", tel ? `Yes. Call ${phone} or send a message with the form on this page to set up a time.` : "Yes. Send a message with the form on this page to set up a time."], ["Where are you?", area]] as [string, string][]
+      : [["How do I reach you?", tel ? `Call ${phone} or send a message with the form on this page.` : "Send a message with the form on this page."], ["Where are you?", area]] as [string, string][]),
     ...(lic ? [["Are you licensed?", `Yes. Washington contractor license #${esc(lic.number)}${lic.bonded && lic.insured ? ", bonded and insured" : ""}. You can verify it with Washington L&amp;I.`] as [string, string]] : []),
     ...(b.hours?.length ? [["When can I reach you?", "Our hours are listed on this page. Leave a message after hours and we'll get back to you."] as [string, string]] : []),
-    ["What happens after I reach out?", "We'll talk through what you're seeing, take a look, and give you a clear estimate before any work starts."],
+    ...(K === "estimate" ? [["What happens after I reach out?", "We'll talk through what you're seeing, take a look, and give you a clear estimate before any work starts."] as [string, string]] : []),
   ];
 
   // SEO/AEO: structured data search engines and AI assistants read (business card + FAQ answers).
@@ -210,7 +212,7 @@ ${live ? consent : `<p class="qnote">Preview: this form becomes active when the 
 ${live ? "" : `<meta name="robots" content="noindex, nofollow">`}
 ${sp ? `<title>${esc(sp.name)}${city ? ` in ${city}` : ""} | ${name}</title>
 <meta name="description" content="${esc(sp.intro.slice(0, 155))}">` : `<title>${name}${city ? ` | ${esc(T)} in ${city}` : ` | ${esc(T)}`}</title>
-<meta name="description" content="${name}: ${esc(W.trade)}${city ? ` in ${city}` : ""}.${phone ? ` Call ${phone} for an estimate.` : ""}">`}
+<meta name="description" content="${name}: ${esc(W.trade)}${city ? ` in ${city}` : ""}.${phone ? ` Call ${phone}${K === "estimate" ? " for an estimate" : ""}.` : ""}">`}
 ${live && opts.siteUrl ? `<link rel="canonical" href="${esc(opts.siteUrl + (sp ? `/services/${opts.servicePage}` : "/"))}">` : ""}
 <meta property="og:type" content="website"><meta property="og:title" content="${sp ? `${esc(sp.name)} | ${name}` : name}">
 <meta property="og:description" content="${esc(sp ? sp.intro.slice(0, 155) : `${shown}: ${W.trade}${city ? ` in ${city}` : ""}.`)}">${hero ? `<meta property="og:image" content="${esc(photoUrl(hero, 1200, 630))}">` : ""}
@@ -459,8 +461,8 @@ body{padding-bottom:84px}
 <div class="trust"><div class="wrap">${cityShort ? `<span class="lic">Serving ${cityShort} & nearby</span>` : ""}${has247 ? `<span><b>24/7</b> emergency service</span>` : ""}${hasFinancing ? `<span class="lic">Financing available</span>` : ""}${lic ? `<span class="lic">WA license #${esc(lic.number)}</span>` : ""}${showReviews ? `<span><b>${rating!.toFixed(1)}★</b> ${count} Google reviews</span>` : ""}${tel ? `<span>Call <b>${phone}</b></span>` : ""}</div></div>
 <header><div class="wrap">
 ${logoHtml}
-<nav><a href="#services">Services</a><a href="#about">About</a>${showReviews ? `<a href="#reviews">Reviews</a>` : ""}<a href="#area">Service area</a><a href="#faq">FAQ</a></nav>
-${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class="btn" href="#estimate">Get an estimate</a>`}
+<nav>${(b as any).hidden?.includes("services") ? "" : `<a href="#services">Services</a>`}<a href="#about">About</a>${showReviews ? `<a href="#reviews">Reviews</a>` : ""}<a href="#area">${K === "estimate" ? "Service area" : "Location"}</a><a href="#faq">FAQ</a></nav>
+${tel ? `<a class="btn" href="${tel}">${PHONE}<span>Call</span></a>` : `<a class="btn" href="#estimate">${K === "estimate" ? "Get an estimate" : "Contact us"}</a>`}
 </div></header>
 <main id="top">
 <div class="hero">${img(hero, 1800, 1100, "", false)}<div class="wrap">
@@ -487,7 +489,7 @@ ${sp.faq.length ? `<div class="faq">${sp.faq.map((f) => `<details open><summary>
 <div class="ph">${img(about, 1000, 1250)}</div>
 <div><span class="kicker">${E("about.kicker", `Why ${name}`)}</span><h2>${E("about.title", "Local, accountable, easy to reach.")}</h2>${tx["about.text"] ? `<p>${esc(tx["about.text"])}</p>` : (E("about.text", ""), "")}
 <ul class="ticks">${why.map((w) => `<li>${CHECK}<span>${w}</span></li>`).join("")}</ul>
-${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : `<a class="btn" href="#estimate">Request an estimate</a>`}</div>
+${tel ? `<a class="btn" href="${tel}">${PHONE}Call ${phone}</a>` : `<a class="btn" href="#estimate">${K === "tour" ? "Schedule a visit" : K === "visit" ? "Send us a message" : "Request an estimate"}</a>`}</div>
 </div></section>
 ${secs?.story?.text ? `<section id="story"><div class="wrap story${secs.story.photo ? "" : " solo"}">${secs.story.photo ? `<div class="story-img"><img src="${esc(secs.story.photo)}?v=1" alt="" loading="lazy" decoding="async"></div>` : ""}
 <div><span class="kicker">${E("story.kicker", "Our story")}</span><h2>${esc(secs.story.title || "How we got started")}</h2>${secs.story.text.split(/\n{2,}|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x.trim())}</p>`).join("")}</div></div></section>` : ""}
@@ -510,9 +512,9 @@ ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
 <li><h3>${E("steps.3.title", "Clear estimate")}</h3><p>${E("steps.3.text", "You get a clear estimate before any work starts. No pressure.")}</p></li>
 </ol></div></section>
 <section id="area" class="soft"><div class="wrap">
-<div class="head"><div><span class="kicker">${E("area.kicker", "Service area")}</span><h2>${E("area.title", cityShort ? `Serving ${cityShort} & nearby` : "Where we work")}</h2></div><p>${area}</p></div>
+<div class="head"><div><span class="kicker">${E("area.kicker", K === "estimate" ? "Service area" : "Location")}</span><h2>${E("area.title", K !== "estimate" ? (cityShort ? `Find us in ${cityShort}` : "Find us") : cityShort ? `Serving ${cityShort} & nearby` : "Where we work")}</h2></div><p>${area}</p></div>
 <div class="area"><iframe class="map" title="Map of ${name}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${mapQ}&amp;z=11&amp;output=embed"></iframe>
-<div class="panel">${hours ? `<h3>Hours</h3>${hours}` : ""}<h3>Talk to us</h3>${tel ? `<a class="btn" href="${tel}" style="width:100%">${PHONE}${phone}</a>` : `<a class="btn" href="#estimate" style="width:100%">Request an estimate</a>`}</div></div>
+<div class="panel">${hours ? `<h3>Hours</h3>${hours}` : ""}<h3>Talk to us</h3>${tel ? `<a class="btn" href="${tel}" style="width:100%">${PHONE}${phone}</a>` : `<a class="btn" href="#estimate" style="width:100%">${K === "estimate" ? "Request an estimate" : "Contact us"}</a>`}</div></div>
 </div></section>
 <section id="faq"><div class="wrap">
 <div class="head"><div><span class="kicker">${E("faq.kicker", "FAQ")}</span><h2>${E("faq.title", "Good questions")}</h2></div></div>
@@ -520,12 +522,12 @@ ${reviewCards ? `<div class="revs">${reviewCards}</div>` : ""}
   ...((b as any).faqExtra ?? []).map((f: any) => [esc(f.q), esc(f.a)])].filter(([q, a]) => q && a).map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}</div>
 </div></section>
 <section id="estimate" class="final">${img(ctaBg, 1800, 1000)}<div class="wrap">
-<div><span class="kicker" style="color:var(--accentl)">${E("estimate.kicker", "Free to ask")}</span><h2>${E("estimate.title", esc(W.site.ctaHeadline))}</h2><p>${E("estimate.intro", "Send a few details and the best way to reach you.")}${tel ? ` Or call <a href="${tel}" style="color:#fff">${phone}</a>.` : ""}</p></div>
+<div><span class="kicker" style="color:var(--accentl)">${E("estimate.kicker", K === "estimate" ? "Free to ask" : "Get in touch")}</span><h2>${E("estimate.title", esc(W.site.ctaHeadline))}</h2><p>${E("estimate.intro", "Send a few details and the best way to reach you.")}${tel ? ` Or call <a href="${tel}" style="color:#fff">${phone}</a>.` : ""}</p></div>
 <form ${live ? `data-lead="${esc(opts.leadUrl!)}"` : `data-preview="true" onsubmit="event.preventDefault();this.querySelector('.note').textContent='This is a preview, so the form is not active yet. Please call instead.'"`}>${trap}
-<h3>Request an estimate</h3>
+<h3>${K === "tour" ? "Schedule a visit" : K === "visit" ? "Send us a message" : "Request an estimate"}</h3>
 <input name="name" placeholder="Your name" autocomplete="name" aria-label="Your name">
 <input name="phone" placeholder="Phone" autocomplete="tel" aria-label="Phone">
-<input name="address" placeholder="Property address" autocomplete="street-address" aria-label="Property address">
+${K === "estimate" ? `<input name="address" placeholder="Property address" autocomplete="street-address" aria-label="Property address">` : ""}
 <textarea name="msg" rows="3" placeholder="${esc(W.site.msgPlaceholder)}" aria-label="${esc(W.site.msgPlaceholder)}"></textarea>
 <button class="btn" type="submit">Send request</button>
 ${live ? consent.replace('class="qnote"', 'class="note"') : `<p class="note">Preview: this form becomes active when the site goes live.</p>`}
@@ -533,7 +535,7 @@ ${live ? consent.replace('class="qnote"', 'class="note"') : `<p class="note">Pre
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${name}${lic ? ` · WA contractor license #${esc(lic.number)}` : ""}</span>${tel ? `<a href="${tel}">${phone}</a>` : ""}
 ${credits.some((p) => p.author) ? `<span class="cr">Photos: ${credits.filter((p) => p.author).filter((p, i, a) => a.findIndex((q) => q.author === p.author) === i).map((p) => `<a href="${esc(p.authorUrl)}?utm_source=roofline&amp;utm_medium=referral" rel="noopener">${esc(p.author)}</a>`).join(", ")} on <a href="https://unsplash.com/?utm_source=roofline&amp;utm_medium=referral" rel="noopener">Unsplash</a></span>` : ""}${live ? `<a class="owner" href="https://rooflinewebsites.com/login" rel="nofollow">Owner login</a>` : ""}</div></footer>
-${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${freeEst ? "Free estimate" : "Get estimate"}</a></div>
+${tel ? `<div id="call-now" aria-hidden="true"><a class="btn" href="${tel}" tabindex="-1">${PHONE}Call now</a><a class="btn alt" href="#quote" tabindex="-1">${K === "tour" ? "Visit" : K === "visit" ? "Message" : freeEst ? "Free estimate" : "Get estimate"}</a></div>
 <script>(function(){var b=document.getElementById("call-now"),c=document.querySelector(".hero");if(!b||!c||!("IntersectionObserver" in window))return;
 new IntersectionObserver(function(e){var on=!e[0].isIntersecting;b.classList.toggle("on",on);b.setAttribute("aria-hidden",on?"false":"true");b.querySelectorAll("a").forEach(function(a){a.tabIndex=on?0:-1;});}).observe(c);})();</script>` : ""}
 ${live ? `<script>(function(){var u=${JSON.stringify(opts.leadUrl!.replace("/l/", "/t/"))};if(window.self!==window.top||!navigator.sendBeacon)return;

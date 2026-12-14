@@ -1,5 +1,5 @@
 <title>Readypin home page</title>
-<meta name="claude:search" content="Home page for Readypin, a service that sets up and manages a Google Business Profile and a website for new local businesses for $99 a month. Big, airy Apple-style landing page: a name-and-town box that personalizes two phone mockups showing the business invisible on a map search and then listed, why it matters, three steps, one price, questions and a closing call to action.">
+<meta name="claude:search" content="Home page for Readypin, a service that sets up and manages a Google Business Profile and a website for new local businesses for $99 a month. Big, airy Apple-style landing page: a name-and-town box that personalizes two phone mockups showing the business invisible on a map search and then listed, why it matters, a carousel of placeholder owner testimonials, three steps, one price, questions and a closing call to action.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* VOICE calm, confident product page like Apple
@@ -72,6 +72,22 @@ details p{color:var(--mute);margin-top:12px}
 footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
 footer.band{padding-block:40px}
 footer .in{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between}
+.tst-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.arr{display:flex;gap:10px}
+.arr button{width:52px;height:52px;border-radius:50%;border:0;background:#e8e8ed;color:var(--ink);font-size:20px;cursor:pointer}
+.arr button:hover{background:#dcdce1}
+.track{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-top:clamp(36px,4vw,56px);padding-bottom:4px}
+.track::-webkit-scrollbar{display:none}
+.tcard{flex:0 0 min(100%,1040px);scroll-snap-align:start;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);background:var(--soft);border-radius:32px;padding:clamp(16px,1.6vw,20px)}
+.tcard .txt{display:flex;flex-direction:column;padding:clamp(20px,3vw,48px)}
+.tcard q{display:block;font-size:clamp(24px,2.6vw,34px);font-weight:700;letter-spacing:-.025em;line-height:1.15;quotes:"\201C" "\201D"}
+.tcard .who{color:var(--mute);margin-top:22px;font-size:18px}
+.stats{display:flex;gap:36px;margin-top:auto;padding-top:48px}
+.stats b{display:block;font-size:clamp(30px,3vw,40px);letter-spacing:-.03em;line-height:1}
+.stats span{font-size:15px;color:var(--mute);font-weight:600}
+.photo{border-radius:24px;min-height:clamp(260px,32vw,480px);background:#e8e8ed;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:15px;font-weight:600}
+.ph-tag{align-self:flex-start;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:#fff3cd;color:#7a5c00;border-radius:980px;padding:5px 11px;margin-bottom:20px}
+@media(max-width:760px){.tcard{grid-template-columns:1fr}.photo{min-height:220px;order:-1}.arr button{width:44px;height:44px}.stats{gap:24px}}
 @media(max-width:760px){.three{grid-template-columns:1fr}.phones{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ph{border-radius:30px;padding:7px}.scr{border-radius:24px;height:360px}.srch{margin:10px;font-size:12px}.gone,.card{padding:12px}.gone b,.card b{font-size:15px}.gone{font-size:12px}.chips span{font-size:11px;padding:4px 8px}.try{flex-direction:column;border-radius:26px}.try input{padding:12px}.try input+input{border-left:0;border-top:1px solid var(--line)}.lab{font-size:14px}}
 </style>
 
@@ -110,6 +126,43 @@ footer .in{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between}
     <div><div class="big">01</div><h3>People search before they call.</h3><p>"Near me" searches show listed businesses first, with directions and a call button.</p></div>
     <div><div class="big">02</div><h3>A website builds trust.</h3><p>Most people check a website before they book or call a business they don't know.</p></div>
     <div><div class="big">03</div><h3>Reviews bring the next customer.</h3><p>Reviews need a profile. New customers read them before they choose.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="owners"><div class="in">
+  <!-- PLACEHOLDERS ONLY. Replace with real, permissioned customer testimonials before this page goes live. Never invent names, quotes or numbers. -->
+  <div class="tst-head">
+    <h2>Trusted by owners.</h2>
+    <div class="arr"><button type="button" data-d="-1" aria-label="Previous">←</button><button type="button" data-d="1" aria-label="Next">→</button></div>
+  </div>
+  <div class="track" id="track">
+    <article class="tcard">
+      <div class="txt">
+        <span class="ph-tag">Placeholder</span>
+        <q>[Customer quote about Readypin goes here.]</q>
+        <p class="who">[Owner name] — Owner of [Business name], [Town]</p>
+        <div class="stats"><div><b>[+00]</b><span>[Result, e.g. calls a month]</span></div><div><b>[+00%]</b><span>[Result, e.g. map views]</span></div></div>
+      </div>
+      <div class="photo" role="img" aria-label="Customer photo placeholder">[Customer photo]</div>
+    </article>
+    <article class="tcard">
+      <div class="txt">
+        <span class="ph-tag">Placeholder</span>
+        <q>[Customer quote about Readypin goes here.]</q>
+        <p class="who">[Owner name] — Owner of [Business name], [Town]</p>
+        <div class="stats"><div><b>[+00]</b><span>[Result, e.g. calls a month]</span></div><div><b>[+00%]</b><span>[Result, e.g. map views]</span></div></div>
+      </div>
+      <div class="photo" role="img" aria-label="Customer photo placeholder">[Customer photo]</div>
+    </article>
+    <article class="tcard">
+      <div class="txt">
+        <span class="ph-tag">Placeholder</span>
+        <q>[Customer quote about Readypin goes here.]</q>
+        <p class="who">[Owner name] — Owner of [Business name], [Town]</p>
+        <div class="stats"><div><b>[+00]</b><span>[Result, e.g. calls a month]</span></div><div><b>[+00%]</b><span>[Result, e.g. map views]</span></div></div>
+      </div>
+      <div class="photo" role="img" aria-label="Customer photo placeholder">[Customer photo]</div>
+    </article>
   </div>
 </div></section>
 
@@ -160,4 +213,6 @@ f.addEventListener('submit',e=>{e.preventDefault();const v=i.value.trim();if(!v)
   document.querySelectorAll('[data-n]').forEach(el=>el.textContent=name);
   document.getElementById('note').hidden=false;
   document.querySelector('.phones').scrollIntoView({behavior:'smooth',block:'center'});});
-}</script>
+}
+{const t=document.getElementById('track');document.querySelectorAll('.arr button').forEach(b=>b.addEventListener('click',()=>{const c=t.querySelector('.tcard');t.scrollBy({left:+b.dataset.d*(c.offsetWidth+20),behavior:'smooth'});}));}
+</script>

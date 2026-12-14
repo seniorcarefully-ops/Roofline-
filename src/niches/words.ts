@@ -10,6 +10,9 @@ export interface NicheWords {
     statLabel: string;              // e.g. "Local roofer"
     reachOut: string; takeLook: string; ctaHeadline: string; msgPlaceholder: string;
     defaultServices: string[];      // only what the Google category clearly implies
+    // How customers get in touch. Default "estimate" (trades). "visit" = walk-in places (restaurants, shops),
+    // "tour" = places people visit before choosing (adult family homes, care). Changes buttons, form and FAQ wording.
+    kind?: "estimate" | "visit" | "tour";
   };
   demo: { problem: string; followUp: string; lead: string; searchQuery: string; category: string };
 }
@@ -43,6 +46,20 @@ export const NICHE_WORDS: Record<string, NicheWords> = {
       lead: "Possible slab leak · 88 Elm Ave · damp hallway · 1 photo", searchQuery: "leak detection near me", category: "Leak detection service" },
   },
 };
+
+const GENERAL = (kind: "visit" | "tour" | "estimate", one: string, trade: string, headlines: string[], cta: string): NicheWords => ({
+  one, many: `${one}s`, trade, person: "team",
+  site: { heroHeadline: headlines[0]!, heroHeadlines: headlines, statLabel: "Local", kind, defaultServices: [],
+    reachOut: kind === "tour" ? "send a message and we'll set up a time to visit." : kind === "visit" ? "send us a message." : "send a request with a few details.",
+    takeLook: kind === "tour" ? "Come meet us and see the home. Ask anything." : kind === "visit" ? "Stop by. We'd love to see you." : "We'll talk through what you need.",
+    ctaHeadline: cta, msgPlaceholder: "How can we help?" },
+  demo: { problem: "", followUp: "", lead: "", searchQuery: "near me", category: one },
+});
+// General niches for Readypin (any local business). No stock photo libraries: only the business's own photos are used.
+NICHE_WORDS.food = GENERAL("visit", "restaurant", "food", ["Good food, close to home.", "Come hungry.", "Your neighborhood favorite."], "Come see us.");
+NICHE_WORDS.care = GENERAL("tour", "care home", "care", ["Care that feels like home.", "A home, not a facility.", "Caring for your family like our own."], "Come visit us.");
+NICHE_WORDS.shop = GENERAL("visit", "shop", "local business", ["Local, friendly, easy to find.", "Stop in and say hello."], "Come see us.");
+NICHE_WORDS.local = GENERAL("estimate", "business", "local service", ["Local service you can count on.", "Easy to reach, easy to work with."], "Let's talk.");
 
 const FALLBACK: NicheWords = { one: "business", many: "local businesses", trade: "local service", person: "tradesman",
   site: { heroHeadline: "Local service you can count on.", statLabel: "Local", reachOut: "send a request with a few details.",

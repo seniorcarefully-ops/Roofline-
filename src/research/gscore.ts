@@ -14,13 +14,21 @@ export interface PlaceDetail {
   address: string | null; phone: string | null; website: string | null;
   rating: number | null; reviews: number; hasHours: boolean; photoCount: number; // Places returns at most 10 photos
   newestReviewAt: string | null; status: string | null; mapsUrl: string | null;
+  // For the research animation (optional: older stored reports don't have them).
+  lat?: number | null; lng?: number | null; summary?: string | null; photos?: string[]; hoursText?: string[];
+  reviewList?: { author: string; rating: number | null; text: string; when: string | null }[];
 }
-export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null }[] }
+/** What we read on their homepage. null fields = not found or couldn't load. */
+export interface SiteScan { ok: boolean; url: string; https: boolean; title: string | null; description: string | null; h1: string | null; phoneShown: boolean | null; mobileTag: boolean | null;
+  // Added 2026-12-13 (older reports lack these: treated as unknown)
+  telLink?: boolean; ogTitle?: boolean; ogDesc?: boolean; ogImage?: boolean; twitter?: boolean; favicon?: boolean; schema?: boolean;
+  imgs?: number; imgsAlt?: number; words?: number; text?: string; social?: boolean; faq?: boolean; about?: boolean; reviews?: boolean; hours?: boolean; shot?: string | null }
+export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null; lat?: number | null; lng?: number | null }[] }
 export interface Check { key: string; label: string; status: "good" | "fix" | "unknown"; points: number; max: number; detail: string; fix: string }
 export interface Score { score: number | null; checks: Check[]; known: number; possible: number }
 
-const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri";
-const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount";
+const DETAIL_FIELDS = "id,displayName,primaryType,primaryTypeDisplayName,types,formattedAddress,nationalPhoneNumber,websiteUri,rating,userRatingCount,regularOpeningHours,photos,reviews,businessStatus,googleMapsUri,location,editorialSummary";
+const SEARCH_FIELDS = "places.id,places.displayName,places.rating,places.userRatingCount,places.location";
 
 async function places(path: string, init: RequestInit & { fields: string }) {
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Goog-FieldMask": init.fields };
@@ -55,12 +63,17 @@ export async function placeDetail(id: string): Promise<PlaceDetail> {
     address: p.formattedAddress ?? null, phone: p.nationalPhoneNumber ?? null, website: p.websiteUri ?? null,
     rating: p.rating ?? null, reviews: p.userRatingCount ?? 0, hasHours: !!p.regularOpeningHours?.periods?.length,
     photoCount: (p.photos ?? []).length, newestReviewAt: times.length ? times[times.length - 1] : null, status: p.businessStatus ?? null, mapsUrl: p.googleMapsUri ?? null,
+    hoursText: (p.regularOpeningHours?.weekdayDescriptions ?? []).map((x: any) => String(x)).slice(0, 7),
+    lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null, summary: p.editorialSummary?.text ?? null,
+    photos: (p.photos ?? []).map((x: any) => String(x.name ?? "")).filter((n: string) => /^places\/[^/]+\/photos\/[\w-]+$/.test(n)).slice(0, 10),
+    reviewList: (p.reviews ?? []).slice(0, 5).map((r: any) => ({ author: String(r.authorAttribution?.displayName ?? "A Google user").slice(0, 60), rating: r.rating ?? null,
+      text: String(r.text?.text ?? r.originalText?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 240), when: r.relativePublishTimeDescription ?? null })).filter((r: any) => r.text),
   };
 }
 
 export async function rankFor(placeId: string, query: string): Promise<RankResult> {
   const b = await places("places:searchText", { method: "POST", fields: SEARCH_FIELDS, body: JSON.stringify({ textQuery: query, pageSize: 20 }) });
-  const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null }));
+  const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null, lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null }));
   const i = list.findIndex((p: any) => p.id === placeId);
   return { query, position: i < 0 ? null : i + 1, checked: list.length, top: list.slice(0, 3) };
 }
@@ -80,12 +93,19 @@ const KEYWORDS: [RegExp, string[]][] = [
   [/mov/, ["movers", "moving company", "local movers", "packing services"]],
   [/tow/, ["towing", "tow truck", "roadside assistance"]],
   [/bak/, ["bakery", "custom cakes", "cupcakes", "bread"]],
-  [/restaurant|food|cafe/, ["restaurant", "food near me", "takeout", "lunch"]],
+  [/adult_family|afh\b|assisted_living|senior|nursing|retirement|elder|memory_care/, ["adult family home", "assisted living", "senior care", "memory care", "elder care"]],
+  [/restaurant|food|cafe/, ["restaurant", "takeout", "lunch"]],
 ];
-export function keywordsFor(d: { primaryType: string | null; types: string[]; primaryTypeLabel?: string | null }): string[] {
-  const hay = [d.primaryType ?? "", ...d.types].join(" ").toLowerCase();
-  for (const [re, kws] of KEYWORDS) if (re.test(hay)) return kws;
-  return d.primaryTypeLabel ? [d.primaryTypeLabel.toLowerCase()] : [];
+const VAGUE = /^(health|store|establishment|point of interest|service|business|company|corporate office|local business)$/i;
+export function keywordsFor(d: { primaryType: string | null; types: string[]; primaryTypeLabel?: string | null; name?: string }): string[] {
+  // The business name counts too: Google files many niches (e.g. adult family homes) under vague types like "Health".
+  const hay = [d.primaryType ?? "", ...d.types, (d.name ?? "").toLowerCase().replace(/\s+/g, "_")].join(" ").toLowerCase();
+  // Same niche first: Google's own category for this business (e.g. "chicken restaurant", "adult family home"),
+  // then the broader trade searches (e.g. "restaurant"), so competitors are the same kind of business.
+  const label = (d.primaryTypeLabel ?? "").trim();
+  const own = VAGUE.test(label) ? "" : label.toLowerCase();
+  const trade = KEYWORDS.find(([re]) => re.test(hay))?.[1] ?? [];
+  return [...new Set([own, ...trade].filter(Boolean))].concat(!own && !trade.length && label ? [label.toLowerCase()] : []);
 }
 export const cityOf = (address: string | null) => {
   const parts = String(address ?? "").split(",").map((s) => s.trim());
@@ -132,7 +152,36 @@ export function scoreProfile(d: PlaceDetail, ranks: RankResult[], now = new Date
   return { score: possible ? Math.round((100 * known) / possible) : null, checks: c, known, possible };
 }
 
-export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string }
+export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null; v?: number }
+
+/** Read their homepage (one plain fetch, 8 seconds max). Facts only; anything we can't read stays null. */
+export async function scanSite(url: string): Promise<SiteScan> {
+  const out: SiteScan = { ok: false, url, https: /^https:/i.test(url), title: null, description: null, h1: null, phoneShown: null, mobileTag: null };
+  try {
+    const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: { "User-Agent": "Mozilla/5.0 (compatible; ReadypinScore/1.0)" } });
+    if (!r.ok || !/html/i.test(r.headers.get("content-type") ?? "")) return out;
+    const html = (await r.text()).slice(0, 600_000);
+    const clean = (x: string | undefined) => (x ? x.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null : null);
+    out.ok = true; out.url = r.url || url; out.https = /^https:/i.test(out.url);
+    out.title = clean(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]);
+    out.description = clean(html.match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)/i)?.[1] ?? html.match(/<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1]);
+    out.h1 = clean(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]);
+    out.mobileTag = /<meta[^>]+name=["']viewport["']/i.test(html);
+    out.phoneShown = /tel:|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/.test(html);
+    const body = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ");
+    const text = body.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+    const imgs = body.match(/<img\b[^>]*>/gi) ?? [];
+    Object.assign(out, {
+      telLink: /href=["']tel:/i.test(html), ogTitle: /property=["']og:title["']/i.test(html), ogDesc: /property=["']og:description["']/i.test(html), ogImage: /property=["']og:image["']/i.test(html),
+      twitter: /name=["']twitter:card["']/i.test(html), favicon: /rel=["'][^"']*icon[^"']*["']/i.test(html), schema: /application\/ld\+json/i.test(html) && /LocalBusiness|Restaurant|Store|Service|Organization/i.test(html),
+      imgs: imgs.length, imgsAlt: imgs.filter((i) => /\balt=["'][^"']+["']/i.test(i)).length, words: text.split(" ").length, text: text.slice(0, 20000).toLowerCase(),
+      social: /facebook\.com|instagram\.com|tiktok\.com|twitter\.com|x\.com\/|yelp\.com|linkedin\.com/i.test(html),
+      faq: /\bfaq|frequently asked/i.test(text), about: /\babout( us)?\b|our story/i.test(text), reviews: /testimonial|review|stars?\b|★/i.test(text),
+      hours: /\b(mon|monday|tue|tuesday|wed|wednesday|thu|thursday|fri|friday|sat|saturday|sun|sunday)\b[^.]{0,40}\d{1,2}(:\d{2})?\s*(am|pm)/i.test(text) || /\bhours\b/i.test(text),
+    });
+  } catch { /* couldn't load: everything stays unknown */ }
+  return out;
+}
 
 /** Run the full check for one Google place (about 3 Places calls). */
 export async function runScore(placeId: string): Promise<ScoreReport> {
@@ -140,13 +189,15 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   const city = cityOf(detail.address);
   const keywords = keywordsFor(detail);
   const ranks: RankResult[] = [];
-  if (city) for (const k of keywords.slice(0, 2)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString() };
+  if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
+  const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
+  if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 4 };
 }
 
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
-  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 4 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
@@ -167,4 +218,42 @@ export async function scoreProspects(pool: pg.Pool, limit = 60) {
   let ok = 0, failed = 0;
   for (const r of rows) { try { await scoreFor(pool, r.place_id, Number(r.id)); ok++; } catch { failed++; } }
   return { checked: rows.length, ok, failed };
+}
+
+/** A short-lived public image URL for one listing photo (Places photo media; no key reaches the browser). */
+export async function photoUrl(name: string, width = 900): Promise<string | null> {
+  if (!/^places\/[^/]+\/photos\/[\w-]+$/.test(name)) return null;
+  const b = await places(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`, { method: "GET", fields: "photoUri" });
+  return typeof b.photoUri === "string" && /^https:\/\//.test(b.photoUri) ? b.photoUri : null;
+}
+
+/**
+ * Type-ahead for the free score: Places Autocomplete, businesses only, US, biased to the visitor's
+ * approximate location when we know it (Cloudflare visitor-location headers; never asks the browser).
+ */
+export async function suggestBusinesses(input: string, near: { lat: number; lng: number } | null, session?: string) {
+  const body: any = { input: input.slice(0, 120), includedRegionCodes: ["us"], includedPrimaryTypes: ["establishment"] };
+  if (near) body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 } };
+  if (session && /^[\w-]{8,64}$/.test(session)) body.sessionToken = session;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  const m = await import("../costs/meter.js"); m.meter("google", m.RATES.placesAutocomplete, "google score suggest");
+  const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", { method: "POST", headers, body: JSON.stringify(body) });
+  const b: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Places ${res.status}: ${b?.error?.message ?? "error"}`);
+  return (b.suggestions ?? []).map((x: any) => x.placePrediction).filter(Boolean).slice(0, 5)
+    .map((p: any) => ({ id: String(p.placeId), name: String(p.structuredFormat?.mainText?.text ?? p.text?.text ?? ""), address: String(p.structuredFormat?.secondaryText?.text ?? "") }));
+}
+
+/** Small above-the-fold screenshot of their homepage (JPEG data URI), or null. 20 seconds max. */
+export async function siteShot(url: string): Promise<string | null> {
+  const { launchBrowser } = await import("./inspect.js");
+  const b = await launchBrowser();
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    await p.goto(url, { waitUntil: "load", timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(1200);
+    const buf = await p.screenshot({ type: "jpeg", quality: 55, scale: "css", clip: { x: 0, y: 0, width: 1280, height: 800 } });
+    return buf.length < 400_000 ? `data:image/jpeg;base64,${buf.toString("base64")}` : null;
+  } finally { await b.close().catch(() => {}); }
 }
