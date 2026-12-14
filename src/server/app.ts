@@ -670,7 +670,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             await notifyOwner(pool, `readypin_nolisting_${email}`, `Readypin: ${q.name} (${q.city}) isn't on Google and wants a listing`, `${who}, ${email}${phone ? `, ${phone}` : ""}. Business: ${q.name}, ${q.city}. No Google listing found by the free score search.`).catch(() => {});
             return send(res, 200, P.scoreLanding({ ...q, thanks: true }), undefined, nf);
           }
-          const cap = Number(process.env.GSCORE_DAILY_MAX ?? 300);
+          // Bot guard + per-visitor limits before any paid Google call.
+          const bc = P.botCheck(b);
+          if (bc !== "ok") return send(res, 200, P.scoreLanding({ ...q, error: bc === "stale" ? "This page was open a while. Please search again." : "Please search again." }), undefined, nf);
+          { const { limited, clientIp } = await import("./ratelimit.js"); const ip = clientIp(req);
+            if (limited("audit", ip) || limited("auditDay", ip)) return send(res, 200, P.scoreLanding({ ...q, error: "You've run several checks already. Please try again later." }), undefined, nf); }
+          const cap = Number(process.env.GSCORE_DAILY_MAX ?? 150);
           if ((await pool.query(`SELECT count(*)::int n FROM gscores WHERE created_at > now() - interval '1 day' AND prospect_id IS NULL`)).rows[0].n >= cap)
             return send(res, 200, P.scoreLanding({ ...q, error: "We're getting a lot of requests. Please try again in a few hours." }), undefined, nf);
           const G = await import("../research/gscore.js");

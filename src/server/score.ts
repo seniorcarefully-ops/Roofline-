@@ -6,6 +6,7 @@
  * Plus scoreSection() for the Roofline website audit.
  * Every number comes from the stored report (public Google data); unknowns are labeled unknown.
  */
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ScoreReport, Check } from "../research/gscore.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -47,6 +48,28 @@ function page(title: string, body: string, head = "", pre = "") {
 <p class="fine">Readypin is not affiliated with Google. Scores use public Google listing data; search positions are from one search and can differ by where you search from.</p></main></body></html>`;
 }
 
+/**
+ * Bot guard for the free score forms: a hidden trap field people never see, plus a signed time token.
+ * A post must come 2s to 3h after the page was served, with the trap left empty. Deterministic code.
+ */
+const FORM_KEY = process.env.SCORE_FORM_SECRET || randomBytes(32).toString("hex");
+const sign = (t: string) => createHmac("sha256", FORM_KEY).update(`score:${t}`).digest("hex").slice(0, 32);
+export function botFields(now = Date.now()) {
+  const t = String(now);
+  return `<input type="hidden" name="t" value="${t}.${sign(t)}"><input type="text" name="website" value="" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">`;
+}
+export function botCheck(b: URLSearchParams, now = Date.now()): "ok" | "bot" | "stale" {
+  if ((b.get("website") ?? "") !== "") return "bot";
+  const [t, sig] = (b.get("t") ?? "").split(".");
+  if (!t || !sig || !/^\d{12,14}$/.test(t)) return "bot";
+  const a = Buffer.from(sign(t)), g = Buffer.from(sig.padEnd(a.length, "0").slice(0, a.length));
+  if (!timingSafeEqual(a, g) || sig.length !== a.length) return "stale"; // e.g. page served before a restart
+  const age = now - Number(t);
+  if (age < 2000) return "bot";
+  if (age > 3 * 3_600_000) return "stale";
+  return "ok";
+}
+
 export function scoreLanding(o: { error?: string; name?: string; city?: string; notFound?: boolean; thanks?: boolean } = {}) {
   if (o.thanks) return page("Thanks", `<h1>Thanks! We're on it.</h1><p class="sub">We'll email you shortly with your next step to get ${esc(o.name || "your business")} on Google.</p>`);
   return page("Free Google profile score", `<h1>How likely is Google to show your business?</h1>
@@ -56,10 +79,10 @@ ${o.notFound ? `<div class="cta" style="margin-top:16px"><b>Not on Google yet?</
 <form method="post" action="/score"><input type="hidden" name="action" value="nolisting"><input type="hidden" name="name" value="${esc(o.name)}"><input type="hidden" name="city" value="${esc(o.city)}">
 <input type="text" name="who" placeholder="Your name" required maxlength="80" autocomplete="name"><input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
 <label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button class="btn">Get me on Google</button></form></div>` : ""}
-<form class="find" method="post" action="/score"><label for="n">Business name</label><input id="n" type="text" name="name" required maxlength="120" value="${esc(o.name)}" autocomplete="organization">
+<form class="find" method="post" action="/score">${botFields()}<label for="n">Business name</label><input id="n" type="text" name="name" required maxlength="120" value="${esc(o.name)}" autocomplete="organization">
 <label for="c">Town or city <span style="font-weight:400;color:var(--mute)">(only if your business isn&#39;t in the list)</span></label><input id="c" type="text" name="city" required maxlength="80" value="${esc(o.city)}" placeholder="Spokane, WA">
 <button class="btn">Check my score</button></form>
-<form id="pickf" method="post" action="/score" hidden><input type="hidden" name="action" value="pick"><input type="hidden" name="place" id="pickp"></form>
+<form id="pickf" method="post" action="/score" hidden>${botFields()}<input type="hidden" name="action" value="pick"><input type="hidden" name="place" id="pickp"></form>
 <style>.ac{position:relative}.ac ul{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;list-style:none;background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 18px 50px rgba(0,0,0,.12)}
 .ac li{padding:10px 12px;border-radius:10px;cursor:pointer}.ac li b{display:block;font-weight:600}.ac li small{color:var(--mute);font-size:14px}.ac li.on,.ac li:hover{background:var(--soft)}</style>
 <script>(function(){var n=document.getElementById("n");if(!n)return;var w=document.createElement("div");w.className="ac";n.parentNode.insertBefore(w,n);w.appendChild(n);
@@ -77,7 +100,7 @@ n.addEventListener("blur",function(){setTimeout(function(){ul.hidden=true},150)}
 
 export function pickPage(cands: { id: string; name: string; address: string | null }[], q: { name: string; city: string }) {
   return page("Pick your business", `<h1>Which one is you?</h1>
-<form class="pick" method="post" action="/score"><input type="hidden" name="name" value="${esc(q.name)}"><input type="hidden" name="city" value="${esc(q.city)}">
+<form class="pick" method="post" action="/score">${botFields()}<input type="hidden" name="name" value="${esc(q.name)}"><input type="hidden" name="city" value="${esc(q.city)}">
 ${cands.map((c) => `<button name="place" value="${esc(c.id)}"><b>${esc(c.name)}</b><small>${esc(c.address ?? "")}</small></button>`).join("")}</form>
 <p class="sub"><a href="/score">Not listed? Search again</a>. No Google listing yet? Readypin can create one for you.</p>`);
 }

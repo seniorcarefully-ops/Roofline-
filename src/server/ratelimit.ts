@@ -14,6 +14,8 @@ export const LIMITS: Record<string, { max: number; windowMs: number }> = {
   checkout: { max: 10, windowMs: 3_600_000 },    // Stripe checkout sessions per IP per hour
   dashboard: { max: 60, windowMs: 3_600_000 },   // dashboard writes per IP per hour
   suggest: { max: 120, windowMs: 3_600_000 },   // Readypin score type-ahead lookups per IP per hour
+  audit: { max: 5, windowMs: 3_600_000 },        // Readypin free score runs per IP per hour
+  auditDay: { max: 15, windowMs: 86_400_000 },    // ...and per IP per day
   start: { max: 150, windowMs: 3_600_000 },      // Readypin sign-up steps (survey answers, design rounds) per IP per hour
 };
 
