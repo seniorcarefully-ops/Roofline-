@@ -22,8 +22,10 @@ export interface PlaceDetail {
 export interface SiteScan { ok: boolean; url: string; https: boolean; title: string | null; description: string | null; h1: string | null; phoneShown: boolean | null; mobileTag: boolean | null;
   // Added 2026-12-13 (older reports lack these: treated as unknown)
   telLink?: boolean; ogTitle?: boolean; ogDesc?: boolean; ogImage?: boolean; twitter?: boolean; favicon?: boolean; schema?: boolean;
-  imgs?: number; imgsAlt?: number; words?: number; text?: string; social?: boolean; faq?: boolean; about?: boolean; reviews?: boolean; hours?: boolean; shot?: string | null }
+  imgs?: number; imgsAlt?: number; fb?: boolean; ig?: boolean; words?: number; text?: string; social?: boolean; faq?: boolean; about?: boolean; reviews?: boolean; hours?: boolean; shot?: string | null }
 export interface RankResult { query: string; position: number | null; checked: number; top: { id: string; name: string; reviews: number; rating: number | null; lat?: number | null; lng?: number | null }[] }
+export interface GridRank { query: string; spacingMiles: number; points: { lat: number; lng: number; position: number | null }[] }
+export interface Directory { name: string; status: "good" | "fix" | "unknown"; detail: string }
 export interface Check { key: string; label: string; status: "good" | "fix" | "unknown"; points: number; max: number; detail: string; fix: string }
 export interface Score { score: number | null; checks: Check[]; known: number; possible: number }
 
@@ -76,6 +78,39 @@ export async function rankFor(placeId: string, query: string): Promise<RankResul
   const list = (b.places ?? []).map((p: any) => ({ id: String(p.id), name: String(p.displayName?.text ?? ""), reviews: Number(p.userRatingCount ?? 0), rating: p.rating ?? null, lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null }));
   const i = list.findIndex((p: any) => p.id === placeId);
   return { query, position: i < 0 ? null : i + 1, checked: list.length, top: list.slice(0, 3) };
+}
+
+/**
+ * Rank across the area: the same search run from a 3x3 grid of points around the business
+ * (Places text search biased to each point). Shows where nearby customers do and don't see you.
+ */
+export async function gridRank(placeId: string, query: string, lat: number, lng: number, spacingMiles = 1.5): Promise<GridRank> {
+  const dLat = spacingMiles / 69, dLng = spacingMiles / (69 * Math.cos((lat * Math.PI) / 180));
+  const pts = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => ({ lat: lat + y * dLat, lng: lng + x * dLng })));
+  const points = await Promise.all(pts.map(async (p) => {
+    const b = await places("places:searchText", { method: "POST", fields: "places.id", body: JSON.stringify({ textQuery: query, pageSize: 20,
+      locationBias: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: 2500 } } }) }).catch(() => null);
+    if (!b) return { ...p, position: null as number | null, failed: true };
+    const i = (b.places ?? []).findIndex((x: any) => x.id === placeId);
+    return { ...p, position: i < 0 ? null : i + 1 };
+  }));
+  return { query, spacingMiles, points: points.filter((p: any) => !p.failed).map(({ lat, lng, position }) => ({ lat, lng, position })) };
+}
+
+/** Yelp listing check (only with YELP_API_KEY; otherwise not checked and not shown). */
+export async function yelpCheck(d: PlaceDetail): Promise<Directory | null> {
+  if (!process.env.YELP_API_KEY || !d.address) return null;
+  const m = d.address.match(/^(.*?),\s*([^,]+),\s*([A-Z]{2})\s*(\d{5})?/);
+  if (!m) return null;
+  const q = new URLSearchParams({ name: d.name.slice(0, 64), address1: m[1]!.slice(0, 64), city: m[2]!, state: m[3]!, country: "US", match_threshold: "default" });
+  const r = await fetch(`https://api.yelp.com/v3/businesses/matches?${q}`, { headers: { Authorization: `Bearer ${process.env.YELP_API_KEY}` }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const b: any = await r.json();
+  const hit = b.businesses?.[0];
+  if (!hit) return { name: "Yelp", status: "fix", detail: "No Yelp listing found" };
+  const digits = (x: string | null | undefined) => (x ?? "").replace(/\D/g, "").slice(-10);
+  const phoneOk = !d.phone || !hit.phone || digits(hit.phone) === digits(d.phone);
+  return { name: "Yelp", status: phoneOk ? "good" : "fix", detail: phoneOk ? "Listed, details match Google" : "Listed, but the phone number doesn't match Google" };
 }
 
 /** Common local searches per trade. These are typical phrasings, not measured search volumes. */
@@ -152,7 +187,7 @@ export function scoreProfile(d: PlaceDetail, ranks: RankResult[], now = new Date
   return { score: possible ? Math.round((100 * known) / possible) : null, checks: c, known, possible };
 }
 
-export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null; v?: number }
+export interface ScoreReport { detail: PlaceDetail; ranks: RankResult[]; keywords: string[]; city: string | null; score: Score; at: string; site?: SiteScan | null; v?: number; grid?: GridRank | null; directories?: Directory[] }
 
 /** Read their homepage (one plain fetch, 8 seconds max). Facts only; anything we can't read stays null. */
 export async function scanSite(url: string): Promise<SiteScan> {
@@ -175,6 +210,7 @@ export async function scanSite(url: string): Promise<SiteScan> {
       telLink: /href=["']tel:/i.test(html), ogTitle: /property=["']og:title["']/i.test(html), ogDesc: /property=["']og:description["']/i.test(html), ogImage: /property=["']og:image["']/i.test(html),
       twitter: /name=["']twitter:card["']/i.test(html), favicon: /rel=["'][^"']*icon[^"']*["']/i.test(html), schema: /application\/ld\+json/i.test(html) && /LocalBusiness|Restaurant|Store|Service|Organization/i.test(html),
       imgs: imgs.length, imgsAlt: imgs.filter((i) => /\balt=["'][^"']+["']/i.test(i)).length, words: text.split(" ").length, text: text.slice(0, 20000).toLowerCase(),
+      fb: /facebook\.com\/(?!sharer|share|dialog|tr\b|plugins)[\w.-]+/i.test(html), ig: /instagram\.com\/[\w.-]+/i.test(html),
       social: /facebook\.com|instagram\.com|tiktok\.com|twitter\.com|x\.com\/|yelp\.com|linkedin\.com/i.test(html),
       faq: /\bfaq|frequently asked/i.test(text), about: /\babout( us)?\b|our story/i.test(text), reviews: /testimonial|review|stars?\b|★/i.test(text),
       hours: /\b(mon|monday|tue|tuesday|wed|wednesday|thu|thursday|fri|friday|sat|saturday|sun|sunday)\b[^.]{0,40}\d{1,2}(:\d{2})?\s*(am|pm)/i.test(text) || /\bhours\b/i.test(text),
@@ -192,12 +228,15 @@ export async function runScore(placeId: string): Promise<ScoreReport> {
   if (city) for (const k of keywords.slice(0, 3)) ranks.push(await rankFor(placeId, `${k} in ${city}`).catch(() => ({ query: `${k} in ${city}`, position: null, checked: 0, top: [] })));
   const site = detail.website ? await scanSite(detail.website).catch(() => null) : null;
   if (site?.ok) site.shot = await siteShot(site.url).catch(() => null);
-  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, v: 4 };
+  // Same niche search (no town: each grid point supplies the location).
+  const grid = detail.lat != null && detail.lng != null && keywords[0] ? await gridRank(placeId, keywords[0], detail.lat, detail.lng).catch(() => null) : null;
+  const yelp = await yelpCheck(detail).catch(() => null);
+  return { detail, ranks: ranks.filter((r) => r.checked > 0), keywords, city, score: scoreProfile(detail, ranks.filter((r) => r.checked > 0)), at: new Date().toISOString(), site, grid, directories: yelp ? [yelp] : [], v: 5 };
 }
 
 /** Cached per place for 7 days. */
 export async function scoreFor(pool: pg.Pool, placeId: string, prospectId: number | null = null): Promise<{ token: string; report: ScoreReport }> {
-  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 4 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
+  const hit = (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 AND created_at > now() - interval '7 days' AND (report->>'v')::int >= 5 ORDER BY id DESC LIMIT 1`, [placeId])).rows[0];
   if (hit) { if (prospectId) await pool.query(`UPDATE gscores SET prospect_id = COALESCE(prospect_id, $2) WHERE token = $1`, [hit.token, prospectId]); return { token: hit.token, report: hit.report }; }
   const report = await runScore(placeId);
   const token = (await import("node:crypto")).randomBytes(12).toString("base64url");
