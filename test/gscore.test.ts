@@ -78,7 +78,7 @@ describe("Google score pages", () => {
     expect(await (await post(loc, { name: "Dana", email: "bad" })).text()).toContain("tick the box");
     expect((await post(loc, { name: "Dana", email: "dana@acme.test", consent: "yes" })).status).toBe(303);
     expect(await (await realFetch(base + loc)).text()).toContain("be in touch");
-    expect((await pool.query(`SELECT claim_email FROM gscores WHERE token = $1`, [loc.split("/").pop()])).rows[0].claim_email).toBe("dana@acme.test");
+    expect((await pool.query(`SELECT claim_email FROM gscores WHERE token = $1`, [loc.split("?")[0]!.split("/").pop()])).rows[0].claim_email).toBe("dana@acme.test");
     expect((await realFetch(base + loc, { method: "POST", body: "x=1", headers: { origin: "https://evil.test" } })).status).toBe(403);
   });
   it("nightly scoring puts a Google score on the prospect's audit and a personal existing-business audit", async () => {
