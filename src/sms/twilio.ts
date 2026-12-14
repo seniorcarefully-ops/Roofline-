@@ -10,6 +10,8 @@ function creds() {
 
 export async function twilio<T = any>(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, string> = {}): Promise<T> {
   const { sid, auth } = creds();
+  // Texts and number purchases cost money: check the spending guard first.
+  if (method === "POST") await (await import("../costs/meter.js")).spendGuard("twilio");
   const qs = new URLSearchParams(params).toString();
   const url = `https://api.twilio.com/2010-04-01/Accounts/${sid}${path}${method === "GET" && qs ? `?${qs}` : ""}`;
   const res = await fetch(url, {

@@ -9,5 +9,8 @@ export async function freshDb(): Promise<pg.Pool> {
   const pool = new pg.Pool({ connectionString: URL });
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await migrate(pool);
+  // Production ships with spending frozen (migration 041); tests exercise the paid paths with mocks.
+  await pool.query(`UPDATE settings SET spend_frozen = false`);
+  (await import("../src/costs/meter.js"))._resetSpendGuard();
   return pool;
 }

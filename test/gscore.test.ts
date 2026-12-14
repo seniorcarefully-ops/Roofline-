@@ -78,7 +78,7 @@ describe("Google score pages", () => {
     expect(await (await post(loc, { name: "Dana", email: "bad" })).text()).toContain("tick the box");
     expect((await post(loc, { name: "Dana", email: "dana@acme.test", consent: "yes" })).status).toBe(303);
     expect(await (await realFetch(base + loc)).text()).toContain("be in touch");
-    expect((await pool.query(`SELECT claim_email FROM gscores WHERE token = $1`, [loc.split("/").pop()])).rows[0].claim_email).toBe("dana@acme.test");
+    expect((await pool.query(`SELECT claim_email FROM gscores WHERE token = $1`, [loc.split("?")[0]!.split("/").pop()])).rows[0].claim_email).toBe("dana@acme.test");
     expect((await realFetch(base + loc, { method: "POST", body: "x=1", headers: { origin: "https://evil.test" } })).status).toBe(403);
   });
   it("nightly scoring puts a Google score on the prospect's audit and a personal existing-business audit", async () => {
@@ -98,5 +98,17 @@ describe("score search misses", () => {
     expect(html).toContain("Not on Google yet?");
     expect(await (await post("/score", { action: "nolisting", name: "Nobody Here Co", city: "Nowhere", who: "Sam", email: "sam@x.test", consent: "yes" })).text()).toContain("on it");
     expect((await pool.query(`SELECT count(*)::int n FROM events WHERE track = 'readypin_nolisting'`)).rows[0].n).toBe(1);
+  });
+});
+
+describe("spending guard", () => {
+  it("blocks paid Google calls when the owner freezes spending, and the score page says so", async () => {
+    const M = await import("../src/costs/meter.js");
+    M.setMeterPool(pool);
+    await pool.query(`UPDATE settings SET spend_frozen = true`); M._resetSpendGuard();
+    try {
+      await expect(M.spendGuard("google")).rejects.toThrow(/owner froze spending/);
+      expect(await (await post("/score", { name: "Acme", city: "Spokane" })).text()).toContain("paused right now");
+    } finally { await pool.query(`UPDATE settings SET spend_frozen = false`); M._resetSpendGuard(); }
   });
 });
