@@ -49,3 +49,10 @@ Customers can reply to our text or email with Google's code instead of opening t
 
 ## Google profile score (built in the Roofline chat 2026-12-12, deployed)
 Free check at `/score`, report `/score/<token>` (also the audit for businesses that already have a Google profile), Google score section on Roofline audits, nightly `googleScores` step. Code: `src/research/gscore.ts`, `src/server/score.ts`, `migrations/040_gscores.sql`, `test/gscore.test.ts`. Details in STATUS.md. Next: existing-profile onboarding (manager access, needs API approval), keyword data vendor (needs owner OK), automatic tune-ups.
+
+## Prospect sources: free only for now (owner 2026-12-14, measured 2026-12-14)
+- National context: ~535k US business applications/month (Census BFS, Sept 2026); ~30% in local-service sectors (construction 23, admin/support 56, other services 81, health/social 62) = ~160k/month. Not a list: no names or contacts. Trucking (FMCSA) dropped: not a local service business.
+- Connecticut Business Registry (data.ct.gov `n7gp-d28j`, free, daily): ~4,500 new registrations/month, nearly all with `business_email_address` (mostly the owner's own Gmail/Yahoo) and a NAICS code. Service NAICS (23, 5617, 81, 621, 623, 6241, 6244), active, with email: ~1,170/month; ~910 with a CT address and not a registered-agent email. Sample of 40: 37 not found on Google (92%). So ~840 emailable prospects/month, free.
+- Washington L&I contractor licenses (data.wa.gov `m8qx-ubtq`, free): ~480 new contractor licenses/month with a phone number (no email). Phone only: cold calls, not texts (no consent).
+- Oregon and Colorado new-business datasets: name + address only, no phone/email.
+- Checking "not on Google" costs ~0.3¢ per business (Places autocomplete).
