@@ -5,9 +5,10 @@ import { stripe } from "./stripe.js";
  * Idempotently ensure one product + monthly price per service, found by lookup_key.
  * If a price exists with a different amount it is NOT changed; an error is raised.
  */
-export async function ensureCatalog(): Promise<Record<string, string>> {
+export async function ensureCatalog(only?: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const [service, s] of Object.entries(SERVICES)) {
+    if (only && service !== only) continue;
     const found = await stripe("GET", "/v1/prices", { "lookup_keys[]": s.lookupKey, active: "true" });
     const existing = found.data[0];
     if (existing) {
