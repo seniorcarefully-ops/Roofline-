@@ -65,6 +65,11 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 - Roofline audit pages show a Google score section linking to the full report when one exists.
 - Cost: about 3-4 Places calls per new report (cached 7 days per place); public reports capped by `GSCORE_DAILY_MAX` (default 300/day) plus the form rate limit. Tested with mocked Google responses only.
 
+## Readypin domain and email (2026-12-15, owner approved)
+- readypin.co registered at Porkbun ($15.76 first year, renews $31.20/yr, auto-renew on). DNS at Porkbun (the Cloudflare key can't create zones). readypin.co and www point at the Render service (verified, HTTPS); `/` redirects to `/score`.
+- Customer email: Resend domain mail.readypin.co verified (DKIM, SPF, DMARC p=none, receiving MX). Render env READYPIN_FROM = Readypin <hello@mail.readypin.co>, READYPIN_REPLY_TO = hello@mail.readypin.co. Replies come in through the single existing Resend inbound webhook (plan limit 1) and are routed to the Readypin code handler by recipient address.
+- Cold email mailboxes: not ordered yet. Quote from Instantly: 2 domains (getreadypin.com, tryreadypin.com) x 2 mailboxes = $50 today, then $20/month; needs the owner's confirmation.
+
 ## Readypin start flow (built 2026-12-11, not deployed, not live)
 Same company, DBA "Readypin" ($99/mo Google profile + management + website). Private link `/start/<token>` (one per prospect, needs an approved built site).
 - Step 1: 3 designs of their built site (swipe on mobile); "Try again" builds 3 entirely new ones (no layout+font repeats), capped at 5 rounds/day. Approving saves the exact look (site_looks).
