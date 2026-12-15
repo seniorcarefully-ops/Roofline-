@@ -68,7 +68,7 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 ## Readypin domain and email (2026-12-15, owner approved)
 - readypin.co registered at Porkbun ($15.76 first year, renews $31.20/yr, auto-renew on). DNS at Porkbun (the Cloudflare key can't create zones). readypin.co and www point at the Render service (verified, HTTPS); `/` redirects to `/score`.
 - Customer email: Resend domain mail.readypin.co verified (DKIM, SPF, DMARC p=none, receiving MX). Render env READYPIN_FROM = Readypin <hello@mail.readypin.co>, READYPIN_REPLY_TO = hello@mail.readypin.co. Replies come in through the single existing Resend inbound webhook (plan limit 1) and are routed to the Readypin code handler by recipient address.
-- Cold email mailboxes: not ordered yet. Quote from Instantly: 2 domains (getreadypin.com, tryreadypin.com) x 2 mailboxes = $50 today, then $20/month; needs the owner's confirmation.
+- Cold email mailboxes: ordered 2026-12-15 (owner approved) through Instantly: getreadypin.com + tryreadypin.com, micah@ and m@ on each ($50 paid, then $20/month). Instantly sets them up and warms them (~2-3 weeks) before any sending; no Readypin campaign exists yet.
 
 ## Readypin start flow (built 2026-12-11, not deployed, not live)
 Same company, DBA "Readypin" ($99/mo Google profile + management + website). Private link `/start/<token>` (one per prospect, needs an approved built site).
