@@ -194,6 +194,7 @@ async function latestApproved(pool: pg.Pool, prospectId: number) {
 
 /** Render one design of the approved site. `look` locks layout, fonts, accent and photos. */
 export async function renderDesign(pool: pg.Pool, f: Flow, look: Look | null): Promise<string | null> {
+  if (isLocalFlow(f)) { const L = await localFor(pool, f); return L ? L.render(look) : null; }
   const pv = await latestApproved(pool, f.prospect_id);
   if (!pv) return null;
   const { renderRidge } = await import("../build/render.js");
@@ -202,22 +203,59 @@ export async function renderDesign(pool: pg.Pool, f: Flow, look: Look | null): P
   return renderRidge(pv.brief, cfg.brand, { purchaseUrl: `/start/${f.token}`, niche: cfg.niche, look: look ? { locked: look } : {}, bare: true });
 }
 
+/** Flows started from a score report or a call use the light local template, not a Roofline preview. */
+export const isLocalFlow = (f: Flow) => (f as any).source === "score" || (f as any).source === "call";
+
+/** Facts for a local flow's site (Google listing, or only what the caller told us) plus a picker over its styles. */
+async function localFor(pool: pg.Pool, f: Flow) {
+  const L = await import("../build/local.js");
+  const { APP_BASE_URL } = await import("../build/pipeline.js");
+  let site: import("../build/local.js").LocalSite;
+  const tok = (f as any).gscore_token as string | null;
+  const g = tok ? (await pool.query(`SELECT report FROM gscores WHERE token = $1`, [tok])).rows[0] : null;
+  if (g) site = (await import("../server/score.js")).localSiteFromReport(g.report, tok!, APP_BASE_URL);
+  else {
+    const p = (await pool.query(`SELECT business_name, phone, service_area FROM prospects WHERE id = $1`, [f.prospect_id])).rows[0];
+    if (!p) return null;
+    site = { kind: "local", name: valueOf(f.prefill, f.answers, "business_name") || p.business_name, category: valueOf(f.prefill, f.answers, "category") || null,
+      town: p.service_area ? String(p.service_area).split(",")[0]!.trim() : null, address: null, phone: valueOf(f.prefill, f.answers, "phone") || p.phone, mapsUrl: null,
+      hours: [], rating: null, reviewCount: null, reviews: [], photos: [], summary: null, formNote: "Preview: this form becomes active when the site goes live." };
+  }
+  const all = L.localStyles(site.kind);
+  const toLook = (s: import("../build/local.js").LocalStyle): Look => ({ layout: s.layout, font: s.font, accent: s.accent, photos: [] });
+  return {
+    pick: (avoid: { combos: string[]; accents: string[] }) => {
+      const free = all.filter((s) => !avoid.combos.includes(`${s.layout}|${s.font}`));
+      const s = free.find((x) => !avoid.accents.includes(x.accent)) ?? free[0];
+      return s ? toLook(s) : null;
+    },
+    render: (look: Look | null) => L.renderLocal(look ? { ...site, style: { layout: look.layout as "full" | "split", font: look.font as keyof typeof L.FONTS, accent: look.accent } } : site),
+  };
+}
+
 /** Build the next 3 designs. Capped per day so nobody runs up build costs; each round differs from all before it. */
 export async function buildRound(pool: pg.Pool, f: Flow, o: { force?: boolean } = {}): Promise<{ flow: Flow; error?: string }> {
   const today = new Date().toISOString().slice(0, 10);
   const used = f.rounds_day && String(f.rounds_day).slice(0, 10) === today ? f.rounds_today : 0;
   if (!o.force && used >= ROUNDS_PER_DAY) return { flow: f, error: "limit" };
-  const pv = await latestApproved(pool, f.prospect_id);
-  if (!pv) return { flow: f, error: "no_site" };
-  const { renderRidge } = await import("../build/render.js");
-  const { NicheConfig } = await import("../niches/schema.js");
-  const cfg = NicheConfig.parse(pv.config);
   const shown = f.rounds.flat();
-  const looks = nextRound(shown, (avoid) => {
-    let got: Look | null = null;
-    renderRidge(pv.brief, cfg.brand, { purchaseUrl: "#", niche: cfg.niche, look: { avoid }, collectLook: (l) => { got = l; } });
-    return got;
-  });
+  let looks: Look[];
+  if (isLocalFlow(f)) {
+    const L = await localFor(pool, f);
+    if (!L) return { flow: f, error: "no_site" };
+    looks = nextRound(shown, L.pick);
+  } else {
+    const pv = await latestApproved(pool, f.prospect_id);
+    if (!pv) return { flow: f, error: "no_site" };
+    const { renderRidge } = await import("../build/render.js");
+    const { NicheConfig } = await import("../niches/schema.js");
+    const cfg = NicheConfig.parse(pv.config);
+    looks = nextRound(shown, (avoid) => {
+      let got: Look | null = null;
+      renderRidge(pv.brief, cfg.brand, { purchaseUrl: "#", niche: cfg.niche, look: { avoid }, collectLook: (l) => { got = l; } });
+      return got;
+    });
+  }
   if (!looks.length) return { flow: f, error: "exhausted" };
   const r = await pool.query(`UPDATE start_flows SET rounds = rounds || $2::jsonb, rounds_day = $3::date, rounds_today = $4, updated_at = now()
     WHERE id = $1 RETURNING *`, [f.id, JSON.stringify([looks]), today, used + 1]);
@@ -306,7 +344,7 @@ export async function startProfile(pool: pg.Pool, f: Flow) {
   const G = await import("./gbp.js");
   const tok = (await pool.query(`SELECT pv.token FROM previews pv WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1`, [f.prospect_id])).rows[0]?.token;
   const { APP_BASE_URL } = await import("../build/pipeline.js");
-  const res = await G.createProfile({ ...f, site_url: tok ? `${APP_BASE_URL}/site/${tok}` : null }).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
+  const res = await G.createProfile({ ...f, site_url: tok ? `${APP_BASE_URL}/site/${tok}` : isLocalFlow(f) ? `${APP_BASE_URL}/start/${f.token}/live` : null }).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
   await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, verification_name = $5, updated_at = now() WHERE id = $1`,
     [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null, (res as any).verificationName ?? null]);
   await event(pool, f.prospect_id, "start_profile", res);

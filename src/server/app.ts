@@ -708,9 +708,22 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             await notifyOwner(pool, `gscore_claim_${row.token}`, `Readypin: ${row.report.detail?.name ?? "a business"} wants their Google profile optimized`,
               `Score ${row.report.score?.score ?? "?"}/100. ${name}, ${email}${phone ? `, ${phone}` : ""}. Report: ${APP_BASE_URL}/score/${row.token}\nNext step (manager access to their existing profile) needs Google API approval.`).catch(() => {});
           }
+          // Their sign-up starts right away: designs from their own listing, then details, card ($0), Google.
+          try {
+            const fl = await (await import("../readypin/intake.js")).flowFromScore(pool, row.token, { name, email, phone });
+            return send(res, 303, "", "text/plain", { Location: `/start/${fl.token}` });
+          } catch (e) { console.error("readypin intake failed:", e instanceof Error ? e.message : e); }
           return send(res, 303, "", "text/plain", { Location: `/score/${row.token}` });
         }
-        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at, intro: url.searchParams.get("intro") === "1" && !row.claimed_at }), undefined, nf);
+        const startTok = row.claimed_at ? (await pool.query(`SELECT token FROM start_flows WHERE gscore_token = $1 AND step <> 'closed'`, [row.token])).rows[0]?.token : null;
+        return send(res, 200, P.reportPage(row.token, row.report, { firstName: row.contact_first_name, claimed: !!row.claimed_at, startUrl: startTok ? `/start/${startTok}` : null, intro: url.searchParams.get("intro") === "1" && !row.claimed_at }), undefined, nf);
+      }
+      const lvm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})\/live\/?$/);
+      if (lvm && req.method === "GET") {
+        const S = await import("../readypin/start.js");
+        const f = await S.flowByToken(pool, lvm[1]!);
+        const html = f && f.step !== "closed" && f.approved_look ? await S.renderDesign(pool, f, f.approved_look) : null;
+        return html ? send(res, 200, html, undefined, { "Cache-Control": "no-cache" }) : send(res, 404, "Not found", "text/plain");
       }
       const stm = url.pathname.match(/^\/start\/([A-Za-z0-9_-]{20,64})(?:\/site\/(\d{1,3})\/(\d))?\/?$/);
       if (stm) {
@@ -813,6 +826,18 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           if (f.get("action") === "build") await C.requestBuild(pool, Number(cm[1]));
           else { const oc = f.get("outcome"); if (C.isOutcome(oc)) await C.logCall(pool, Number(cm[1]), oc, { note: f.get("note") ?? "", callbackAt: f.get("callbackAt") ?? "" }); }
           return send(res, 303, "", "text/plain", { Location: "/owner#calls" });
+        }
+        if (url.pathname === "/owner/readypin/new") {
+          const RP = await import("./readypin_owner.js");
+          if (req.method === "GET") return send(res, 200, RP.newSignupPage({}), undefined, { "Cache-Control": "no-store" });
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          const f = new URLSearchParams(await readBody(req, 4_000));
+          const v = { name: f.get("name") ?? "", phone: f.get("phone") ?? "", category: f.get("category") ?? "", town: f.get("town") ?? "", email: f.get("email") ?? "", placeId: f.get("placeId") || null };
+          try {
+            const { asReadypin } = await import("../costs/meter.js");
+            const fl = await asReadypin(async () => (await import("../readypin/intake.js")).flowFromCall(pool, v));
+            return send(res, 200, RP.newSignupPage({ link: `${APP_BASE_URL}/start/${fl.token}`, name: v.name }), undefined, { "Cache-Control": "no-store" });
+          } catch (e) { return send(res, 200, RP.newSignupPage({ error: e instanceof Error ? e.message : String(e), values: v }), undefined, { "Cache-Control": "no-store" }); }
         }
         const vm = url.pathname.match(/^\/owner\/start\/(\d+)\/verified$/);
         if (vm && req.method === "POST") {

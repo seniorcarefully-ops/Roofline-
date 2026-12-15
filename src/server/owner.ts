@@ -322,7 +322,7 @@ ${listCard("Waiting on you", waiting.length, waiting.slice(0, 7), "Nothing. Ever
 <div class="sh-card"><h3>Sign-ups in progress</h3><div class="sh-big">${inProgress}</div>
 <ul class="sh-list">${funnel.map(([k, l]) => `<li><div><b>${l}</b></div><em>${steps[k] ?? 0}</em></li>`).join("")}</ul></div></div>
 ${guidance(guide)}
-<section id="signups" style="margin-top:0"><h2>Sign-ups</h2><p class="sub">Every step runs automatically. Google verification is checked on its own, and the first $99 charge starts the moment Google confirms.${api ? "" : " Until API access is approved, you can confirm a verification by hand after checking Google."}</p>
+<section id="signups" style="margin-top:0"><h2>Sign-ups</h2><p><a href="/owner/readypin/new" style="font-weight:600">+ New sign-up from a call</a></p><p class="sub">Every step runs automatically. Google verification is checked on its own, and the first $99 charge starts the moment Google confirms.${api ? "" : " Until API access is approved, you can confirm a verification by hand after checking Google."}</p>
 <div class="card"><table><tr><th>Business</th><th>Where they are</th><th>Charge</th><th></th></tr>${rows || `<tr><td colspan="4" class="muted">No sign-ups yet.</td></tr>`}</table></div></section>`;
   return PAGE("Readypin", body, side);
 }

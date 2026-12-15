@@ -266,7 +266,7 @@ const rows = (gs: Group[]) => `<div class="rp-g">${gs.map((g) => `<h4>${esc(g.ti
 const tally = (gs: Group[]) => { const all = gs.flatMap((g) => g.rows).filter((r) => r.status !== "unknown"); return { ok: all.filter((r) => r.status === "good").length, n: all.length }; };
 const tone = (ok: number, n: number) => (!n ? "" : ok / n >= 0.75 ? "c-g" : ok / n >= 0.5 ? "c-a" : "c-r");
 
-export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string; intro?: boolean } = {}) {
+export function reportPage(token: string, r: ScoreReport, o: { firstName?: string | null; claimed?: boolean; error?: string; intro?: boolean; startUrl?: string | null } = {}) {
   const d = r.detail, town = (r.city ?? "").split(",")[0]!.trim();
   const web = websiteGroups(r);
   const gbp: Group[] = [{ title: "Google profile", rows: r.score.checks.filter((c) => c.key !== "rank").map((c) => ({ label: c.label, status: c.status, detail: c.detail, why: `${c.detail}. ${c.fix}` })) }];
@@ -341,8 +341,8 @@ ${siteGood ? `<section class="rp-sec"><div class="rp-w"><div class="rp-k">Your w
 <details><summary>Do I keep my Google profile?</summary><p>Yes. You stay the owner. We're added as a manager so we can do the work.</p></details>
 <details><summary>Can you guarantee a #1 spot?</summary><p>No, and nobody honest can. Google decides. We do everything that gives you the best chance, and show you the results every month.</p></details>
 <details><summary>Is Readypin part of Google?</summary><p>No. Readypin is an independent service and is not affiliated with Google.</p></details></div></div></section>
-<section class="rp-sec" id="claim"><div class="rp-w"><div class="rp-claim"><h2 class="rp-h" style="margin-top:0">Fix ${esc(d.name)} on Google</h2><p class="rp-k">Tell us where to send your next step. It takes about 10 minutes.</p>
-${o.claimed ? `<p class="rp-ok">Thanks! We'll be in touch shortly with your next step.</p>` : `${o.error ? `<p class="rp-err">${esc(o.error)}</p>` : ""}<form method="post" action="/score/${esc(token)}#claim"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
+<section class="rp-sec" id="claim"><div class="rp-w"><div class="rp-claim"><h2 class="rp-h" style="margin-top:0">Fix ${esc(d.name)} on Google</h2><p class="rp-k">Pick your new website, confirm your details, and we set up Google. $0 today. Takes about 10 minutes.</p>
+${o.claimed ? `<p class="rp-ok">${o.startUrl ? `You've started. <a href="${esc(o.startUrl)}">Continue your setup</a>` : "Thanks! We'll be in touch shortly with your next step."}</p>` : `${o.error ? `<p class="rp-err">${esc(o.error)}</p>` : ""}<form method="post" action="/score/${esc(token)}#claim"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
 <input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
 <label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button>Start for free</button></form>`}</div></div></section>
 <p class="rp-foot">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))} from public Google and website data. Items marked "Couldn't check" aren't scored. Readypin is not affiliated with Google.</p></div>
@@ -520,17 +520,19 @@ export function nicheOf(r: ScoreReport): string {
   if (/store|shop|boutique|salon|spa|barber|beauty|nail|gym|florist|pet_/.test(hay)) return "shop";
   return "local";
 }
+/** The light local site's facts, all from the stored Google data. */
+export function localSiteFromReport(r: ScoreReport, token: string, origin: string): import("../build/local.js").LocalSite {
+  const d = r.detail, k = nicheOf(r), kind = (k === "roofing" ? "local" : k) as "food" | "care" | "shop" | "local";
+  const label = d.primaryTypeLabel && !/^(health|store|establishment|point of interest|service)$/i.test(d.primaryTypeLabel) ? d.primaryTypeLabel : null;
+  return { kind, name: d.name, category: label ?? (kind === "care" ? "Adult family home" : null),
+    town: (r.city ?? "").split(",")[0]!.trim() || null, address: d.address, phone: d.phone, mapsUrl: d.mapsUrl, hours: d.hoursText ?? [],
+    rating: d.rating, reviewCount: d.reviews, summary: d.summary ?? null, formNote: "Preview: this form becomes active when the site goes live.",
+    reviews: (d.reviewList ?? []).map((x) => ({ author: x.author, rating: x.rating ?? 0, text: x.text, when: x.when ?? "" })),
+    photos: (d.photos ?? []).map((_, i) => `${origin}/score/${token}/photo/${i}`) };
+}
 export async function scoreSite(r: ScoreReport, token: string, origin: string): Promise<string> {
   const kind = nicheOf(r);
-  if (kind !== "roofing") {
-    const d = r.detail, { renderLocal } = await import("../build/local.js");
-    const label = d.primaryTypeLabel && !/^(health|store|establishment|point of interest|service)$/i.test(d.primaryTypeLabel) ? d.primaryTypeLabel : null;
-    return renderLocal({ kind: kind as "food" | "care" | "shop" | "local", name: d.name, category: label ?? (kind === "care" ? "Adult family home" : null),
-      town: (r.city ?? "").split(",")[0]!.trim() || null, address: d.address, phone: d.phone, mapsUrl: d.mapsUrl, hours: d.hoursText ?? [],
-      rating: d.rating, reviewCount: d.reviews, summary: d.summary ?? null, formNote: "Preview: this form becomes active when the site goes live.",
-      reviews: (d.reviewList ?? []).map((x) => ({ author: x.author, rating: x.rating ?? 0, text: x.text, when: x.when ?? "" })),
-      photos: (d.photos ?? []).map((_, i) => `${origin}/score/${token}/photo/${i}`) });
-  }
+  if (kind !== "roofing") return (await import("../build/local.js")).renderLocal(localSiteFromReport(r, token, origin));
   const { renderRidge } = await import("../build/render.js");
 
   const live = { rating: r.detail.rating, count: r.detail.reviews, mapsUrl: r.detail.mapsUrl,

@@ -80,7 +80,7 @@ describe("Google score pages", () => {
     expect(html).toContain("not affiliated with Google");
     expect(await (await post(loc, { name: "Dana", email: "bad" })).text()).toContain("tick the box");
     expect((await post(loc, { name: "Dana", email: "dana@acme.test", consent: "yes" })).status).toBe(303);
-    expect(await (await realFetch(base + loc)).text()).toContain("be in touch");
+    expect(await (await realFetch(base + loc)).text()).toContain("Continue your setup");
     expect((await pool.query(`SELECT claim_email FROM gscores WHERE token = $1`, [loc.split("?")[0]!.split("/").pop()])).rows[0].claim_email).toBe("dana@acme.test");
     expect((await realFetch(base + loc, { method: "POST", body: "x=1", headers: { origin: "https://evil.test" } })).status).toBe(403);
   });

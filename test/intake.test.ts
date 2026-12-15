@@ -1,0 +1,134 @@
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type pg from "pg";
+import { freshDb } from "./helpers.js";
+import { roofing } from "../src/niches/roofing.js";
+import { activateNicheVersion, publishNicheVersion } from "../src/niches/registry.js";
+import { createApp } from "../src/server/app.js";
+import * as S from "../src/readypin/start.js";
+import { flowFromCall } from "../src/readypin/intake.js";
+
+const report = {
+  v: 5, at: new Date().toISOString(), city: "Bothell, WA", keywords: ["dog groomer"], ranks: [], grid: null, directories: [], site: null,
+  score: { score: 41, checks: [], known: 1, possible: 1 },
+  detail: { id: "place_paws", name: "Paws & Suds Grooming", primaryType: "pet_care", primaryTypeLabel: "Pet groomer", types: ["pet_care"],
+    address: "123 Main St, Bothell, WA 98011", phone: "(425) 555-0142", website: null, rating: 4.8, reviews: 37, hasHours: true, photoCount: 0,
+    newestReviewAt: null, status: "OPERATIONAL", mapsUrl: "https://maps.google.com/?cid=1", lat: 47.76, lng: -122.2, summary: null, photos: [],
+    hoursText: ["Monday: 9:00 AM – 5:00 PM"], reviewList: [{ author: "Kim", rating: 5, text: "Great with my nervous pup.", when: "a month ago" }] },
+};
+
+let pool: pg.Pool, base: string, server: any;
+beforeAll(async () => {
+  pool = await freshDb();
+  const v = await publishNicheVersion(pool, roofing); await activateNicheVersion(pool, v, "owner");
+  await pool.query(`INSERT INTO gscores(token, place_id, score, report) VALUES ('score_paws_tok_1234', 'place_paws', 41, $1)`, [report]);
+  server = createApp(pool).listen(0); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(async () => { server.close(); await pool.end(); });
+
+const post = (path: string, body: Record<string, string | string[]>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(body)) for (const x of [v].flat()) p.append(k, x);
+  return fetch(base + path, { method: "POST", body: p, redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" } });
+};
+
+describe("Readypin sign-up from a score report", () => {
+  let token = "";
+  it("'Start' on the report creates the sign-up and opens it", async () => {
+    const r = await post(`/score/score_paws_tok_1234`, { name: "Sam Lee", email: "sam@paws.test", phone: "425 555 0142", consent: "yes" });
+    expect(r.status).toBe(303);
+    const loc = r.headers.get("location")!;
+    expect(loc).toMatch(/^\/start\/[A-Za-z0-9_-]{20,}$/);
+    token = loc.split("/")[2]!;
+    const f = (await S.flowByToken(pool, token))!;
+    expect((f as any).source).toBe("score");
+    expect(f.prefill).toMatchObject({ business_name: "Paws & Suds Grooming", category: "Pet groomer", phone: "(425) 555-0142", email: "sam@paws.test" });
+    const p = (await pool.query(`SELECT p.email_state, v.niche_id FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id WHERE p.id = $1`, [f.prospect_id])).rows[0];
+    expect(p).toEqual({ email_state: "suppressed", niche_id: "readypin" }); // Roofline cold email never touches it
+    expect((await pool.query(`SELECT prospect_id FROM gscores WHERE token = 'score_paws_tok_1234'`)).rows[0].prospect_id).toBe(f.prospect_id);
+    // Owner is told about the claim (once), and a second Start reuses the same sign-up.
+    const again = await post(`/score/score_paws_tok_1234`, { name: "Sam Lee", email: "sam@paws.test", consent: "yes" });
+    expect(again.headers.get("location")).toBe(loc);
+    expect(await (await fetch(`${base}/score/score_paws_tok_1234`)).text()).toContain(`href="${loc}"`);
+  });
+  it("shows 3 designs built from their own listing; try again gives 3 new ones", async () => {
+    let f = (await S.flowByToken(pool, token))!;
+    expect(f.rounds[0]).toHaveLength(3);
+    const site = await (await fetch(`${base}/start/${token}/site/0/1`)).text();
+    expect(site).toContain("Paws &amp; Suds Grooming");
+    expect(site).toContain("Great with my nervous pup.");
+    expect(site).not.toMatch(/roof/i);
+    await post(`/start/${token}`, { action: "round" });
+    f = (await S.flowByToken(pool, token))!;
+    expect(new Set(f.rounds.flat().map((l) => `${l.layout}|${l.font}|${l.accent}`)).size).toBe(6);
+    expect((await fetch(`${base}/start/${token}/live`)).status).toBe(404); // nothing live before they pick
+  });
+  it("pick -> details -> consent -> card -> Google -> charged only once verified (Stripe and Google mocked)", async () => {
+    await post(`/start/${token}`, { action: "approve", round: "1", style: "2" });
+    let f = (await S.flowByToken(pool, token))!;
+    expect(f.step).toBe("details");
+    const live = await fetch(`${base}/start/${token}/live`);
+    expect(live.status).toBe(200);
+    const answers: Record<string, Record<string, string | string[]>> = {
+      business_name: { value: "Paws & Suds Grooming" }, category: { value: "Pet groomer" }, phone: { value: "4255550142" }, email: { value: "sam@paws.test" },
+      location_type: { value: "Customers come to my location" }, address: { value: "123 Main St, Bothell, WA 98011" },
+      hours: { Mon_open: "09:00", Mon_close: "17:00" }, services: { pick: [], other: "Baths, Nail trims" }, texts_ok: { value: "yes" },
+    };
+    for (const [key, v] of Object.entries(answers)) expect((await post(`/start/${token}`, { action: "answer", key, ...v })).status).toBe(303);
+    await post(`/start/${token}`, { action: "confirm", consent: "1" });
+    f = (await S.flowByToken(pool, token))!;
+    expect(f.step).toBe("card");
+
+    const realFetch = globalThis.fetch;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (u: any, init: any) => {
+      const url = String(u);
+      const j = (b: any) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.includes("api.stripe.com")) {
+        calls.push(`${init?.method ?? "GET"} ${url.replace(/\?.*/, "").replace("https://api.stripe.com", "")}`);
+        if (url.includes("/v1/checkout/sessions")) return j({ id: "cs_test_1", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+        if (url.includes("/v1/setup_intents/")) return j({ id: "seti_1", payment_method: "pm_1", customer: "cus_1" });
+        if (url.includes("/v1/customers/")) return j({ id: "cus_1" });
+        if (url.includes("/v1/prices")) return j({ data: [{ id: "price_rp" }] });
+        if (url.includes("/v1/subscriptions")) return j({ id: "sub_1", status: "active" });
+      }
+      return realFetch(u, init);
+    });
+    try {
+      const card = await post(`/start/${token}`, { action: "card" });
+      expect(card.headers.get("location")).toBe("https://checkout.stripe.com/c/pay/cs_test_1");
+      expect(calls).toContain("POST /v1/checkout/sessions");
+      expect(calls.some((c) => c.includes("subscriptions"))).toBe(false); // $0 today
+      await S.onSetupCompleted(pool, { mode: "setup", metadata: { readypin_flow: token }, setup_intent: "seti_1", customer: "cus_1", livemode: false });
+      f = (await S.flowByToken(pool, token))!;
+      expect(f.step).toBe("verify");
+      expect(f.gbp_status).toBe("waiting_api_access"); // honest: Google API access isn't approved
+      expect(f.charge_state).toBe("none");
+      const r = await S.markVerified(pool, f.id, "owner");
+      expect(r.charged).toBe(true);
+      f = (await S.flowByToken(pool, token))!;
+      expect(f.step).toBe("live"); expect(f.charge_state).toBe("charged");
+      expect(calls).toContain("POST /v1/subscriptions");
+      expect((await S.markVerified(pool, f.id, "owner")).charged).toBe(false); // never charged twice
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("Readypin sign-up from a call", () => {
+  it("uses only what the caller typed and makes designs without a listing", async () => {
+    await expect(flowFromCall(pool, { name: "Bo's Mobile Detail", phone: "12" })).rejects.toThrow(/10-digit/);
+    const f = await flowFromCall(pool, { name: "Bo's Mobile Detail", phone: "206-555-0199", category: "Car detailing", town: "Kent" });
+    expect((f as any).source).toBe("call");
+    expect(f.prefill).toEqual({ business_name: "Bo's Mobile Detail", phone: "(206) 555-0199", category: "Car detailing" });
+    expect(f.rounds[0]).toHaveLength(3);
+    const site = await (await fetch(`${base}/start/${f.token}/site/0/0`)).text();
+    expect(site).toContain("Bo&#39;s Mobile Detail");
+    expect(site).not.toMatch(/★/); // no invented reviews or rating
+    const again = await flowFromCall(pool, { name: "bo's mobile detail", phone: "(206) 555-0199" });
+    expect(again.token).toBe(f.token);
+  });
+  it("owner page needs the owner", async () => {
+    const r = await fetch(`${base}/owner/readypin/new`);
+    expect(await r.text()).not.toContain("Create their link");
+  });
+});
