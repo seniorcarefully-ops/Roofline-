@@ -392,6 +392,12 @@ try {
       await R.pb(`/domain/create/${name}`, { cost: cents, agreeToTerms: "yes" }, `rp-${name}`);
       await R.pb(`/domain/updateAutoRenew/${name}`, { status: "on" }).catch(() => {});
       console.log("RPDOMAIN bought " + name + " " + cents);
+    } else if (args[0] === "dns") {
+      // dns <domain> list | dns <domain> del <id> | dns <domain> add <type> <name> <content> [prio]
+      const [, dom, op, a, b, c, prio] = args;
+      if (op === "list") console.log("RPDOMAIN " + JSON.stringify((await R.pb(`/dns/retrieve/${dom}`)).records.map((r: any) => [r.id, r.type, r.name, r.content.slice(0, 60)])));
+      else if (op === "del") console.log("RPDOMAIN del " + JSON.stringify(await R.pb(`/dns/delete/${dom}/${a}`)));
+      else if (op === "add") console.log("RPDOMAIN add " + JSON.stringify(await R.pb(`/dns/create/${dom}`, { type: a, name: b === "@" ? "" : b, content: c, ttl: 600, ...(prio ? { prio } : {}) })));
     } else if (args[0] === "ns") console.log("RPDOMAIN ns " + JSON.stringify(await R.pb(`/domain/updateNs/${args[1]}`, { ns: args[2]!.split(",") })));
   }
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
