@@ -378,6 +378,22 @@ try {
   else if (cmd === "test-candidates") console.log("CANDS " + JSON.stringify((await pool.query(`SELECT p.id, p.business_name, p.fit_score, (SELECT pv.token FROM previews pv WHERE pv.prospect_id = p.id ORDER BY version DESC LIMIT 1) AS token FROM prospects p WHERE p.prospect_state = 'qualified' AND p.place_id IS NOT NULL AND COALESCE(p.outreach_template,'website_audit') <> 'no_website' AND p.website_state IN ('none','approved','ready_to_send') AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.prospect_id = p.id) ORDER BY p.fit_score DESC NULLS LAST LIMIT 8`)).rows));
   else if (cmd === "prospect-brand") console.log("PBRAND " + JSON.stringify((await pool.query(`SELECT id, business_name, website_url, brand_color, site_builder, brand_logo IS NOT NULL AS has_logo, (SELECT brief->'branding'->>'accent' FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS preview_accent, (SELECT created_at FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS preview_at FROM prospects p WHERE id = ANY($1::bigint[])`, [args.map(Number)])).rows));
   else if (cmd === "ensure-price") console.log("ENSURE_PRICE " + JSON.stringify(await (await import("./billing/setup.js")).ensureCatalog(args[0])));
+  else if (cmd === "rp-domain") {
+    // Owner-approved (2026-12-15): Readypin's own domains. "check a,b" (no purchase) or "buy <name> <maxCents>".
+    const R = await import("./domains/registrar.js");
+    if (args[0] === "check") { const d = await R.pb("/domain/checkDomain", { domains: args[1]!.split(",") }); console.log("RPDOMAIN " + JSON.stringify(d.domains ?? d)); }
+    else if (args[0] === "buy") {
+      const name = args[1]!, max = Number(args[2]);
+      const d = (await R.pb("/domain/checkDomain", { domains: [name] })).domains?.[name];
+      const cents = Math.round(Number(d?.price) * 100);
+      if (!(d?.avail === true || d?.avail === "yes") || d?.premium === true || d?.premium === "yes" || !(cents > 0 && cents <= max)) throw new Error("not available at or under " + max + ": " + JSON.stringify(d));
+      const dry = await R.pb(`/domain/create/${name}`, { cost: cents, agreeToTerms: "yes", dryRun: true });
+      if (dry.wouldSucceed === false || dry.sufficientFunds === false) throw new Error("dry run refused " + JSON.stringify(dry));
+      await R.pb(`/domain/create/${name}`, { cost: cents, agreeToTerms: "yes" }, `rp-${name}`);
+      await R.pb(`/domain/updateAutoRenew/${name}`, { status: "on" }).catch(() => {});
+      console.log("RPDOMAIN bought " + name + " " + cents);
+    } else if (args[0] === "ns") console.log("RPDOMAIN ns " + JSON.stringify(await R.pb(`/domain/updateNs/${args[1]}`, { ns: args[2]!.split(",") })));
+  }
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
