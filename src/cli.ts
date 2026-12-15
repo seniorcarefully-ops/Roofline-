@@ -398,6 +398,17 @@ try {
       if (op === "list") console.log("RPDOMAIN " + JSON.stringify((await R.pb(`/dns/retrieve/${dom}`)).records.map((r: any) => [r.id, r.type, r.name, r.content.slice(0, 60)])));
       else if (op === "del") console.log("RPDOMAIN del " + JSON.stringify(await R.pb(`/dns/delete/${dom}/${a}`)));
       else if (op === "add") console.log("RPDOMAIN add " + JSON.stringify(await R.pb(`/dns/create/${dom}`, { type: a, name: b === "@" ? "" : b, content: c, ttl: 600, ...(prio ? { prio } : {}) })));
+    } else if (args[0] === "mailsetup") {
+      // mailsetup <domain> <resendDomainId>: www -> Render, Resend sending/receiving records, DMARC. Skips records already there.
+      const [, dom, rid] = args;
+      const have = (await R.pb(`/dns/retrieve/${dom}`)).records.map((r: any) => `${r.type} ${r.name}`);
+      const rs = await (await fetch(`https://api.resend.com/domains/${rid}`, { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } })).json();
+      const want = [{ type: "CNAME", name: "www", content: "roofline-56l1.onrender.com" }, { type: "TXT", name: "_dmarc", content: "v=DMARC1; p=none;" },
+        ...(rs.records ?? []).map((r: any) => ({ type: r.type, name: r.name, content: r.value, ...(r.priority ? { prio: String(r.priority) } : {}) }))];
+      for (const w of want) {
+        if (have.includes(`${w.type} ${w.name ? `${w.name}.${dom}` : dom}`)) { console.log("RPDOMAIN have " + w.type + " " + w.name); continue; }
+        await R.pb(`/dns/create/${dom}`, { ...w, ttl: 600 }).then(() => console.log("RPDOMAIN added " + w.type + " " + w.name), (e) => console.log("RPDOMAIN fail " + w.type + " " + w.name + " " + e));
+      }
     } else if (args[0] === "ns") console.log("RPDOMAIN ns " + JSON.stringify(await R.pb(`/domain/updateNs/${args[1]}`, { ns: args[2]!.split(",") })));
   }
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
