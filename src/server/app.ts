@@ -153,6 +153,8 @@ export function createApp(pool: pg.Pool) {
         return send(res, 200, renderHomeV2(cfg.brand, cfg.niche, {}, cfg.offer), undefined, { "X-Robots-Tag": "noindex, nofollow" });
       }
 
+      // readypin.co: the Readypin front door is the free Google check.
+      if (req.method === "GET" && url.pathname === "/" && /^(www\.)?readypin\.co(:\d+)?$/i.test(String(req.headers.host ?? ""))) return send(res, 302, "", "text/plain", { Location: "/score" });
       // Public brand site (indexable).
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/v1" || url.pathname === "/v2" || url.pathname === "/privacy" || url.pathname === "/terms" || url.pathname === "/demo")) {
         const byHost = nicheForHost(req.headers.host);
