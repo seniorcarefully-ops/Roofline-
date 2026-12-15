@@ -7,6 +7,9 @@ import { activateNicheVersion, publishNicheVersion } from "../src/niches/registr
 import { createApp } from "../src/server/app.js";
 import * as G from "../src/research/gscore.js";
 import { loadOptin, renderOptin } from "../src/server/optin.js";
+import { botFields } from "../src/server/score.js";
+// A real visitor's form: signed time token from a page served 5s ago, trap field empty.
+const human = () => Object.fromEntries([...botFields(Date.now() - 5000).matchAll(/name="(\w+)" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
 
 const detail: G.PlaceDetail = { id: "me", name: "Acme Roofing", primaryType: "roofing_contractor", primaryTypeLabel: "Roofing contractor", types: ["roofing_contractor"],
   address: "1 Main St, Spokane, WA 99201, USA", phone: "(509) 555-0100", website: null, rating: 4.2, reviews: 12, hasHours: true, photoCount: 3,
@@ -62,7 +65,7 @@ beforeAll(async () => {
 });
 afterAll(async () => { vi.unstubAllGlobals(); server.close(); await pool.end(); });
 
-const post = (path: string, body: Record<string, string>) => realFetch(base + path, { method: "POST", body: new URLSearchParams(body), redirect: "manual" });
+const post = (path: string, body: Record<string, string>) => realFetch(base + path, { method: "POST", body: new URLSearchParams({ ...human(), ...body }), redirect: "manual" });
 
 describe("Google score pages", () => {
   it("free check: search, pick, report, and claim notifies the owner once", async () => {
@@ -102,13 +105,16 @@ describe("score search misses", () => {
 });
 
 describe("spending guard", () => {
-  it("blocks paid Google calls when the owner freezes spending, and the score page says so", async () => {
+  it("the freeze blocks Roofline spending but not Readypin; Readypin stops at its own allowance", async () => {
     const M = await import("../src/costs/meter.js");
     M.setMeterPool(pool);
     await pool.query(`UPDATE settings SET spend_frozen = true`); M._resetSpendGuard();
     try {
       await expect(M.spendGuard("google")).rejects.toThrow(/owner froze spending/);
+      await expect(M.asReadypin(() => M.spendGuard("google"))).resolves.toBeUndefined();
+      await pool.query(`INSERT INTO cost_ledger(vendor, cents, what) VALUES ('google', $1, 'readypin: test')`, [M.READYPIN_GOOGLE_CENTS]); M._resetSpendGuard();
+      await expect(M.asReadypin(() => M.spendGuard("google"))).rejects.toThrow(/budget used up/);
       expect(await (await post("/score", { name: "Acme", city: "Spokane" })).text()).toContain("paused right now");
-    } finally { await pool.query(`UPDATE settings SET spend_frozen = false`); M._resetSpendGuard(); }
+    } finally { await pool.query(`UPDATE settings SET spend_frozen = false`); await pool.query(`DELETE FROM cost_ledger WHERE what = 'readypin: test'`); M._resetSpendGuard(); }
   });
 });

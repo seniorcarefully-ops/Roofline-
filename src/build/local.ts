@@ -21,6 +21,30 @@ export interface LocalSite {
   photos: string[];             // the business's own photos (absolute or root-relative URLs)
   summary: string | null;       // Google's own short description of the place, when it has one
   formNote: string;             // e.g. "Preview: this form becomes active when the site goes live."
+  /** One of the designs the customer picks from: layout, type style and accent color. Omit for the niche default. */
+  style?: LocalStyle;
+}
+
+export interface LocalStyle { layout: "full" | "split"; font: keyof typeof FONTS; accent: string }
+/** Type pairings for the design choices. */
+export const FONTS = {
+  classic: { head: "'Fraunces', Georgia, serif", fonts: "family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600" },
+  modern: { head: "'Inter Tight', 'Inter', sans-serif", fonts: "family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600" },
+  friendly: { head: "'DM Sans', 'Inter', sans-serif", fonts: "family=DM+Sans:wght@600;700&family=Inter:wght@400;500;600" },
+  elegant: { head: "'Lora', Georgia, serif", fonts: "family=Lora:wght@500;600&family=Inter:wght@400;500;600" },
+};
+/** Accent colors that read well on the light backgrounds, per niche. */
+export const ACCENTS: Record<LocalKind, string[]> = {
+  food: ["#c2410c", "#9f1239", "#166534", "#1e3a8a"],
+  care: ["#3f6f5a", "#5b5f97", "#8a5a44", "#2f6f8f"],
+  shop: ["#18181b", "#9d174d", "#0f766e", "#b45309"],
+  local: ["#1e40af", "#0f766e", "#b45309", "#15803d", "#7c2d12", "#334155"],
+};
+/** Every possible design, in a fixed order, so rounds can avoid repeats. */
+export function localStyles(kind: LocalKind): LocalStyle[] {
+  const out: LocalStyle[] = [];
+  for (const accent of ACCENTS[kind]) for (const layout of ["full", "split"] as const) for (const font of Object.keys(FONTS) as (keyof typeof FONTS)[]) out.push({ layout, font, accent });
+  return out;
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -56,7 +80,9 @@ const CLOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="1
 const stars = (n: number) => `<span class="stars" aria-label="${n.toFixed(1)} stars">${"★".repeat(Math.round(n))}<i>${"★".repeat(5 - Math.round(n))}</i></span>`;
 
 export function renderLocal(s: LocalSite): string {
-  const t = THEME[s.kind];
+  const base = THEME[s.kind];
+  const t = s.style ? { ...base, accent: s.style.accent, head: FONTS[s.style.font].head, fonts: FONTS[s.style.font].fonts } : base;
+  const split = s.style?.layout === "split";
   const tel = s.phone ? `tel:${s.phone.replace(/[^\d+]/g, "")}` : null;
   const dir = s.mapsUrl ?? (s.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name}, ${s.address}`)}` : null);
   const [hero, ...rest] = s.photos;
@@ -114,14 +140,18 @@ form{display:grid;gap:12px}.opts{display:flex;flex-wrap:wrap;gap:8px}.opts label
 form .btn{justify-content:center}.note{font-size:13.5px;color:var(--mute)}
 footer{padding:44px 0 90px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .bar{display:none}
-@media(max-width:860px){header nav{display:none}header .hp{display:none}header .btn{padding:11px}.brand{font-size:19px}.facts .wrap{grid-template-columns:1fr}.facts div{border-left:0;border-top:1px solid var(--line)}.facts div:first-child{border-top:0}
+.hero.split{min-height:auto;color:var(--ink);background:var(--bg)!important;padding:130px 0 90px}.hero.split:after{display:none}.hero.split .wrap{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;align-items:center;padding-bottom:0}
+.hero.split .k{color:var(--accent)}.hero.split .ph{aspect-ratio:4/5;border-radius:var(--r);background:var(--soft) center/cover no-repeat;box-shadow:0 30px 80px rgba(0,0,0,.12)}.hero.split .btn.ghost{background:var(--soft);color:var(--ink);border-color:var(--line)}
+body.split header{color:var(--ink)}body.split .brand{text-shadow:none}body.split .facts{margin-top:0}
+@media(max-width:860px){.hero.split{padding:110px 0 48px}.hero.split .wrap{grid-template-columns:1fr;gap:28px}header nav{display:none}header .hp{display:none}header .btn{padding:11px}.brand{font-size:19px}.facts .wrap{grid-template-columns:1fr}.facts div{border-left:0;border-top:1px solid var(--line)}.facts div:first-child{border-top:0}
 .intro,.visit .grid2,.cards{grid-template-columns:1fr}.intro{gap:32px}.grid{grid-template-columns:1fr 1fr;grid-auto-rows:160px}.grid img:nth-child(4){grid-row:auto}.grid.even{grid-template-columns:1fr 1fr;grid-auto-rows:200px}
 section{padding:72px 0}.rev .score{text-align:left}.hero .wrap{padding-bottom:64px}
 .bar{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:9;gap:8px}.bar .btn{flex:1;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}.bar .ghost{background:#fff;color:var(--ink);border-color:var(--line)}}
-</style></head><body>
+</style></head><body${split ? ` class="split"` : ""}>
 <header><div class="wrap"><a class="brand" href="#">${esc(s.name)}</a><nav>${gallery.length ? `<a href="#photos">Photos</a>` : ""}${reviews.length ? `<a href="#reviews">Reviews</a>` : ""}<a href="#visit">${esc(t.visitTitle)}</a><a href="#contact">Contact</a></nav>${tel ? `<a class="btn" href="${tel}" aria-label="Call ${esc(s.phone!)}">${PHONE}<span class="hp">${esc(s.phone!)}</span></a>` : ""}</div></header>
-<div class="hero" style="${hero ? `background-image:url('${esc(hero)}')` : `background:linear-gradient(135deg,var(--accent),#1b1b1b)`}"><div class="wrap">
-<div class="k">${esc(t.tagline(s))}</div><h1>${esc(s.name)}</h1><div class="row">${callBtn}${dirBtn}</div></div></div>
+${split ? `<div class="hero split"><div class="wrap"><div><div class="k">${esc(t.tagline(s))}</div><h1>${esc(s.name)}</h1><div class="row">${callBtn}${dirBtn}</div></div>
+<div class="ph" style="${hero ? `background-image:url('${esc(hero)}')` : `background:linear-gradient(135deg,var(--accent),var(--soft))`}"></div></div></div>` : `<div class="hero" style="${hero ? `background-image:url('${esc(hero)}')` : `background:linear-gradient(135deg,var(--accent),#1b1b1b)`}"><div class="wrap">
+<div class="k">${esc(t.tagline(s))}</div><h1>${esc(s.name)}</h1><div class="row">${callBtn}${dirBtn}</div></div></div>`}
 ${facts.length ? `<div class="facts"><div class="wrap">${facts.join("")}</div></div>` : ""}
 ${s.summary || gallery[0] ? `<section><div class="wrap intro"><div><span class="kick">${esc(s.kind === "care" ? "Welcome" : "About us")}</span><h2>${esc(s.kind === "care" ? `A home for your loved one${s.town ? ` in ${s.town}` : ""}.` : s.kind === "food" ? `Made fresh${s.town ? ` in ${s.town}` : ""}.` : `Welcome to ${s.name}.`)}</h2>
 <p>${esc(s.summary ?? (s.kind === "care" ? `Come see ${s.name} for yourself. Call to ask questions or set up a time to visit.` : `Stop by and see us${s.town ? ` in ${s.town}` : ""}, or call ahead.`))}</p></div>${gallery[0] ? `<img src="${esc(gallery[0])}" alt="" loading="lazy">` : ""}</div></section>` : ""}
