@@ -941,7 +941,10 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 401, "unauthorized", "text/plain");
         const ev = JSON.parse(body);
         send(res, 200, "ok", "text/plain");
-        if (ev?.type === "email.received" && ev.data?.email_id) H.handleReceived(pool, String(ev.data.email_id)).catch(async (e) => {
+        // One inbound webhook on our Resend plan: replies to Readypin addresses go to the Readypin code handler.
+        if (ev?.type === "email.received" && ev.data?.email_id && /@(mail\.)?readypin\.co\b/i.test(JSON.stringify(ev.data.to ?? ""))) {
+          (await import("../readypin/start.js")).handleCodeEmail(pool, String(ev.data.email_id)).catch((e) => console.error("readypin inbox failed:", e instanceof Error ? e.message : e));
+        } else if (ev?.type === "email.received" && ev.data?.email_id) H.handleReceived(pool, String(ev.data.email_id)).catch(async (e) => {
           console.error("hello inbox failed:", e instanceof Error ? e.message : e);
           await pool.query(`INSERT INTO exceptions(subject_type, subject_id, reason) VALUES ('hello_inbox',$1,$2)`, [String(ev.data.email_id), `inbox processing failed: ${e instanceof Error ? e.message : e}`]).catch(() => {});
           const { notifyOwner } = await import("../leads/email.js");
