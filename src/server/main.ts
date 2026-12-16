@@ -16,5 +16,6 @@ setInterval(() => {
     const S = await import("../readypin/start.js");
     await S.checkAllVerifications(pool);
     await S.verificationReminders(pool, (await import("../build/pipeline.js")).APP_BASE_URL);
+    await (await import("../readypin/intake.js")).rescoreCustomers(pool);
   })).catch((e) => console.error("readypin hourly failed:", e instanceof Error ? e.message : e));
 }, 60 * 60_000).unref();

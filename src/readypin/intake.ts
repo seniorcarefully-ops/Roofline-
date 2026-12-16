@@ -94,3 +94,18 @@ export async function flowFromCall(pool: pg.Pool, c: { name: string; phone: stri
   if (c.email?.trim()) prefill.email = c.email.trim().toLowerCase();
   return newFlow(pool, pid, "call", null, prefill);
 }
+
+/**
+ * Weekly re-check of each signed-up Readypin business's Google listing, so the dashboard can show
+ * real before/after results. Runs inside asReadypin (Readypin's own Google allowance); ~13¢ each.
+ */
+export async function rescoreCustomers(pool: pg.Pool, limit = 20) {
+  const rows = (await pool.query(`SELECT p.id, p.place_id FROM start_flows f JOIN prospects p ON p.id = f.prospect_id
+    WHERE f.step IN ('verify','live') AND p.place_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM gscores g WHERE g.place_id = p.place_id AND g.created_at > now() - interval '7 days')
+    ORDER BY f.id LIMIT $1`, [limit])).rows;
+  const { scoreFor } = await import("../research/gscore.js");
+  let ok = 0;
+  for (const r of rows) { try { await scoreFor(pool, r.place_id, Number(r.id)); ok++; } catch (e) { console.error("readypin rescore failed:", e instanceof Error ? e.message : e); } }
+  return { checked: rows.length, ok };
+}

@@ -121,10 +121,10 @@ describe("Readypin customer dashboard", () => {
     const sid = await D.newSession(pool, cid);
     const h = await (await fetch(`${base}/dashboard`, { headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } })).text();
     expect(h).toContain("Paws &amp; Suds Grooming");
-    expect(h).toContain("Your business on Google");
+    expect(h).toContain("Your Google profile"); expect(h).toContain("Your results"); expect(h).toContain("Manage on Google");
     expect(h).toContain("writereview?placeid=place_paws");
     expect(h).toContain("4.8");
-    expect(h).toContain("You&#39;re live on Google");
+    expect(h).toContain("is live on Google and we're managing it");
     expect(h).not.toMatch(/roofline|seniorcarefully/i);
     const req = await fetch(`${base}/dashboard/rp/request`, { method: "POST", redirect: "manual", body: "text=We+are+closed+Dec+25", headers: { cookie: `${D.SESSION_COOKIE}=${sid}`, "content-type": "application/x-www-form-urlencoded" } });
     expect(req.status).toBe(302);

@@ -86,6 +86,38 @@ textarea{width:100%;font:inherit;padding:14px;border:1px solid var(--line);borde
 .price{font:700 44px/1 -apple-system,sans-serif;letter-spacing:-.03em}.price small{font-size:17px;color:var(--ink2);font-weight:500;letter-spacing:0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:15px;margin-top:16px}.kv span{color:var(--ink2)}
 .muted{color:var(--ink2);font-size:14px}.foot{color:var(--ink3);font-size:13px;margin-top:36px}.foot a{color:inherit}
+
+.hsub{margin:10px 0 0;color:var(--ink2);font-size:16px;display:flex;align-items:center;gap:8px}.live{width:9px;height:9px;border-radius:50%;background:#34a853;box-shadow:0 0 0 4px #e6f4ea}
+.pv2{display:grid;grid-template-columns:1fr 1.25fr;gap:20px}
+.pvc{background:#fff;border-radius:26px;padding:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.05);display:flex;flex-direction:column;gap:16px}
+.pvh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.pvh small{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--ink3)}.pvh h2{font:700 21px/1.2 -apple-system,sans-serif;letter-spacing:-.02em;margin:2px 0 0}
+.gp{border:1px solid #dadce0;border-radius:18px;overflow:hidden;font-family:Roboto,Arial,sans-serif;background:#fff;flex:1}
+.gp-ph{display:grid;gap:2px;height:150px;background:#f1f3f4}.gp-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.gp-ph.n2{grid-template-columns:2fr 1fr}.gp-ph.n3,.gp-ph.n4{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.gp-ph.n3 img:first-child,.gp-ph.n4 img:first-child{grid-row:1/3}.gp-ph.n4 img:nth-child(4){display:none}
+.gp-ph.none{display:grid;place-items:center;color:#5f6368;font-size:13.5px;padding:0 20px;text-align:center}
+.gp-b{padding:14px 16px 6px}.gp-b h3{font:400 22px/1.25 "Google Sans",Roboto,Arial,sans-serif;margin:0;color:#202124}
+.gp-r{display:flex;align-items:center;gap:6px;font-size:14px;color:#70757a;margin-top:2px}.gp-r b{color:#202124;font-weight:400}.gp-r .stars{font-size:13px}
+.gp-c{font-size:14px;color:#70757a;margin-top:2px}
+.gp-a{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 6px;border-bottom:1px solid #ebebeb;padding-bottom:12px}
+.gp-a span{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#1a73e8;font-weight:500}
+.gp-a i{width:36px;height:36px;border-radius:50%;border:1px solid #dadce0;display:grid;place-items:center}.gp-a svg{width:17px;height:17px;stroke:#1a73e8;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gp-l{list-style:none;margin:0;padding:4px 0 8px}.gp-l li{display:flex;gap:14px;align-items:flex-start;padding:7px 0;font-size:14px;color:#3c4043}.gp-l svg{width:18px;height:18px;stroke:#1a73e8;fill:none;stroke-width:2;flex:none;stroke-linecap:round;stroke-linejoin:round}
+.gp-empty{flex:1;min-height:260px;border:1.5px dashed var(--line);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:var(--ink2)}
+.gp-empty svg{width:34px;height:34px;stroke:var(--ink3);fill:none;stroke-width:1.6}.gp-empty b{color:var(--ink)}
+.br{border:1px solid var(--line);border-radius:16px;overflow:hidden;flex:1;display:flex;flex-direction:column;min-height:360px}
+.br-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#f5f5f7;border-bottom:1px solid var(--line)}.br-bar i{width:10px;height:10px;border-radius:50%;background:#d2d2d7}
+.br-bar span{margin-left:10px;flex:1;background:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-v{position:relative;flex:1;overflow:hidden;background:#fff}.br-v iframe{position:absolute;top:0;left:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.kpi{background:#fff;border-radius:22px;padding:20px 22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04);display:flex;flex-direction:column;gap:2px}
+.kpi small{color:var(--ink2);font-size:14px;font-weight:500}.kpi b{font:700 40px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.03em;margin-top:6px}.kpi b em{font-style:normal;font-size:18px;color:var(--ink3);font-weight:600;letter-spacing:0}
+.kpi .ks{color:var(--ink2);font-size:13.5px}.kpi .up,.kpi .dn,.kpi .fl{margin-top:8px;font-size:13px;font-weight:700;align-self:flex-start;border-radius:999px;padding:3px 9px}
+.kpi .up{background:var(--green-soft);color:#0d652d}.kpi .dn{background:#fce8e6;color:var(--red)}.kpi .fl{background:var(--paper);color:var(--ink2)}
+.ph{margin:0 0 8px;font-size:17px}.more{margin-top:10px}.more summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}
+.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}.tl li{position:relative;padding:0 0 16px 4px}.tl li:empty{display:none}
+.tl li:before{content:"";position:absolute;left:-25px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #fff}.tl b{display:block;font-size:15px;font-weight:600}.tl small{color:var(--ink3)}
+@media(max-width:1100px){.pv2{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:16px}.kpi b{font-size:32px}.br{min-height:300px}}
 @media(max-width:1100px){.tiles{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
 @media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.site{grid-template-columns:1fr}.phone{height:480px;max-width:300px}.steps{grid-template-columns:repeat(5,minmax(0,1fr))}.steps li{font-size:11px}.ghead .str{margin-left:0;text-align:left}}
 `;
@@ -127,10 +159,13 @@ export async function readypinDashboard(pool: pg.Pool, customerId: number, baseU
   const g = f?.gscore_token
     ? (await pool.query(`SELECT token, report FROM gscores WHERE token = $1`, [f.gscore_token])).rows[0]
     : c?.pid ? (await pool.query(`SELECT token, report FROM gscores WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [c.pid])).rows[0] : null;
+  // Show the latest check of their listing (the weekly re-check), falling back to the sign-up one.
+  const latest = g ? (await pool.query(`SELECT token, report FROM gscores WHERE place_id = (SELECT place_id FROM gscores WHERE token = $1) ORDER BY created_at DESC LIMIT 1`, [g.token])).rows[0] : null;
+  if (latest) Object.assign(g, latest);
   const r: ScoreReport | null = g?.report ?? null;
   const val = (k: string) => String(f?.answers?.[k] ?? f?.prefill?.[k] ?? "").trim();
   const name = val("business_name") || r?.detail.name || c?.business_name || "Your business";
-  const first = c?.contact_first_name || null;
+  const firstName = c?.contact_first_name || null;
   const st = setupStatus(f);
   const placeId = r?.detail.id ?? c?.place_id ?? null;
   const mapsUrl = r?.detail.mapsUrl ?? (placeId ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}` : null);
@@ -217,9 +252,7 @@ ${tile("chart", "Calls & views", null, { soon: true })}
     : `<p class="muted">We'll measure your rank once you're on Google Maps.</p>`}</div></section>`;
 
   // ---- website ----
-  const site = `<section class="rp-sec" id="site"><h2>Your website</h2><p class="lead">The design you picked. It's the website link on your Google profile.</p><div class="panel"><div class="site">
-${siteUrl ? `<div class="phone"><iframe src="${esc(siteUrl)}" title="Your website" loading="lazy"></iframe></div>` : `<div class="muted">Your site appears here after you pick a design.${f && f.step === "site" ? ` <a href="/start/${esc(f.token)}">Pick your design →</a>` : ""}</div>`}
-<div><h3 style="margin:0 0 6px;font-size:17px">Request a change</h3><p class="muted">Website or Google profile: new hours, a service, a phone number, a photo you want added. Tell us like you'd tell an assistant. Small changes are included.</p>
+  const site = `<section class="rp-sec" id="site"><h2>Request a change</h2><p class="lead">Your website and your Google profile, updated for you.</p><div class="panel"><div><div id="change"><p class="muted">Website or Google profile: new hours, a service, a phone number, a photo you want added. Tell us like you'd tell an assistant. Small changes are included.</p>
 <form method="post" action="/dashboard/rp/request"><textarea name="text" maxlength="2000" required placeholder="e.g. We're closed Dec 24–26. Add mobile grooming to our services."></textarea>
 <div class="btns"><button class="btn" type="submit">Send request</button>${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">Open site ↗</a>` : ""}</div></form>
 ${reqs.length ? `<ul class="reqs">${reqs.map((x: any) => `<li>${esc(x.text)}<small>Sent ${esc(ago(new Date(x.created_at)))}</small></li>`).join("")}</ul>` : ""}</div></div></div></section>`;
@@ -235,18 +268,73 @@ ${sub?.periodEnd && !sub.cancelAtEnd ? `<span>Next charge</span><b>${esc(sub.per
     : sub?.cancelAtEnd ? `<form method="post" action="/dashboard/rp/resume"><button class="btn g" type="submit">Keep my plan</button></form>` : ""}</div></div>
 <p class="gnote">Cancel anytime. No charge until Google verifies your profile. Questions? Email <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a>.</p></div></section>`;
 
+
+  // ---- what customers see: Google listing preview + website preview ----
+  const d = r?.detail;
+  const today = now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/Los_Angeles" });
+  const todayHours = (d?.hoursText ?? []).find((h) => h.startsWith(today))?.replace(/^\w+:\s*/, "") ?? null;
+  const photoN = Math.min(d?.photos?.length ?? 0, 4);
+  const photos = g && photoN ? Array.from({ length: photoN }, (_, i) => `<img src="/score/${esc(g.token)}/photo/${i}" alt="" loading="lazy">`).join("") : "";
+  const phone = d?.phone ?? (val("phone") || null);
+  const gp = `<div class="gp">${photos ? `<div class="gp-ph n${photoN}">${photos}</div>` : `<div class="gp-ph none"><span>No photos on Google yet. We're adding them.</span></div>`}
+<div class="gp-b"><h3>${esc(name)}</h3>
+${d?.rating ? `<div class="gp-r"><b>${d.rating.toFixed(1)}</b> ${starRow(d.rating)} <span>(${d.reviews})</span></div>` : `<div class="gp-r"><span>No reviews yet</span></div>`}
+<div class="gp-c">${esc([d?.primaryTypeLabel ?? val("category"), (r?.city ?? "").split(",")[0]].filter(Boolean).join(" · "))}</div>
+<div class="gp-a"><span><i>${svg("map")}</i>Directions</span><span><i>${svg("globe")}</i>Website</span><span><i>${svg("ask")}</i>Reviews</span><span><i>${svg("clock")}</i>Hours</span></div>
+<ul class="gp-l">${d?.address ? `<li>${svg("map")}<span>${esc(d.address)}</span></li>` : ""}${todayHours ? `<li>${svg("clock")}<span><b>${esc(today)}</b> · ${esc(todayHours)}</span></li>` : ""}${phone ? `<li>${svg("ask")}<span>${esc(phone)}</span></li>` : ""}${d?.website || siteUrl ? `<li>${svg("globe")}<span>${esc((d?.website ?? siteUrl ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 40))}</span></li>` : ""}</ul></div></div>`;
+  const previews = `<section class="rp-sec" id="online"><div class="pv2">
+<div class="pvc"><div class="pvh"><div><small>WHAT CUSTOMERS SEE ON GOOGLE</small><h2>Your Google profile</h2></div>${f?.step === "live" ? `<span class="pill good">Verified</span>` : `<span class="pill unknown">${d ? "Not verified yet" : "Being created"}</span>`}</div>
+${d ? gp : `<div class="gp-empty">${svg("map")}<b>Your profile is being set up</b><span>It appears here as soon as Google shows it.</span></div>`}
+<div class="btns">${mapsUrl ? `<a class="btn" href="${esc(mapsUrl)}" target="_blank" rel="noopener">Open on Google ↗</a>` : ""}<a class="btn ghost" href="https://business.google.com/locations" target="_blank" rel="noopener">Manage on Google ↗</a></div>
+<p class="gnote">"Manage on Google" opens Google's owner page. Sign in with the Google account you used to verify.</p></div>
+<div class="pvc"><div class="pvh"><div><small>WHAT CUSTOMERS SEE ON YOUR SITE</small><h2>Your website</h2></div>${siteUrl ? `<span class="pill good">Live</span>` : `<span class="pill unknown">Not picked yet</span>`}</div>
+${siteUrl ? `<div class="br"><div class="br-bar"><i></i><i></i><i></i><span>${esc(siteUrl.replace(/^https?:\/\//, ""))}</span></div><div class="br-v"><iframe src="${esc(siteUrl)}" title="Your website" loading="lazy" tabindex="-1"></iframe></div></div>`
+    : `<div class="gp-empty">${svg("globe")}<b>Pick your website design</b><span>Three designs are waiting for you.</span>${f ? `<a class="btn" href="/start/${esc(f.token)}">Pick a design</a>` : ""}</div>`}
+<div class="btns">${siteUrl ? `<a class="btn" href="${esc(siteUrl)}" target="_blank" rel="noopener">Open website ↗</a>` : ""}<a class="btn ghost" href="#change">Request a change</a></div></div>
+</div></section>`;
+
+  // ---- results: first check vs latest check ----
+  const hist: { report: ScoreReport }[] = placeId ? (await pool.query(`SELECT report FROM gscores WHERE place_id = $1 ORDER BY created_at`, [placeId])).rows : [];
+  const first = hist[0]?.report ?? r, last = hist[hist.length - 1]?.report ?? r;
+  const spots = (x: ScoreReport | null | undefined) => x?.grid?.points?.length ? x.grid.points.filter((p) => p.position !== null && p.position <= 20).length : null;
+  const delta = (a: number | null | undefined, b: number | null | undefined, unit = "") => a == null || b == null || hist.length < 2 ? "" : b > a ? `<span class="up">▲ ${+(b - a).toFixed(1)}${unit} since you joined</span>` : b < a ? `<span class="dn">▼ ${+(a - b).toFixed(1)}${unit} since you joined</span>` : `<span class="fl">No change yet</span>`;
+  const nextCheck = last ? new Date(new Date(last.at).getTime() + 7 * 86_400_000) : null;
+  const kpi = (label: string, big: string, sub: string, dl: string) => `<div class="kpi"><small>${label}</small><b>${big}</b><span class="ks">${sub}</span>${dl}</div>`;
+  const results = `<section class="rp-sec" id="results"><h2>Your results</h2><p class="lead">${hist.length >= 2 ? `Your first Google check vs your latest one.` : last ? `This is your starting point. We re-check your Google listing every week${nextCheck ? `, next on ${esc(ago(nextCheck))}` : ""}, and show what changed here.` : "Your first check runs once your profile is on Google."}</p>
+<div class="kpis">
+${kpi("Profile score", last?.score.score != null ? `${last.score.score}<em>/100</em>` : "–", first && hist.length >= 2 ? `Started at ${first.score.score ?? "–"}` : "Out of 100", delta(first?.score.score, last?.score.score))}
+${kpi("Google reviews", last ? String(last.detail.reviews) : "–", last?.detail.rating ? `${last.detail.rating.toFixed(1)} ★ average` : "No rating yet", delta(first?.detail.reviews, last?.detail.reviews))}
+${kpi("Spots in the top 20", spots(last) != null ? `${spots(last)}<em>/9</em>` : "–", last?.grid ? `Searching "${esc(last.grid.query)}"` : "Measured once you're on Maps", delta(spots(first), spots(last)))}
+${kpi("Things fixed", `${last?.score.checks.filter((x) => x.status === "good").length ?? 0}<em>/${last?.score.checks.length ?? 0}</em>`, fixes.length ? `${fixes.length} still in progress` : "All done", "")}
+</div></section>`;
+
+  // ---- what we did: real events only ----
+  const evs = c?.pid ? (await pool.query(`SELECT track, detail, created_at FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = ANY($2) ORDER BY id DESC LIMIT 12`,
+    [String(c.pid), ["start_flow_created", "start_site_approved", "start_details_confirmed", "start_card_saved", "start_profile", "start_verified", "start_charged", "rp_change_request", "rp_change_done", "rp_cancel", "rp_resume"]])).rows : [];
+  const evText = (e: any): string | null => ({
+    start_flow_created: "You signed up", start_site_approved: "You picked your website design", start_details_confirmed: "You confirmed your business details",
+    start_card_saved: "Card saved, $0 charged", start_profile: e.detail?.status === "verification_pending" ? "We created your Google profile and asked Google to verify it" : "We started your Google profile",
+    start_verified: "Google verified your profile", start_charged: "Your plan started", rp_change_request: `You asked: "${String(e.detail?.text ?? "").slice(0, 80)}"`,
+    rp_change_done: `Done: ${String(e.detail?.text ?? "").slice(0, 80)}`, rp_cancel: "You canceled your plan", rp_resume: "You kept your plan",
+  } as Record<string, string>)[e.track] ?? null;
+  const done = (last?.score.checks ?? []).filter((x) => x.status === "good");
+  const activity = `<section class="rp-sec" id="activity"><h2>What we're doing for you</h2><p class="lead">Fixes on your Google profile and everything that's happened so far.</p><div class="two">
+<div class="panel"><h3 class="ph">In progress</h3>${fixes.length ? `<ul class="fx">${fixes.map((x) => `<li><i class="fix">!</i><div><b>${esc(x.label)}</b><small>${esc(x.fix)}</small></div><span class="pill fix">We're on it</span></li>`).join("")}</ul>` : `<p class="muted">Nothing in progress. Your profile checks out.</p>`}
+${done.length ? `<details class="more"><summary>${done.length} already done</summary><ul class="fx">${done.map((x) => `<li><i class="good">✓</i><div><b>${esc(x.label)}</b><small>${esc(x.detail)}</small></div><span class="pill good">Done</span></li>`).join("")}</ul></details>` : ""}</div>
+<div class="panel"><h3 class="ph">Timeline</h3>${evs.length ? `<ol class="tl">${evs.map((e: any) => { const t = evText(e); return t ? `<li><b>${esc(t)}</b><small>${esc(ago(new Date(e.created_at)))}</small></li>` : ""; }).join("")}</ol>` : `<p class="muted">Your timeline starts when you sign up.</p>`}</div></div></section>`;
+
   // ---- page ----
   const steps = ["Website", "Details", "Card", "Google", "Live"];
   const stepper = `<ol class="steps">${steps.map((s, i) => `<li class="${i < st.idx ? "done" : i === st.idx ? "now" : ""}">${s}</li>`).join("")}</ol>`;
   const statusBar = `<div class="status"><div class="dot">${svg(st.idx >= 5 ? "check" : "map")}</div><div class="gx"><b>${esc(st.title)}</b><span>${esc(st.text)}</span></div>${f && st.idx < 4 && f.step !== "live" ? `<a class="btn" href="/start/${esc(f.token)}">Continue setup</a>` : ""}</div>`;
   const nav = sidebar({ brand: "Readypin", home: "/dashboard", who: name, signOut: `<form method="post" action="/logout"><button type="submit">Sign out</button></form>`,
-    groups: [{ items: [{ id: "home", label: "Home", icon: "home" }, { id: "google", label: "On Google", icon: "pin" }, { id: "fixes", label: "Fixes", icon: "check", badge: fixes.length || null }, { id: "reviews", label: "Reviews", icon: "star" }, { id: "rank", label: "Map rank", icon: "chart" }] },
-      { title: "Account", items: [{ id: "site", label: "Website & changes", icon: "globe" }, { id: "plan", label: "Plan", icon: "dollar" }] }] })
+    groups: [{ items: [{ id: "home", label: "Overview", icon: "home" }, { id: "results", label: "Results", icon: "chart" }, { id: "activity", label: "What we're doing", icon: "check", badge: fixes.length || null }, { id: "reviews", label: "Reviews", icon: "star" }, { id: "rank", label: "Map rank", icon: "pin" }] },
+      { title: "Account", items: [{ id: "site", label: "Changes", icon: "edit" }, { id: "plan", label: "Plan", icon: "dollar" }] }] })
     .replace('class="sh-logo" href="/dashboard">Readypin', `class="sh-logo" href="/dashboard"><svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 35C14 35 27 21 27 13A13 13 0 0 0 1 13C1 21 14 35 14 35Z" fill="#1d1d1f"/><path d="M8 13l4 4 8-8" stroke="#34a853" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Readypin`);
-  const headHtml = `<div class="sh-head" id="home"><h1>${esc(greeting(first, now))}</h1><div class="dt">${esc(now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }))}</div></div>`;
+  const headHtml = `<div class="sh-head" id="home"><div><h1>${esc(greeting(firstName, now))}</h1><p class="hsub">${f?.step === "live" ? `<span class="live"></span>${esc(name)} is live on Google and we're managing it.` : esc(name)}</p></div><div class="dt">${esc(now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }))}</div></div>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(name)} · Readypin</title><meta name="theme-color" content="#f5f5f7"><style>${SHELL_CSS}${RP_CSS}</style></head>
-<body class="sh">${nav}<main class="sh-main">${headHtml}${flash ? `<div class="flash">${esc(flash)}</div>` : ""}${statusBar}${stepper}${cards}${google}${fixesSec}${reviews}${rank}${site}${plan}
+<body class="sh">${nav}<main class="sh-main">${headHtml}${flash ? `<div class="flash">${esc(flash)}</div>` : ""}${f?.step === "live" ? "" : statusBar + stepper}${previews}${results}${activity}${reviews}${rank}${site}${plan}
 <p class="foot">${RP_LEGAL_LINKS} · Readypin is not affiliated with Google.</p></main></body></html>`;
 }
 
