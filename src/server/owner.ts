@@ -310,9 +310,33 @@ export async function readypinOwnerPage(pool: pg.Pool, now = new Date()) {
   const flows = await q(`SELECT f.*, p.business_name FROM start_flows f JOIN prospects p ON p.id = f.prospect_id ORDER BY f.updated_at DESC LIMIT 100`);
   const { gbpEnabled } = await import("../readypin/gbp.js");
   const api = gbpEnabled();
+  const SUP = await import("../readypin/support.js");
+  const support = await SUP.openSupport(pool);
+  const done = await SUP.recentDone(pool, 5);
+  const one = async (sql: string) => Number(Object.values((await q(sql, [{ n: 0 }]))[0] ?? { n: 0 })[0] ?? 0);
+  const D = {
+    chargedMonth: await one(`SELECT count(*)::int FROM start_flows WHERE livemode AND charged_at >= date_trunc('month', now())`),
+    failed: await one(`SELECT count(*)::int FROM start_flows WHERE charge_state = 'failed'`),
+    cancels30: await one(`SELECT count(*)::int FROM events WHERE track = 'rp_cancel' AND created_at > now() - interval '30 days'`),
+    testFlows: await one(`SELECT count(*)::int FROM start_flows WHERE livemode = false`),
+    checksToday: await one(`SELECT count(*)::int FROM gscores WHERE created_at >= date_trunc('day', now())`),
+    checks7: await one(`SELECT count(*)::int FROM gscores WHERE created_at > now() - interval '7 days'`),
+    checksAll: await one(`SELECT count(*)::int FROM gscores`),
+    claimsAll: await one(`SELECT count(*)::int FROM gscores WHERE claimed_at IS NOT NULL`),
+    spentLast: await one(`SELECT coalesce(sum(cents),0)::float8 FROM cost_ledger WHERE vendor = 'google' AND what LIKE 'readypin:%' AND created_at >= date_trunc('month', now()) - interval '1 month' AND created_at < date_trunc('month', now())`),
+    supDone30: await one(`SELECT count(*)::int FROM rp_support WHERE done_at > now() - interval '30 days'`),
+    supHours: await one(`SELECT coalesce(round(avg(extract(epoch FROM done_at - created_at)) / 3600), 0)::int FROM rp_support WHERE done_at > now() - interval '30 days'`),
+  };
+  const sources = await q(`SELECT source, count(*)::int n FROM start_flows GROUP BY source ORDER BY n DESC`);
+  const gstat = await q(`SELECT coalesce(gbp_status, 'not started') s, count(*)::int n FROM start_flows GROUP BY 1 ORDER BY n DESC`);
+  const spendBy = await q(`SELECT split_part(what, ':', 2) w, sum(cents)::float8 c, count(*)::int n FROM cost_ledger WHERE vendor = 'google' AND what LIKE 'readypin:%' AND created_at >= date_trunc('month', now()) GROUP BY 1 ORDER BY c DESC`);
+  const pct = (a: number, b: number) => b ? `${Math.round((a / b) * 100)}%` : "—";
+  const dl = (title: string, rows: [string, string | number][]) => `<div class="dt"><h3>${title}</h3><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join("")}</dl></div>`;
+  const ago = (d: any) => { const h = Math.round((Date.now() - new Date(d).getTime()) / 3600000); return h < 1 ? "just now" : h < 48 ? `${h}h ago` : `${Math.round(h / 24)} days ago`; };
   const problems = flows.filter((f: any) => f.charge_state === "failed" || f.gbp_status === "failed" || f.gbp_status === "existing_needs_access" || f.stuck_alerted_at);
   const apiWaiting = flows.filter((f: any) => f.gbp_status === "waiting_api_access").length;
   const needs: { title: string; text: string }[] = [
+    ...(support.length ? [{ title: `${support.length} support item${support.length === 1 ? "" : "s"} open`, text: "Customers are waiting on a reply or a change. See Support below." }] : []),
     ...(!api ? [{ title: "Google Business Profile API access isn't approved yet", text: `Profiles can't be created or verified automatically until it is.${apiWaiting ? ` ${apiWaiting} sign-up${apiWaiting === 1 ? " is" : "s are"} waiting.` : ""} Nothing is charged meanwhile; confirm verifications by hand below.` }] : []),
     ...problems.map((f: any) => ({ title: f.business_name, text: f.charge_state === "failed" ? `First charge failed: ${f.charge_error ?? "unknown error"}` : f.gbp_status === "existing_needs_access" ? "Already has a Google profile. Needs an access request." : f.gbp_status === "failed" ? "Google profile creation failed." : "Hasn't finished Google verification in 7+ days." })),
   ];
@@ -335,6 +359,12 @@ export async function readypinOwnerPage(pool: pg.Pool, now = new Date()) {
 .fun{display:grid;gap:12px}.fun div{display:grid;grid-template-columns:180px 1fr 40px;gap:14px;align-items:center;font-size:15px}.fun i{display:block;height:12px;border-radius:999px;background:#1d1d1f;min-width:4px}.fun div:last-child i{background:#1e8e3e}.fun em{font-style:normal;text-align:right;font-weight:700}
 table.sg{width:100%;border-collapse:collapse;font-size:15px}.sg th{text-align:left;font:700 11px/1 -apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#6e6e73;padding:0 10px 12px}
 .sg td{padding:14px 10px;border-top:1px solid #e8e6e1;vertical-align:middle}.sg td small{display:block;color:#8e8e93;font-size:12.5px;margin-top:2px}.pill.bad{background:#fce8e6;color:#c5221f}.lnk{font-size:14px;color:#6e6e73}
+details.more{margin-top:18px}details.more summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:15px;padding:10px 18px;border-radius:999px;box-shadow:inset 0 0 0 1px #dedcd6;background:#fff}
+details.more summary::-webkit-details-marker{display:none}details.more summary::after{content:"▾";transition:transform .2s}details.more[open] summary::after{transform:rotate(180deg)}
+.dts{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:20px}.dt{background:#fff;border-radius:20px;padding:20px 22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 40px rgba(31,27,20,.06)}
+.dt h3{font:500 22px/1.1 "Fraunces",Georgia,serif;margin:0 0 12px}.dt dl{margin:0}.dt dl div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #f0eee9;font-size:14.5px}.dt dt{color:#6e6e73}.dt dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.sup{display:grid;gap:14px}.st p{margin:0;font-size:15.5px;white-space:normal}.st-h{display:flex;gap:10px;align-items:center}.st-h small{margin-left:auto;color:#8e8e93}.st-s{font-weight:600}.note{font:inherit;font-size:14px;padding:10px 16px;border:1px solid #dedcd6;border-radius:999px;min-width:220px}.donel{color:#6e6e73;font-size:14px;margin-top:14px}
+@media(max-width:980px){.dts{grid-template-columns:1fr}}
 .budget{height:8px;border-radius:999px;background:#ece9e3;margin-top:12px;overflow:hidden}.budget i{display:block;height:100%;background:#1e8e3e}
 @media(max-width:700px){.fun div{grid-template-columns:120px 1fr 30px}.sg td:nth-child(3){display:none}}
 </style>
@@ -347,9 +377,23 @@ ${stat("Sign-ups in progress", String(inProgress), "", `${steps.live ?? 0} live 
 ${stat("Free checks, 30 days", String(checks30), "", `${claims30} tapped "Start for free".`)}
 <div class="stat"><div class="k">Google spend this month</div><div class="n">${money(spent)}<small>/${money(READYPIN_GOOGLE_CENTS)}</small></div><div class="s">Free checks, sign-ups and weekly re-checks.</div><div class="budget"><i style="width:${Math.min(100, Math.round((spent / Math.max(1, READYPIN_GOOGLE_CENTS)) * 100))}%"></i></div></div>
 </div></section>
+<details class="more"><summary>See every number</summary><div class="dts">
+${dl("Money", [["Paying customers (live)", live], ["Monthly revenue", money(live * 9900)], ["Yearly run rate", money(live * 9900 * 12)], ["First charges this month", D.chargedMonth], ["Failed charges", D.failed], ["Cancellations, 30 days", D.cancels30], ["Test-mode sign-ups (not counted)", D.testFlows]])}
+${dl("Free checks", [["Today", D.checksToday], ["Last 7 days", D.checks7], ["Last 30 days", checks30], ["All time", D.checksAll], ["Start for free, 30 days", claims30], ["Start for free, all time", D.claimsAll], ["Check to start rate, 30 days", pct(claims30, checks30)], ["Check to start rate, all time", pct(D.claimsAll, D.checksAll)]])}
+${dl("Sign-ups", [...funnel.map(([k, l]) => [l, steps[k] ?? 0] as [string, number]), ["Start to live rate", pct(steps.live ?? 0, flows.length)], ...sources.map((r: any) => [`From ${r.source === "score" ? "a free check" : r.source === "call" ? "a call" : "a website preview"}`, r.n] as [string, number])])}
+${dl("Google", [...gstat.map((r: any) => [String(r.s).replace(/_/g, " "), r.n] as [string, number]), ["API access", api ? "Approved" : "Not approved yet"]])}
+${dl("Google spend", [["This month", money(spent)], ["Monthly allowance", money(READYPIN_GOOGLE_CENTS)], ["Left this month", money(Math.max(0, READYPIN_GOOGLE_CENTS - spent))], ["Last month", money(D.spentLast)], ...spendBy.map((r: any) => [`${r.w || "other"} (${r.n} calls)`, `$${(r.c / 100).toFixed(2)}`] as [string, string])])}
+${dl("Support", [["Open now", support.length], ["Closed, 30 days", D.supDone30], ["Average time to close", D.supDone30 ? `${D.supHours} hours` : "—"]])}
+</div></details>
+<section class="sec" id="support"><div class="sec-h"><h2>Support</h2><p>Every customer email, change request and cancellation. Each stays here until you mark it done; anything open over a day is emailed to you again daily.</p></div>
+<div class="sup">${support.length ? support.map((t: any) => `<div class="card st"><div class="st-h"><span class="pill ${t.kind === "cancel" ? "bad" : ""}">${t.kind === "email" ? "Email" : t.kind === "change" ? "Change request" : "Canceled"}</span><b>${esc(t.business_name ?? t.from_addr ?? "Unknown sender")}</b><small>${ago(t.created_at)}</small></div>
+${t.subject ? `<div class="st-s">${esc(t.subject)}</div>` : ""}<p>${esc(t.body).replace(/\n/g, "<br>")}</p>
+<div class="btns">${t.from_addr ? `<a class="btn ghost" href="mailto:${esc(t.from_addr)}?subject=${encodeURIComponent("Re: " + (t.subject || "your Readypin request"))}">Reply by email</a>` : ""}<form method="post" action="/owner/rp/support/${t.id}/done" style="display:flex;gap:8px;margin:0"><input name="note" placeholder="What you did (optional)" class="note"><button class="btn">Mark done</button></form></div></div>`).join("")
+  : `<div class="need allclear"><div><b>Nothing waiting</b><span>No open emails, change requests or cancellations.</span></div></div>`}</div>
+${done.length ? `<p class="donel">Recently done: ${done.map((t: any) => `${esc(t.business_name ?? t.from_addr ?? "unknown")} (${t.kind}${t.done_note ? `: ${esc(t.done_note)}` : ""})`).join(" · ")}</p>` : ""}</section>
 <section class="sec"><div class="sec-h"><h2>Where sign-ups are</h2><p>Every business with a sign-up link, by step.</p></div><div class="card fun">${funnel.map(([k, l]) => `<div><span>${l}</span><i style="width:${Math.round(((steps[k] ?? 0) / maxStep) * 100)}%"></i><em>${steps[k] ?? 0}</em></div>`).join("")}</div></section>
 <section class="sec" id="signups"><div class="sec-h"><h2>Sign-ups</h2><p><a class="btn" href="/owner/readypin/new">+ New sign-up from a call</a></p></div>
 <div class="card" style="overflow-x:auto"><table class="sg"><tr><th>Business</th><th>Where they are</th><th>Billing</th><th></th></tr>${rows || `<tr><td colspan="4" style="color:#8e8e93">No sign-ups yet. Create one from a call, or wait for a "Start for free" on a score report.</td></tr>`}</table></div></section>`;
-  const nav = `<a href="/owner?brand=roofline">Roofline</a><a class="on" href="/owner?brand=readypin">Readypin</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
+  const nav = `<a class="on" href="/owner?brand=readypin">Overview</a><a href="#support">Support${support.length ? ` (${support.length})` : ""}</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
   return magPage("Readypin HQ", nav, body, "", "/owner?brand=readypin", "HQ");
 }

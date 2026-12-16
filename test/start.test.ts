@@ -122,7 +122,14 @@ describe("start flow", () => {
     const { readypinOwnerPage } = await import("../src/server/owner.js");
     const html = await readypinOwnerPage(pool);
     expect(html).toContain("Sign-ups in progress");
-    expect(html).toContain('href="/owner?brand=roofline"');
+    expect(html).not.toContain("Roofline");
+    expect(html).toContain("See every number");
+    const SUP = await import("../src/readypin/support.js");
+    const id = await SUP.addSupport(pool, { kind: "email", from: "a@b.test", subject: "Hours wrong", body: "Please fix our Sunday hours" });
+    expect(await readypinOwnerPage(pool)).toContain("Please fix our Sunday hours");
+    expect(await SUP.markDone(pool, id, "fixed")).toBe(true);
+    expect(await SUP.markDone(pool, id)).toBe(false);
+    expect(await readypinOwnerPage(pool)).not.toContain("Please fix our Sunday hours");
     expect(html).toContain("Business Profile API access");
   });
   it("rejects cross-site posts and unknown links", async () => {

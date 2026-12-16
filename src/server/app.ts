@@ -855,6 +855,12 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           else { const oc = f.get("outcome"); if (C.isOutcome(oc)) await C.logCall(pool, Number(cm[1]), oc, { note: f.get("note") ?? "", callbackAt: f.get("callbackAt") ?? "" }); }
           return send(res, 303, "", "text/plain", { Location: "/owner#calls" });
         }
+        const sd = url.pathname.match(/^\/owner\/rp\/support\/(\d+)\/done$/);
+        if (sd && req.method === "POST") {
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          await (await import("../readypin/support.js")).markDone(pool, Number(sd[1]), new URLSearchParams(await readBody(req, 2_000)).get("note") ?? "");
+          return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#support" });
+        }
         if (url.pathname === "/owner/readypin/new") {
           const RP = await import("./readypin_owner.js");
           if (req.method === "GET") return send(res, 200, RP.newSignupPage({}), undefined, { "Cache-Control": "no-store" });

@@ -537,6 +537,13 @@ export async function handleCodeEmail(pool: pg.Pool, emailId: string, fetchEmail
   const from = H.addr(e.from ?? "");
   const text = H.stripQuoted(String(e.text ?? String(e.html ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")));
   const r = await handleCodeReply(pool, { channel: "email", from, text: `${text}\n${String(e.subject ?? "").replace(/^re:\s*/i, "")}`.slice(0, 500) });
+  if (!r.ok) {
+    // Not an accepted Google code: a person needs to read it. Never dropped.
+    const pid = (await pool.query(`SELECT prospect_id FROM start_flows WHERE lower(coalesce(answers->>'email', prefill->>'email')) = $1 ORDER BY updated_at DESC LIMIT 1`, [from.trim().toLowerCase()]).catch(() => ({ rows: [] }))).rows[0]?.prospect_id ?? null;
+    await (await import("./support.js")).addSupport(pool, { kind: "email", prospectId: pid, from, subject: String(e.subject ?? ""), body: text });
+    const { notifyOwner } = await import("../leads/email.js");
+    await notifyOwner(pool, `rp_email_${emailId}`, `Email from ${from}`, `${String(e.subject ?? "(no subject)")}\n\n${text.slice(0, 3000)}\n\nReply to them, then mark it done in Readypin HQ: https://readypin.co/owner#support`, { readypin: true }).catch(() => {});
+  }
   const sender = process.env.READYPIN_FROM;
   if (r.reply && sender) {
     const { sendEmail } = await import("../leads/email.js");
