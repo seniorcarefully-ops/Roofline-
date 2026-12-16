@@ -281,48 +281,61 @@ ${rows.map((r: any) => `<tr><td>${r.offer === "trial" ? "First month free" : "$1
 
 const SWITCH = (on: "roofline" | "readypin") => [{ label: "Roofline", href: "/owner", on: on === "roofline" }, { label: "Readypin", href: "/owner?brand=readypin", on: on === "readypin" }];
 
-/** Readypin view of HQ. Fully automated: only problems the system can't fix itself show as "waiting on you". */
-export async function readypinOwnerPage(pool: pg.Pool) {
+/** Readypin view of HQ, in the same magazine style as the customer dashboard. Only problems the system can't fix itself ask for you. */
+export async function readypinOwnerPage(pool: pg.Pool, now = new Date()) {
   const q = async (sql: string, fb: any[] = []) => (await pool.query(sql).catch(() => ({ rows: fb }))).rows;
+  const { magPage } = await import("./readypin_dash.js");
   const steps: Record<string, number> = {};
   for (const r of await q(`SELECT step, count(*)::int n FROM start_flows GROUP BY step`)) steps[r.step] = r.n;
-  const live = Number((await q(`SELECT count(*)::int n FROM subscriptions WHERE service = 'readypin' AND livemode AND status IN ('active','past_due')`, [{ n: 0 }]))[0]?.n ?? 0);
-  const months = await q(`SELECT to_char(m, 'Mon') AS label, (SELECT count(*)::int FROM start_flows f WHERE f.charged_at IS NOT NULL AND f.livemode AND f.charged_at < m + interval '1 month') AS value
-    FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') m ORDER BY m`);
+  // Paying customers: live sign-ups whose first charge went through in live mode (Readypin charges aren't in the Roofline subscriptions table).
+  const live = Number((await q(`SELECT count(*)::int n FROM start_flows WHERE step = 'live' AND charge_state = 'charged' AND livemode`, [{ n: 0 }]))[0]?.n ?? 0);
+  const checks30 = Number((await q(`SELECT count(*)::int n FROM gscores WHERE created_at > now() - interval '30 days'`, [{ n: 0 }]))[0]?.n ?? 0);
+  const claims30 = Number((await q(`SELECT count(*)::int n FROM gscores WHERE claimed_at > now() - interval '30 days'`, [{ n: 0 }]))[0]?.n ?? 0);
+  const spent = Number((await q(`SELECT coalesce(sum(cents),0)::float8 c FROM cost_ledger WHERE vendor = 'google' AND what LIKE 'readypin:%' AND created_at >= date_trunc('month', now())`, [{ c: 0 }]))[0]?.c ?? 0);
+  const { READYPIN_GOOGLE_CENTS } = await import("../costs/meter.js");
   const flows = await q(`SELECT f.*, p.business_name FROM start_flows f JOIN prospects p ON p.id = f.prospect_id ORDER BY f.updated_at DESC LIMIT 100`);
   const { gbpEnabled } = await import("../readypin/gbp.js");
   const api = gbpEnabled();
   const problems = flows.filter((f: any) => f.charge_state === "failed" || f.gbp_status === "failed" || f.gbp_status === "existing_needs_access" || f.stuck_alerted_at);
-  const waiting = problems.map((f: any) => ({ title: f.business_name, href: "#signups",
-    sub: f.charge_state === "failed" ? `First charge failed: ${f.charge_error ?? "unknown error"}` : f.gbp_status === "existing_needs_access" ? "Already has a Google profile. Needs an access request." : f.gbp_status === "failed" ? "Google profile creation failed." : "Hasn't finished Google verification in 7+ days." }));
   const apiWaiting = flows.filter((f: any) => f.gbp_status === "waiting_api_access").length;
-  const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
-  const guide: { tag: string; title: string; text: string; ok?: boolean }[] = [
-    ...(!api ? [{ tag: "Setup · Blocked", title: "Google Business Profile API access isn't approved yet", text: `Until it is, profiles can't be created or verified automatically.${apiWaiting ? ` ${apiWaiting} sign-up${apiWaiting === 1 ? " is" : "s are"} waiting on it.` : ""} Nothing is charged while they wait.` }] : []),
-    ...(problems.length ? [{ tag: "Sign-ups · Check", title: `${problems.length} sign-up${problems.length === 1 ? "" : "s"} need${problems.length === 1 ? "s" : ""} a look`, text: "The system retried and couldn't finish these on its own." }] : []),
+  const needs: { title: string; text: string }[] = [
+    ...(!api ? [{ title: "Google Business Profile API access isn't approved yet", text: `Profiles can't be created or verified automatically until it is.${apiWaiting ? ` ${apiWaiting} sign-up${apiWaiting === 1 ? " is" : "s are"} waiting.` : ""} Nothing is charged meanwhile; confirm verifications by hand below.` }] : []),
+    ...problems.map((f: any) => ({ title: f.business_name, text: f.charge_state === "failed" ? `First charge failed: ${f.charge_error ?? "unknown error"}` : f.gbp_status === "existing_needs_access" ? "Already has a Google profile. Needs an access request." : f.gbp_status === "failed" ? "Google profile creation failed." : "Hasn't finished Google verification in 7+ days." })),
   ];
-  if (!guide.length) guide.push({ tag: "All clear", title: "Everything is running on its own", text: "Sign-ups, Google verification checks and first charges happen automatically.", ok: true });
   const funnel: [string, string][] = [["site", "Picking a design"], ["details", "Filling in details"], ["card", "Adding a card"], ["verify", "Verifying with Google"], ["live", "Live"]];
-  const statusText = (f: any) => f.step === "verify"
-    ? (f.gbp_status === "waiting_api_access" ? "Waiting on Google API access" : f.gbp_status === "verification_pending" ? `Customer verifying with Google${f.owner_says_done_at ? " (says done, checking automatically)" : ""}` : f.gbp_status)
-    : (funnel.find(([k]) => k === f.step)?.[1] ?? f.step);
   const inProgress = funnel.slice(0, 4).reduce((a, [k]) => a + (steps[k] ?? 0), 0);
-  const side = sidebar({ brand: "Readypin", tag: "HQ", home: "/owner?brand=readypin", who: "Readypin", signOut: "", switcher: SWITCH("readypin"), groups: [
-    { items: [{ id: "home", label: "Dashboard", icon: "home", badge: waiting.length }, { id: "signups", label: "Sign-ups", icon: "pin", badge: inProgress }] },
-  ] });
-  const rows = flows.map((f: any) => `<tr><td><b>${esc(f.business_name)}</b>${f.livemode === false ? ' <span class="muted">(test)</span>' : ""}</td><td class="f">${esc(statusText(f))}</td>
-<td class="f">${esc(f.charge_state === "none" ? "Not charged" : f.charge_state)}${f.charge_error ? ` · ${esc(f.charge_error)}` : ""}</td>
-<td>${!api && f.step === "verify" && f.card_saved_at ? `<form method="post" action="/owner/start/${f.id}/verified" onsubmit="return confirm('Only if you checked Google and the profile is verified. This charges $99.')"><button>Confirm verified</button></form>` : ""}</td></tr>`).join("");
-  const body = `${head(process.env.OWNER_NAME ?? "Micah")}
-<div class="sh-cards">
-<div class="sh-card"><h3>Monthly revenue</h3><div class="sh-big o">${money(live * 9900)}<small>/month</small></div>
-<div class="sh-meta">${live} live customer${live === 1 ? "" : "s"} at $99</div>${bars(months)}
-<div class="sh-legend"><span><i style="background:var(--navy)"></i>Live customers</span><span><i style="background:var(--orange)"></i>This month</span></div></div>
-${listCard("Waiting on you", waiting.length, waiting.slice(0, 7), "Nothing. Everything is running on its own.")}
-<div class="sh-card"><h3>Sign-ups in progress</h3><div class="sh-big">${inProgress}</div>
-<ul class="sh-list">${funnel.map(([k, l]) => `<li><div><b>${l}</b></div><em>${steps[k] ?? 0}</em></li>`).join("")}</ul></div></div>
-${guidance(guide)}
-<section id="signups" style="margin-top:0"><h2>Sign-ups</h2><p><a href="/owner/readypin/new" style="font-weight:600">+ New sign-up from a call</a></p><p class="sub">Every step runs automatically. Google verification is checked on its own, and the first $99 charge starts the moment Google confirms.${api ? "" : " Until API access is approved, you can confirm a verification by hand after checking Google."}</p>
-<div class="card"><table><tr><th>Business</th><th>Where they are</th><th>Charge</th><th></th></tr>${rows || `<tr><td colspan="4" class="muted">No sign-ups yet.</td></tr>`}</table></div></section>`;
-  return PAGE("Readypin", body, side);
+  const maxStep = Math.max(1, ...funnel.map(([k]) => steps[k] ?? 0));
+  const statusText = (f: any) => f.step === "verify"
+    ? (f.gbp_status === "waiting_api_access" ? "Waiting on Google API access" : f.gbp_status === "verification_pending" ? `Verifying with Google${f.owner_says_done_at ? " (says done)" : ""}` : f.gbp_status)
+    : (funnel.find(([k]) => k === f.step)?.[1] ?? f.step);
+  const h = Number(now.toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/Los_Angeles" })) % 24;
+  const hello = `${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${process.env.OWNER_NAME ?? "Micah"}`;
+  const money = (c: number) => `$${Math.round(c / 100).toLocaleString("en-US")}`;
+  const stat = (k: string, n: string, unit: string, sub: string) => `<div class="stat"><div class="k">${k}</div><div class="n">${n}${unit ? `<small>${unit}</small>` : ""}</div><div class="s">${sub}</div></div>`;
+  const rows = flows.map((f: any) => `<tr><td><b>${esc(f.business_name)}</b>${f.livemode === false ? ' <span class="pill">test</span>' : ""}<small>${esc(f.source ?? "preview")} · updated ${esc(new Date(f.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</small></td>
+<td>${esc(statusText(f))}</td><td>${f.charge_state === "charged" ? `<span class="pill ok">$99/mo</span>` : f.charge_state === "failed" ? `<span class="pill bad">Failed</span>` : `<span class="pill">Not charged</span>`}</td>
+<td style="text-align:right">${!api && f.step === "verify" && f.card_saved_at ? `<form method="post" action="/owner/start/${f.id}/verified" onsubmit="return confirm('Only if you checked Google and the profile is verified. This charges $99.')" style="margin:0"><button class="btn ghost">Confirm verified</button></form>` : `<a class="lnk" href="/start/${esc(f.token)}" target="_blank" rel="noopener">Their link ↗</a>`}</td></tr>`).join("");
+  const body = `<style>
+.needs{display:grid;gap:12px}.need{display:flex;gap:16px;align-items:flex-start;background:#fff;border-radius:20px;padding:18px 22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 40px rgba(31,27,20,.06);border-left:4px solid #e09b0b}
+.need b{display:block;font-size:16px}.need span{color:#6e6e73;font-size:14.5px}.allclear{border-left-color:#1e8e3e}
+.fun{display:grid;gap:12px}.fun div{display:grid;grid-template-columns:180px 1fr 40px;gap:14px;align-items:center;font-size:15px}.fun i{display:block;height:12px;border-radius:999px;background:#1d1d1f;min-width:4px}.fun div:last-child i{background:#1e8e3e}.fun em{font-style:normal;text-align:right;font-weight:700}
+table.sg{width:100%;border-collapse:collapse;font-size:15px}.sg th{text-align:left;font:700 11px/1 -apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#6e6e73;padding:0 10px 12px}
+.sg td{padding:14px 10px;border-top:1px solid #e8e6e1;vertical-align:middle}.sg td small{display:block;color:#8e8e93;font-size:12.5px;margin-top:2px}.pill.bad{background:#fce8e6;color:#c5221f}.lnk{font-size:14px;color:#6e6e73}
+.budget{height:8px;border-radius:999px;background:#ece9e3;margin-top:12px;overflow:hidden}.budget i{display:block;height:100%;background:#1e8e3e}
+@media(max-width:700px){.fun div{grid-template-columns:120px 1fr 30px}.sg td:nth-child(3){display:none}}
+</style>
+<section class="mast"><div class="kick">${esc(now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }))} · Readypin HQ</div><h1>${esc(hello)}</h1>
+<p class="dek">${needs.length ? `${needs.length} thing${needs.length === 1 ? " needs" : "s need"} you. Everything else runs on its own.` : `<span class="live"></span>Everything is running on its own.`}</p></section>
+<section class="sec"><div class="sec-h"><h2>Needs you</h2><p>Only what the system can't finish by itself.</p></div><div class="needs">${needs.length ? needs.map((n) => `<div class="need"><div><b>${esc(n.title)}</b><span>${esc(n.text)}</span></div></div>`).join("") : `<div class="need allclear"><div><b>All clear</b><span>Sign-ups, verification checks and first charges are happening automatically.</span></div></div>`}</div></section>
+<section class="sec"><div class="sec-h"><h2>The numbers</h2><p>Revenue counts live-mode customers only. Google spend is Readypin's own allowance.</p></div><div class="stats">
+${stat("Monthly revenue", money(live * 9900), "/mo", `${live} paying customer${live === 1 ? "" : "s"} at $99.`)}
+${stat("Sign-ups in progress", String(inProgress), "", `${steps.live ?? 0} live so far.`)}
+${stat("Free checks, 30 days", String(checks30), "", `${claims30} tapped "Start for free".`)}
+<div class="stat"><div class="k">Google spend this month</div><div class="n">${money(spent)}<small>/${money(READYPIN_GOOGLE_CENTS)}</small></div><div class="s">Free checks, sign-ups and weekly re-checks.</div><div class="budget"><i style="width:${Math.min(100, Math.round((spent / Math.max(1, READYPIN_GOOGLE_CENTS)) * 100))}%"></i></div></div>
+</div></section>
+<section class="sec"><div class="sec-h"><h2>Where sign-ups are</h2><p>Every business with a sign-up link, by step.</p></div><div class="card fun">${funnel.map(([k, l]) => `<div><span>${l}</span><i style="width:${Math.round(((steps[k] ?? 0) / maxStep) * 100)}%"></i><em>${steps[k] ?? 0}</em></div>`).join("")}</div></section>
+<section class="sec" id="signups"><div class="sec-h"><h2>Sign-ups</h2><p><a class="btn" href="/owner/readypin/new">+ New sign-up from a call</a></p></div>
+<div class="card" style="overflow-x:auto"><table class="sg"><tr><th>Business</th><th>Where they are</th><th>Billing</th><th></th></tr>${rows || `<tr><td colspan="4" style="color:#8e8e93">No sign-ups yet. Create one from a call, or wait for a "Start for free" on a score report.</td></tr>`}</table></div></section>`;
+  const nav = `<a href="/owner">Roofline</a><a class="on" href="/owner?brand=readypin">Readypin</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
+  return magPage("Readypin HQ", nav, body, "", "/owner?brand=readypin", "HQ");
 }

@@ -79,12 +79,13 @@ async function load(pool: pg.Pool, customerId: number, baseUrl: string): Promise
     siteUrl: f?.approved_look ? `${baseUrl}/start/${f.token}/live` : null };
 }
 
-const CSS = `
+export const MAG_CSS = `
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#fbfaf7;color:#1d1d1f;font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}.serif{font-family:"Fraunces","Iowan Old Style","Apple Garamond",Georgia,serif}
 .bar{position:sticky;top:0;z-index:30;background:rgba(251,250,247,.86);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid #e8e6e1}
 .bar .w{display:flex;align-items:center;gap:22px;height:62px}
+.logo .tag{font:700 10.5px/1 -apple-system,sans-serif;letter-spacing:.08em;background:#1d1d1f;color:#fff;border-radius:6px;padding:4px 6px;margin-left:2px}
 .logo{display:flex;gap:8px;align-items:center;font-weight:700;font-size:18px;text-decoration:none;letter-spacing:-.01em}
 .bar nav{margin-left:auto;display:flex;gap:6px;align-items:center}
 .bar nav a,.bar nav button{font-family:inherit;font-size:14.5px;font-weight:500;color:#1d1d1f;text-decoration:none;padding:8px 14px;border-radius:999px;background:none;border:0;cursor:pointer}
@@ -162,12 +163,16 @@ textarea{width:100%;font:inherit;padding:14px;border:1px solid #e3e1db;border-ra
 @media(max-width:560px){.w{padding:0 18px}.mast{padding:34px 0 24px}.stat{padding:20px 14px 22px}.stat .n{font-size:52px}.bar nav a,.bar nav button{padding:8px 10px}#rkmap{height:340px}.cg b{font-size:26px}.cg div{min-height:80px}}
 `;
 
-function page(title: string, active: "home" | "settings", body: string, extraHead = "") {
+/** Shared magazine page frame (customer dashboard, settings, owner HQ). `nav` is the top bar's right side. */
+export function magPage(title: string, nav: string, body: string, extraHead = "", home = "/dashboard", brandTag = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${esc(title)} · Readypin</title><meta name="theme-color" content="#fbfaf7">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet">${extraHead}<style>${CSS}</style></head>
-<body><header class="bar"><div class="w"><a class="logo" href="/dashboard">${PIN}Readypin</a><nav><a href="/dashboard"${active === "home" ? ' class="on"' : ""}>Overview</a><a href="/dashboard/settings"${active === "settings" ? ' class="on"' : ""}>Settings</a><form method="post" action="/logout" style="margin:0"><button type="submit">Sign out</button></form></nav></div></header>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet">${extraHead}<style>${MAG_CSS}</style></head>
+<body><header class="bar"><div class="w"><a class="logo" href="${home}">${PIN}Readypin${brandTag ? `<span class="tag">${esc(brandTag)}</span>` : ""}</a><nav>${nav}</nav></div></header>
 <main class="w">${body}<footer class="foot"><span>${RP_LEGAL_LINKS} · Readypin is not affiliated with Google.</span><span>Questions? <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a></span></footer></main></body></html>`;
+}
+function page(title: string, active: "home" | "settings", body: string, extraHead = "") {
+  return magPage(title, `<a href="/dashboard"${active === "home" ? ' class="on"' : ""}>Overview</a><a href="/dashboard/settings"${active === "settings" ? ' class="on"' : ""}>Settings</a><form method="post" action="/logout" style="margin:0"><button type="submit">Sign out</button></form>`, body, extraHead);
 }
 
 export async function readypinDashboard(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string, now = new Date()): Promise<string> {
