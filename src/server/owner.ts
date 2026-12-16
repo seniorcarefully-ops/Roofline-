@@ -392,8 +392,8 @@ ${t.subject ? `<div class="st-s">${esc(t.subject)}</div>` : ""}<p>${esc(t.body).
   : `<div class="need allclear"><div><b>Nothing waiting</b><span>No open emails, change requests or cancellations.</span></div></div>`}</div>
 ${done.length ? `<p class="donel">Recently done: ${done.map((t: any) => `${esc(t.business_name ?? t.from_addr ?? "unknown")} (${t.kind}${t.done_note ? `: ${esc(t.done_note)}` : ""})`).join(" · ")}</p>` : ""}</details></section>
 <section class="sec"><div class="sec-h"><h2>Where sign-ups are</h2><p>Every business with a sign-up link, by step.</p></div><div class="card fun">${funnel.map(([k, l]) => `<div><span>${l}</span><i style="width:${Math.round(((steps[k] ?? 0) / maxStep) * 100)}%"></i><em>${steps[k] ?? 0}</em></div>`).join("")}</div></section>
-<section class="sec" id="signups"><div class="sec-h"><h2>Sign-ups</h2><p><a class="btn" href="/owner/readypin/new">+ New sign-up from a call</a></p></div>
+<section class="sec" id="signups"><div class="sec-h"><h2>Sign-ups</h2><p><a class="btn" href="/owner/readypin/outreach#log">+ Log a call</a></p></div>
 <div class="card" style="overflow-x:auto"><table class="sg"><tr><th>Business</th><th>Where they are</th><th>Billing</th><th></th></tr>${rows || `<tr><td colspan="4" style="color:#8e8e93">No sign-ups yet. Create one from a call, or wait for a "Start for free" on a score report.</td></tr>`}</table></div></section>`;
-  const nav = `<a class="on" href="/owner?brand=readypin">Overview</a><a href="#support">Support${support.length ? ` (${support.length})` : ""}</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
+  const nav = `<a class="on" href="/owner?brand=readypin">Overview</a><a href="#support">Support${support.length ? ` (${support.length})` : ""}</a><a href="/owner/readypin/outreach">Outreach</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
   return magPage("Readypin HQ", nav, body, "", "/owner?brand=readypin", "HQ");
 }

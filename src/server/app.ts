@@ -861,6 +861,20 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           await (await import("../readypin/support.js")).markDone(pool, Number(sd[1]), new URLSearchParams(await readBody(req, 2_000)).get("note") ?? "");
           return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#support" });
         }
+        if (url.pathname === "/owner/readypin/outreach" && req.method === "GET")
+          return send(res, 200, await (await import("./readypin_outreach.js")).outreachPage(pool), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        if (url.pathname === "/owner/readypin/calls" && req.method === "POST") {
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          const f = new URLSearchParams(await readBody(req, 6_000));
+          const v = Object.fromEntries(["name", "phone", "category", "town", "email", "note", "placeId", "outcome", "callbackAt"].map((k) => [k, f.get(k) ?? ""]));
+          const OP = await import("./readypin_outreach.js");
+          try {
+            const { asReadypin } = await import("../costs/meter.js");
+            const r = await asReadypin(async () => (await import("../readypin/calls.js")).logCall(pool, { ...v, name: v.name!, phone: v.phone!, outcome: v.outcome as any, saidYesToText: f.get("saidYes") === "yes" }));
+            return send(res, 200, await OP.outreachPage(pool, { flash: { name: v.name!, link: r.link, sms: r.sms, smsError: r.smsError, outcome: v.outcome! } }), undefined, { "Cache-Control": "no-store" });
+          } catch (e) { return send(res, 200, await OP.outreachPage(pool, { error: e instanceof Error ? e.message : String(e), values: v }), undefined, { "Cache-Control": "no-store" }); }
+        }
+        if (url.pathname === "/owner/readypin/new" && req.method === "GET") return send(res, 302, "", "text/plain", { Location: "/owner/readypin/outreach#log" });
         if (url.pathname === "/owner/readypin/new") {
           const RP = await import("./readypin_owner.js");
           if (req.method === "GET") return send(res, 200, RP.newSignupPage({}), undefined, { "Cache-Control": "no-store" });

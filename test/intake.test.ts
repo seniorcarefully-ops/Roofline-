@@ -197,4 +197,34 @@ describe("Readypin sign-up from a call", () => {
     const r = await fetch(`${base}/owner/readypin/new`);
     expect(await r.text()).not.toContain("Create their link");
   });
+  it("cold calls: logs outcomes, texts only with a yes and a Readypin number, tracks the funnel", async () => {
+    const C = await import("../src/readypin/calls.js");
+    delete process.env.READYPIN_SMS_FROM;
+    const a = await C.logCall(pool, { name: "Ace Locksmith", phone: "425-555-0101", outcome: "interested", saidYesToText: true });
+    expect(a.sms).toBe("not_set_up"); expect(a.link).toMatch(/^https:\/\/readypin\.co\/start\//);
+    process.env.READYPIN_SMS_FROM = "+14255550000";
+    const sent: string[] = [];
+    const b = await C.logCall(pool, { name: "Bee Movers", phone: "4255550102", outcome: "interested", saidYesToText: true }, async (to, body) => { sent.push(to + " " + body); });
+    expect(b.sms).toBe("sent"); expect(sent[0]).toContain("+14255550102"); expect(sent[0]).toContain("Reply STOP");
+    expect((await pool.query(`SELECT wording FROM consents WHERE phone_e164 = '+14255550102'`)).rows[0].wording).toBe(C.CALL_CONSENT);
+    const c = await C.logCall(pool, { name: "Cat Cleaners", phone: "4255550103", outcome: "interested", saidYesToText: false }, async () => { throw new Error("must not send"); });
+    expect(c.sms).toBe("no_consent");
+    delete process.env.READYPIN_SMS_FROM;
+    await C.logCall(pool, { name: "Dot Dental", phone: "4255550104", outcome: "call_back", note: "after 3" });
+    await C.logCall(pool, { name: "Eve Electric", phone: "4255550105", outcome: "no_answer" });
+    await expect(C.logCall(pool, { name: "X", phone: "12", outcome: "no_answer" })).rejects.toThrow();
+    expect((await C.callbacks(pool)).map((r: any) => r.business_name)).toEqual(["Dot Dental"]);
+    const st = await C.callStats(pool, 30);
+    expect(st.funnel.calls).toBe(5); expect(st.funnel.interested).toBe(3); expect(st.funnel.texted).toBe(1);
+    const { outreachPage } = await import("../src/server/readypin_outreach.js");
+    const html = await outreachPage(pool);
+    expect(html).toContain("Log a call"); expect(html).toContain("Dot Dental"); expect(html).not.toContain("Roofline");
+  });
+  it("email A/B verdict waits for enough sends", async () => {
+    const { verdict } = await import("../src/readypin/emailab.js");
+    const v = (variant: number, sent: number, replies: number) => ({ step: 0, variant, label: "AB"[variant]!, subject: "", sent, opened: 0, replies, clicks: 0, replyRate: replies / sent });
+    expect(verdict([v(0, 50, 5), v(1, 50, 0)])).toMatch(/Too early/);
+    expect(verdict([v(0, 300, 12), v(1, 300, 4)])).toMatch(/Version A is leading/);
+    expect(verdict([v(0, 300, 6), v(1, 300, 5)])).toMatch(/Too close/);
+  });
 });
