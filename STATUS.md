@@ -71,6 +71,11 @@ Billing (Stripe sandbox, verified with real API calls via `npm run test:stripe`)
 - Customer email: Resend domain mail.readypin.co verified (DKIM, SPF, DMARC p=none, receiving MX). Render env READYPIN_FROM = Readypin <hello@mail.readypin.co>, READYPIN_REPLY_TO = hello@mail.readypin.co. Replies come in through the single existing Resend inbound webhook (plan limit 1) and are routed to the Readypin code handler by recipient address.
 - Cold email mailboxes: ordered 2026-12-15 (owner approved) through Instantly: getreadypin.com + tryreadypin.com, micah@ and m@ on each ($50 paid, then $20/month). Instantly sets them up and warms them (~2-3 weeks) before any sending; no Readypin campaign exists yet.
 
+## Readypin branding (2026-12-16)
+- Stripe live: Readypin product renamed "Readypin", statement line READYPIN on its subscription charges. The account's public name, website and support email (shown on Checkout and Stripe receipts) still say Roofline / rooflinewebsites.com: owner must change them in the Stripe Dashboard (no API for your own account).
+- readypin.co/privacy and /terms (also /readypin/privacy|terms anywhere) are Readypin's own, no Roofline or SeniorCarefully. Links on the score, report and sign-up pages. Every Readypin email ends with the PO Box and "not affiliated with Google".
+- Still Roofline-branded: customer dashboard and its login-code email (to be rebuilt for Readypin).
+
 ## Readypin start flow (built 2026-12-11, not deployed, not live)
 Same company, DBA "Readypin" ($99/mo Google profile + management + website). Private link `/start/<token>` (one per prospect, needs an approved built site).
 - Step 1: 3 designs of their built site (swipe on mobile); "Try again" builds 3 entirely new ones (no layout+font repeats), capped at 5 rounds/day. Approving saves the exact look (site_looks).
