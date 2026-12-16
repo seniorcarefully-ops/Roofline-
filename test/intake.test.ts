@@ -114,6 +114,39 @@ describe("Readypin sign-up from a score report", () => {
   });
 });
 
+describe("Readypin customer dashboard", () => {
+  it("logged-in Readypin customer sees the Readypin dashboard built from their real data", async () => {
+    const D = await import("../src/server/dashboard.js");
+    const cid = Number((await pool.query(`SELECT id FROM customers WHERE stripe_customer_id = 'cus_1'`)).rows[0].id);
+    const sid = await D.newSession(pool, cid);
+    const h = await (await fetch(`${base}/dashboard`, { headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } })).text();
+    expect(h).toContain("Paws &amp; Suds Grooming");
+    expect(h).toContain("Your business on Google");
+    expect(h).toContain("writereview?placeid=place_paws");
+    expect(h).toContain("4.8");
+    expect(h).toContain("You&#39;re live on Google");
+    expect(h).not.toMatch(/roofline|seniorcarefully/i);
+    const req = await fetch(`${base}/dashboard/rp/request`, { method: "POST", redirect: "manual", body: "text=We+are+closed+Dec+25", headers: { cookie: `${D.SESSION_COOKIE}=${sid}`, "content-type": "application/x-www-form-urlencoded" } });
+    expect(req.status).toBe(302);
+    expect(await (await fetch(`${base}/dashboard`, { headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } })).text()).toContain("We are closed Dec 25");
+    const realFetch = globalThis.fetch; let sent = "";
+    vi.stubGlobal("fetch", async (u: any, init: any) => {
+      if (String(u).includes("api.stripe.com/v1/subscriptions/sub_1")) { sent = String(init?.body ?? ""); return new Response(JSON.stringify({ id: "sub_1", status: "active", cancel_at_period_end: true, current_period_end: 1800000000 }), { headers: { "content-type": "application/json" } }); }
+      return realFetch(u, init);
+    });
+    try {
+      const r = await realFetch(`${base}/dashboard/rp/cancel`, { method: "POST", redirect: "manual", headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } });
+      expect(decodeURIComponent(r.headers.get("location")!)).toContain("Your plan is canceled");
+      expect(sent).toContain("cancel_at_period_end=true");
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("login page on readypin.co is Readypin's", async () => {
+    const R = await import("../src/server/readypin_dash.js");
+    expect(R.readypinLogin()).toContain("Readypin"); expect(R.readypinLogin()).not.toMatch(/roofline/i);
+    expect(R.setupStatus({ step: "card", gbp_status: "not_started", charge_state: "none" }).idx).toBe(2);
+  });
+});
+
 describe("Readypin sign-up from a call", () => {
   it("uses only what the caller typed and makes designs without a listing", async () => {
     await expect(flowFromCall(pool, { name: "Bo's Mobile Detail", phone: "12" })).rejects.toThrow(/10-digit/);

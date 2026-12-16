@@ -294,30 +294,33 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       // ---- Customer dashboard (passwordless) ----
       if (/^\/(login|logout|dashboard|r\/)/.test(url.pathname)) {
         const D = await import("./dashboard.js");
+        const RD = await import("./readypin_dash.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
-        const sameOrigin = () => { const o = req.headers.origin; return !o || o === new URL(APP_BASE_URL).origin; };
+        const rpHost = /^(www\.)?readypin\.co(:\d+)?$/i.test(String(req.headers.host ?? ""));
+        const sameOrigin = () => { const o = req.headers.origin; return !o || o === new URL(APP_BASE_URL).origin || (rpHost && /^https:\/\/(www\.)?readypin\.co$/i.test(o)); };
+        const loginPage = (st: { sent?: boolean; error?: string; email?: string } = {}) => rpHost ? RD.readypinLogin(st) : D.loginPage(st);
         const form = async () => new URLSearchParams(await readBody(req, 20_000));
         const rm = url.pathname.match(/^\/r\/([a-z0-9]{4,16})\/?$/);
         if (rm && req.method === "GET")
           return send(res, 302, "", "text/plain", { Location: "/", "Set-Cookie": `rl_ref=${rm[1]}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}` });
-        if (url.pathname === "/login" && req.method === "GET") return send(res, 200, D.loginPage(), undefined, { "Cache-Control": "no-store" });
+        if (url.pathname === "/login" && req.method === "GET") return send(res, 200, loginPage(), undefined, { "Cache-Control": "no-store" });
         if (url.pathname === "/login" && req.method === "POST") {
           if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
           const em = ((await form()).get("email") ?? "").trim().slice(0, 200);
           await D.requestLogin(pool, em, APP_BASE_URL).catch((e) => console.error("login email failed:", e.message));
-          return send(res, 200, D.loginPage({ sent: true, email: em }), undefined, { "Cache-Control": "no-store" });
+          return send(res, 200, loginPage({ sent: true, email: em }), undefined, { "Cache-Control": "no-store" });
         }
         if (url.pathname === "/login/code" && req.method === "POST") {
           if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
           const f = await form();
           const sid = await D.useLoginCode(pool, f.get("email") ?? "", f.get("code") ?? "");
-          if (!sid) return send(res, 200, D.loginPage({ sent: true, email: f.get("email") ?? "", error: "That code didn't work. Check it, or get a new one." }), undefined, { "Cache-Control": "no-store" });
+          if (!sid) return send(res, 200, loginPage({ sent: true, email: f.get("email") ?? "", error: "That code didn't work. Check it, or get a new one." }), undefined, { "Cache-Control": "no-store" });
           return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         const lt = url.pathname.match(/^\/login\/([A-Za-z0-9_-]{20,64})$/);
         if (lt && req.method === "GET") {
           const sid = await D.useLoginToken(pool, lt[1]!);
-          if (!sid) return send(res, 200, D.loginPage({ error: "That link expired or was already used. Get a new one below." }));
+          if (!sid) return send(res, 200, loginPage({ error: "That link expired or was already used. Get a new one below." }));
           return send(res, 302, "", "text/plain", { Location: "/dashboard", "Set-Cookie": `${D.SESSION_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (url.pathname === "/logout" && req.method === "POST") {
@@ -326,6 +329,20 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const cid = await D.sessionCustomer(pool, req);
         if (!cid) return send(res, 302, "", "text/plain", { Location: "/login" });
+        if (await RD.isReadypinCustomer(pool, cid)) {
+          const base = rpHost ? `https://${String(req.headers.host).split(":")[0]}` : APP_BASE_URL;
+          if (url.pathname === "/dashboard" && req.method === "GET")
+            return send(res, 200, await RD.readypinDashboard(pool, cid, base, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });
+          if (req.method === "POST" && /^\/dashboard\/rp\/(request|cancel|resume)$/.test(url.pathname)) {
+            if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
+            const back = (m: string, h = "") => send(res, 302, "", "text/plain", { Location: `/dashboard?m=${encodeURIComponent(m)}${h}` });
+            const A = await import("../readypin/account.js");
+            if (url.pathname.endsWith("request")) { const ok = await A.changeRequest(pool, cid, (await form()).get("text") ?? ""); return back(ok ? "Got it. We'll make that change and email you when it's done." : "Please type what you'd like changed.", "#site"); }
+            const r = await A.setCancel(pool, cid, url.pathname.endsWith("cancel"));
+            return back(r.ok ? (url.pathname.endsWith("cancel") ? `Your plan is canceled. Everything keeps working until ${r.until}.` : "Your plan continues. Thanks for staying!") : (r.error ?? "Something went wrong. Please email us."), "#plan");
+          }
+          return send(res, 302, "", "text/plain", { Location: "/dashboard" });
+        }
         if (url.pathname === "/dashboard" && req.method === "GET")
           return send(res, 200, await D.dashboardPage(pool, cid, APP_BASE_URL, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });
         if (req.method === "POST" && !sameOrigin()) return send(res, 403, "Forbidden", "text/plain");

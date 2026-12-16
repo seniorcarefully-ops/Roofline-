@@ -20,8 +20,18 @@ export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string
   const token = randomBytes(24).toString("base64url");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");   // for the home-screen app, which can't use email links
   await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at, code_hash) VALUES ($1,$2, now() + interval '20 minutes', $3)`, [sha(token), c.id, sha(`${c.id}:${code}`)]);
-  const link = `${baseUrl}/login/${token}`;
   const pretty = `${code.slice(0, 3)} ${code.slice(3)}`;
+  if (await (await import("./readypin_dash.js")).isReadypinCustomer(pool, c.id)) {
+    // Readypin customers get a Readypin email and a readypin.co link.
+    const from = process.env.READYPIN_FROM;
+    if (!from) return;
+    const link = `${process.env.READYPIN_BASE_URL ?? "https://readypin.co"}/login/${token}`;
+    const { rpEmail } = await import("../readypin/start.js");
+    const m = rpEmail(`Your Readypin login code is ${pretty}\n\nOr tap to log in:\n${link}\n\nThe code and link work once and expire in 20 minutes. If you didn't ask for this, ignore this email.`);
+    await sendEmail({ to: e, subject: `Your Readypin login code: ${pretty}`, from, ...m });
+    return;
+  }
+  const link = `${baseUrl}/login/${token}`;
   await sendEmail({ to: e, subject: `Your Roofline login code: ${pretty}`, from: "Roofline Websites <hello@mail.rooflinewebsites.com>",
     text: `Your login code is ${pretty}\n\nOr tap to log in:\n${link}\n\nThe code and link work once and expire in 20 minutes. If you didn't ask for this, ignore this email.`,
     html: `<div style="font:16px/1.5 system-ui,sans-serif;color:#111827"><p>Your login code:</p><p style="font:800 34px/1 system-ui,sans-serif;letter-spacing:.12em;margin:6px 0 18px">${pretty}</p><p>Or tap to log in:</p><p><a href="${link}" style="display:inline-block;background:#e4572e;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:600">Log in</a></p><p style="color:#6b7280;font-size:13px">The code and link work once and expire in 20 minutes. If you didn't ask for this, ignore this email.</p></div>` });
