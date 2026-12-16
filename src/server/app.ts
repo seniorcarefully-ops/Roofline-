@@ -307,7 +307,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (url.pathname === "/login" && req.method === "POST") {
           if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
           const em = ((await form()).get("email") ?? "").trim().slice(0, 200);
-          await D.requestLogin(pool, em, APP_BASE_URL).catch((e) => console.error("login email failed:", e.message));
+          await D.requestLogin(pool, em, APP_BASE_URL, { readypin: rpHost }).catch((e) => console.error("login email failed:", e.message));
           return send(res, 200, loginPage({ sent: true, email: em }), undefined, { "Cache-Control": "no-store" });
         }
         if (url.pathname === "/login/code" && req.method === "POST") {
@@ -329,7 +329,8 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         }
         const cid = await D.sessionCustomer(pool, req);
         if (!cid) return send(res, 302, "", "text/plain", { Location: "/login" });
-        if (await RD.isReadypinCustomer(pool, cid)) {
+        // On readypin.co everyone sees Readypin, never Roofline.
+        if (rpHost || await RD.isReadypinCustomer(pool, cid)) {
           const base = rpHost ? `https://${String(req.headers.host).split(":")[0]}` : APP_BASE_URL;
           if (url.pathname === "/dashboard" && req.method === "GET")
             return send(res, 200, await RD.readypinDashboard(pool, cid, base, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });

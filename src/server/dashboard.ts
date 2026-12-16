@@ -10,7 +10,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const SESSION_COOKIE = "rl_s";
 
 /** Email a one-time login link if the address belongs to a customer. Same response either way (no account probing). */
-export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string) {
+export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string, o: { readypin?: boolean } = {}) {
   const e = email.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return;
   const c = (await pool.query(`SELECT id FROM customers WHERE lower(email) = $1 OR lower(lead_email) = $1 ORDER BY id LIMIT 1`, [e])).rows[0];
@@ -21,7 +21,7 @@ export async function requestLogin(pool: pg.Pool, email: string, baseUrl: string
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");   // for the home-screen app, which can't use email links
   await pool.query(`INSERT INTO login_tokens(token_hash, customer_id, expires_at, code_hash) VALUES ($1,$2, now() + interval '20 minutes', $3)`, [sha(token), c.id, sha(`${c.id}:${code}`)]);
   const pretty = `${code.slice(0, 3)} ${code.slice(3)}`;
-  if (await (await import("./readypin_dash.js")).isReadypinCustomer(pool, c.id)) {
+  if (o.readypin || await (await import("./readypin_dash.js")).isReadypinCustomer(pool, c.id)) {
     // Readypin customers get a Readypin email and a readypin.co link.
     const from = process.env.READYPIN_FROM;
     if (!from) return;

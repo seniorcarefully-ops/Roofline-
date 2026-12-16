@@ -140,6 +140,22 @@ describe("Readypin customer dashboard", () => {
       expect(sent).toContain("cancel_at_period_end=true");
     } finally { vi.unstubAllGlobals(); }
   });
+  it("a login started on readypin.co always sends a Readypin email, even for a Roofline customer", async () => {
+    await pool.query(`INSERT INTO customers(stripe_customer_id, livemode, email) VALUES ('cus_roof', false, 'owner@roof.test')`);
+    const D = await import("../src/server/dashboard.js");
+    const realFetch = globalThis.fetch; const subjects: string[] = [];
+    vi.stubGlobal("fetch", async (u: any, init: any) => {
+      if (String(u).includes("api.resend.com")) { const b = JSON.parse(init.body); subjects.push(`${b.from} | ${b.subject} | ${b.text}`); return new Response(JSON.stringify({ id: "e1" }), { headers: { "content-type": "application/json" } }); }
+      return realFetch(u, init);
+    });
+    process.env.READYPIN_FROM = "Readypin <hello@mail.readypin.co>";
+    try {
+      await D.requestLogin(pool, "owner@roof.test", "https://rooflinewebsites.com", { readypin: true });
+      expect(subjects[0]).toMatch(/^Readypin <hello@mail\.readypin\.co> \| Your Readypin login code/);
+      expect(subjects[0]).toContain("https://readypin.co/login/");
+      expect(subjects[0]).not.toMatch(/roofline/i);
+    } finally { vi.unstubAllGlobals(); delete process.env.READYPIN_FROM; }
+  });
   it("login page on readypin.co is Readypin's", async () => {
     const R = await import("../src/server/readypin_dash.js");
     expect(R.readypinLogin()).toContain("Readypin"); expect(R.readypinLogin()).not.toMatch(/roofline/i);
