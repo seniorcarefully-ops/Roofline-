@@ -411,6 +411,18 @@ try {
       }
     } else if (args[0] === "ns") console.log("RPDOMAIN ns " + JSON.stringify(await R.pb(`/domain/updateNs/${args[1]}`, { ns: args[2]!.split(",") })));
   }
+  else if (cmd === "stripe-brand") {
+    // Read the live account's customer-facing names; "apply" sets READYPIN as the statement line on the Readypin product.
+    const { stripe } = await import("./billing/stripe.js");
+    const a = await stripe("GET", "/v1/account").catch((e: any) => ({ error: String(e) }));
+    console.log("SBRAND account " + JSON.stringify({ name: a.business_profile?.name, url: a.business_profile?.url, support: a.business_profile?.support_email, display: a.settings?.dashboard?.display_name,
+      descriptor: a.settings?.payments?.statement_descriptor, prefix: a.settings?.card_payments?.statement_descriptor_prefix, error: a.error }));
+    const pr = (await stripe("GET", "/v1/prices", { "lookup_keys[]": "readypin_monthly", "expand[]": "data.product" })).data[0];
+    console.log("SBRAND product " + JSON.stringify({ id: pr?.product?.id, name: pr?.product?.name, descriptor: pr?.product?.statement_descriptor }));
+    const subs = await stripe("GET", "/v1/subscriptions", { status: "active", limit: 100 });
+    console.log("SBRAND active subs " + subs.data.length);
+    if (args[0] === "apply" && pr?.product?.id) console.log("SBRAND set " + JSON.stringify((await stripe("POST", `/v1/products/${pr.product.id}`, { name: "Readypin", statement_descriptor: "READYPIN" })).statement_descriptor));
+  }
   else if (cmd === "reprice") console.log("REPRICE " + JSON.stringify(await (await import("./billing/setup.js")).repriceService((args[0] ?? "website") as any)));
   else if (cmd === "stripe-live-setup") console.log("LIVE_SETUP " + JSON.stringify(await (await import("./billing/livesetup.js")).stripeLiveSetup(pool, process.env.APP_BASE_URL ?? "https://rooflinewebsites.com")));
   else if (cmd === "owner-report") console.log("OWNER_REPORT " + JSON.stringify(await (await import("./owner/report.js")).ownerReport(pool)));
