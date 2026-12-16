@@ -236,6 +236,11 @@ describe("Readypin sign-up from a call", () => {
     expect(L.ctLead({ ...ctOk, naics_code: "Food Health Supplement Retailers (456191)" })).toBeNull();
     expect(L.ctLead({ ...ctOk, business_email_address: "filings@registeredagents.com" })).toBeNull();
     expect(L.waLead({ ...wa, phonenumber: "" })).toBeNull();
+    expect(L.waLead({ ...wa, state: "ID" })).toBeNull();
+    expect(L.waLead({ ...wa, specialtycode1desc: "JOURNEY LEVEL" })).toBeNull();
+    expect(L.waLead({ ...wa, businessname: "SMITH PROPERTIES LLC" })).toBeNull();
+    expect(L.ctLead({ ...ctOk, name: "45 Herrick Rd LLC" })).toBeNull();
+    expect(L.ctLead({ ...ctOk, naics_code: "Religious Organizations (813110)" })).toBeNull();
     const r = await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk]);
     expect(r).toEqual({ wa: 1, ct: 1, added: 2 });
     expect((await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk])).added).toBe(0);

@@ -20,10 +20,18 @@ export function personName(raw: string | null | undefined): { owner: string | nu
   return { owner: title(`${rest} ${last}`.trim()), first: title(first) };
 }
 
+/** Names that are usually a holding or property company, not a business serving customers. */
+export const NOT_A_SERVICE_NAME = /\b(holdings?|propert(y|ies)|realty|real estate|investments?|investors?|capital|equity|assets?|land co|development|developers?)\b|^\d+\s+\S+.*\b(st|rd|ave|road|street|lane|ln|dr|drive|way|blvd|ct|court|pl|place)\b/i;
+/** WA license kinds that aren't a local business owner's trade: individual worker certificates and industrial work. */
+const WA_SKIP = /^(journey level|industrial equipment)/i;
+/** CT NAICS codes that aren't local services to the public: religious/civic orgs, households, for-sale and commercial/industrial builders, commercial machinery repair. */
+const CT_SKIP = ["813", "814", "236117", "2362", "811310"];
+
 /** WA L&I row -> call-list lead, or null. Active, has a 10-digit phone. Pure, tested. */
 export function waLead(r: any): Lead | null {
   const phone = String(r.phonenumber ?? "").replace(/\D/g, "").slice(-10);
   if (r.statuscode !== "A" || phone.length !== 10 || !r.businessname) return null;
+  if ((r.state && r.state !== "WA") || WA_SKIP.test(String(r.specialtycode1desc ?? "")) || NOT_A_SERVICE_NAME.test(String(r.businessname))) return null;
   const p = personName(r.primaryprincipalname);
   const kind = [r.specialtycode1desc, r.specialtycode2desc].filter(Boolean).map((k: string) => title(k)).join(", ") || title(r.contractorlicensetypecodedesc);
   return { source: "wa_lni", source_id: String(r.contractorlicensenumber), list: "call", business_name: title(r.businessname)!, owner_name: p.owner, first_name: p.first,
@@ -40,6 +48,7 @@ export function ctLead(r: any): Lead | null {
   const email = String(r.business_email_address ?? "").trim().toLowerCase();
   if (r.status !== "Active" || !SERVICE_NAICS.some((p) => naics.startsWith(p)) || r.billingstate !== "CT") return null;
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email) || AGENT_EMAIL.test(email)) return null;
+  if (CT_SKIP.some((p) => naics.startsWith(p)) || NOT_A_SERVICE_NAME.test(String(r.name ?? ""))) return null;
   return { source: "ct_registry", source_id: String(r.accountnumber ?? r.id), list: "email", business_name: String(r.name).trim(), owner_name: null, first_name: null,
     phone: null, email, address: r.billingstreet ?? null, city: r.billingcity ?? null, state: "CT", zip: r.billingpostalcode ? String(r.billingpostalcode).slice(0, 5) : null,
     kind: String(r.naics_code ?? "").replace(/\s*\(\d+\)\s*$/, "") || null, formed_on: day(r.date_registration) };
@@ -54,6 +63,15 @@ async function soda(host: string, id: string, where: string, order: string) {
     out.push(...rows); if (rows.length < 1000) break;
   }
   return out;
+}
+
+/** Remove stored leads the current rules reject (never ones already called). Returns how many were removed. */
+export async function pruneLeads(pool: pg.Pool) {
+  const rows = (await pool.query(`SELECT id, source, business_name, state, kind FROM rp_leads l WHERE NOT EXISTS (SELECT 1 FROM rp_calls c WHERE c.lead_id = l.id)`)).rows;
+  const ctSkipKinds = /^(religious|civic|social advocacy|grantmaking|private households|new housing for-sale|commercial and institutional building|industrial building|commercial and industrial machinery|business associations|professional organizations|labor unions|political organizations|other similar organizations)/i;
+  const bad = rows.filter((r: any) => NOT_A_SERVICE_NAME.test(r.business_name) || (r.source === "wa_lni" && (r.state !== "WA" || WA_SKIP.test(r.kind ?? ""))) || (r.source === "ct_registry" && ctSkipKinds.test(r.kind ?? ""))).map((r: any) => r.id);
+  if (bad.length) await pool.query(`DELETE FROM rp_leads WHERE id = ANY($1::bigint[])`, [bad]);
+  return bad.length;
 }
 
 export async function importLeads(pool: pg.Pool, days = 30, fetchRows: typeof soda = soda) {
