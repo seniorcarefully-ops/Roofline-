@@ -121,10 +121,13 @@ describe("Readypin customer dashboard", () => {
     const sid = await D.newSession(pool, cid);
     const h = await (await fetch(`${base}/dashboard`, { headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } })).text();
     expect(h).toContain("Paws &amp; Suds Grooming");
-    expect(h).toContain("Your Google profile"); expect(h).toContain("Your results"); expect(h).toContain("Manage on Google");
+    expect(h).toContain("Your Google profile"); expect(h).toContain("The numbers"); expect(h).toContain("What customers see"); expect(h).toContain("Manage on Google");
     expect(h).toContain("writereview?placeid=place_paws");
     expect(h).toContain("4.8");
-    expect(h).toContain("is live on Google and we're managing it");
+    expect(h).toContain("Live on Google, managed by Readypin.");
+    expect(h).not.toContain("$99");
+    const st = await (await fetch(`${base}/dashboard/settings`, { headers: { cookie: `${D.SESSION_COOKIE}=${sid}` } })).text();
+    expect(st).toContain("$99"); expect(st).toContain("sam@paws.test"); expect(st).not.toMatch(/roofline/i);
     expect(h).not.toMatch(/roofline|seniorcarefully/i);
     const req = await fetch(`${base}/dashboard/rp/request`, { method: "POST", redirect: "manual", body: "text=We+are+closed+Dec+25", headers: { cookie: `${D.SESSION_COOKIE}=${sid}`, "content-type": "application/x-www-form-urlencoded" } });
     expect(req.status).toBe(302);
@@ -159,6 +162,9 @@ describe("Readypin customer dashboard", () => {
   it("login page on readypin.co is Readypin's", async () => {
     const R = await import("../src/server/readypin_dash.js");
     expect(R.readypinLogin()).toContain("Readypin"); expect(R.readypinLogin()).not.toMatch(/roofline/i);
+    const grid = { query: "dog groomer", spacingMiles: 1.5, points: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ lat: n, lng: n, position: n === 5 ? 1 : n === 9 ? null : n })) };
+    expect(R.northUp(grid).map((x) => x!.lat)).toEqual([7, 8, 9, 4, 5, 6, 1, 2, 3]); // north row first
+    expect(R.rankHeadline("Paws", grid)).toBe('When people search "dog groomer" on Google Maps, you\'re the first result right at your location, and in the top 3 in 4 of 9 spots around town.');
     expect(R.setupStatus({ step: "card", gbp_status: "not_started", charge_state: "none" }).idx).toBe(2);
   });
 });

@@ -332,13 +332,15 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         // On readypin.co everyone sees Readypin, never Roofline.
         if (rpHost || await RD.isReadypinCustomer(pool, cid)) {
           const base = rpHost ? `https://${String(req.headers.host).split(":")[0]}` : APP_BASE_URL;
+          if (url.pathname === "/dashboard/settings" && req.method === "GET")
+            return send(res, 200, await RD.readypinSettings(pool, cid, base, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });
           if (url.pathname === "/dashboard" && req.method === "GET")
             return send(res, 200, await RD.readypinDashboard(pool, cid, base, url.searchParams.get("m") ?? undefined), undefined, { "Cache-Control": "no-store" });
           if (req.method === "POST" && /^\/dashboard\/rp\/(request|cancel|resume)$/.test(url.pathname)) {
             if (!sameOrigin()) return send(res, 403, "Forbidden", "text/plain");
-            const back = (m: string, h = "") => send(res, 302, "", "text/plain", { Location: `/dashboard?m=${encodeURIComponent(m)}${h}` });
+            const back = (m: string, h = "") => send(res, 302, "", "text/plain", { Location: `${h === "#plan" ? "/dashboard/settings" : "/dashboard"}?m=${encodeURIComponent(m)}${h}` });
             const A = await import("../readypin/account.js");
-            if (url.pathname.endsWith("request")) { const ok = await A.changeRequest(pool, cid, (await form()).get("text") ?? ""); return back(ok ? "Got it. We'll make that change and email you when it's done." : "Please type what you'd like changed.", "#site"); }
+            if (url.pathname.endsWith("request")) { const ok = await A.changeRequest(pool, cid, (await form()).get("text") ?? ""); return back(ok ? "Got it. We'll make that change and email you when it's done." : "Please type what you'd like changed.", "#online"); }
             const r = await A.setCancel(pool, cid, url.pathname.endsWith("cancel"));
             return back(r.ok ? (url.pathname.endsWith("cancel") ? `Your plan is canceled. Everything keeps working until ${r.until}.` : "Your plan continues. Thanks for staying!") : (r.error ?? "Something went wrong. Please email us."), "#plan");
           }

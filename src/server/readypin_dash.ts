@@ -1,12 +1,11 @@
 /**
- * Readypin customer dashboard. Same layout as the shared dashboard shell (sidebar, big greeting,
- * summary cards) in Readypin's own look (ink + Google-green, system type, soft greys).
- * Every number comes from stored data: their Google score report, their sign-up, Stripe.
- * Anything that needs Google's Business Profile API says so instead of showing a made-up value.
+ * Readypin customer dashboard: one magazine-style page (no sidebar) plus a Settings page.
+ * Top: what customers see (their Google listing and their website). Then the numbers, where they
+ * show up on Google Maps, and reviews. Every value comes from stored data (their Google checks,
+ * their sign-up, Stripe). Anything that needs Google's Business Profile API is not shown or faked.
  */
 import type pg from "pg";
-import { SHELL_CSS, sidebar, greeting } from "./shell.js";
-import type { ScoreReport } from "../research/gscore.js";
+import type { ScoreReport, GridRank } from "../research/gscore.js";
 import { RP_LEGAL_LINKS } from "./readypin_legal.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -19,120 +18,14 @@ export async function isReadypinEmail(pool: pg.Pool, email: string): Promise<boo
   return !!(await pool.query(`SELECT 1 FROM customers c JOIN start_flows f ON f.prospect_id = c.prospect_id WHERE lower(c.email) = lower($1) OR lower(c.lead_email) = lower($1)`, [email])).rowCount;
 }
 
-const RP_CSS = `
-:root{--paper:#f5f5f7;--bg:#f5f5f7;--card:#fff;--navy:#1d1d1f;--orange:#1e8e3e;--orange-soft:#e6f4ea;--accent:#1e8e3e;--ink:#1d1d1f;--ink2:#6e6e73;--ink3:#8e8e93;--line:#e5e5ea;--green:#1e8e3e;--green-soft:#e6f4ea;--amber:#b06000;--amber-soft:#fef3e0;--red:#c5221f}
-body.sh{font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-.sh-side{border-right:0;box-shadow:1px 0 0 var(--line)}
-.sh-logo{text-transform:none;font:700 21px/1 -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;letter-spacing:-.02em;color:var(--ink)}
-.sh-side a.it.on{background:var(--ink);color:#fff}.sh-side a.it.on .bd{color:var(--ink)}
-.sh-burger b{text-transform:none;font:700 18px -apple-system,sans-serif;color:var(--ink)}
-.sh-head h1{text-transform:none;font:700 clamp(30px,4vw,46px)/1.05 -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;letter-spacing:-.03em}
-.sh-head .dt{text-transform:none;letter-spacing:0;font-weight:500;font-size:15px}
-.sh-card{border-radius:24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04)}
-.sh-big{font:700 52px/1.05 -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;letter-spacing:-.03em}
-.sh-foot button,.sh-foot a{text-transform:none;letter-spacing:0;font-size:14px}
-.rp-sec{margin:0 0 28px;scroll-margin-top:24px}.rp-sec>h2{font:700 24px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0 0 4px}
-.rp-sec>.lead{color:var(--ink2);margin:0 0 16px}
-.panel{background:#fff;border-radius:24px;padding:26px 28px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04)}
-.flash{background:var(--green-soft);color:#0d652d;border-radius:14px;padding:12px 16px;margin-bottom:20px;font-weight:600}
-.status{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:var(--ink);color:#fff;border-radius:24px;padding:24px 28px;margin-bottom:20px}
-.status .dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);flex:none}
-.status .dot svg{width:24px;height:24px;stroke:#5bd07a;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.status b{display:block;font-size:19px;letter-spacing:-.01em}.status span{color:rgba(255,255,255,.72);font-size:15px}.status .gx{flex:1;min-width:220px}
-.status a.btn,.status button.btn{background:#fff;color:var(--ink)}
-.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;list-style:none;margin:0 0 28px;padding:0}
-.steps li{font-size:13px;font-weight:600;color:var(--ink3);border-top:4px solid var(--line);padding-top:8px}
-.steps li.done{color:var(--green);border-color:var(--green)}.steps li.now{color:var(--ink);border-color:var(--ink)}
-.ring{display:flex;align-items:center;gap:18px}.ring svg{width:92px;height:92px;flex:none}
-.stars{color:#fbbc04;letter-spacing:1px}.stars i{color:#dadce0;font-style:normal}
-.gpanel{background:#fff;border-radius:24px;padding:26px 28px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04)}
-.ghead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
-.gavatar{width:58px;height:58px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font:700 22px -apple-system,sans-serif;position:relative;flex:none;overflow:hidden}
-.gavatar img{width:100%;height:100%;object-fit:cover}
-.gavatar .v{position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;background:#1a73e8;border:2px solid #fff;display:grid;place-items:center}
-.gavatar .v svg{width:10px;height:10px;stroke:#fff;stroke-width:3;fill:none}
-.ghead h3{font:700 22px/1.2 -apple-system,sans-serif;letter-spacing:-.02em;margin:0}.ghead small{color:var(--ink2);font-size:14px}
-.ghead .str{margin-left:auto;text-align:right;font-size:14px;color:var(--ink2)}.ghead .str b{display:block;color:var(--ink);font-size:16px}
-.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:104px;border-radius:18px;background:var(--paper);color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;padding:14px 10px;position:relative;border:0;cursor:pointer;font-family:inherit;transition:transform .12s,background .12s}
-.tile:hover{background:#ececf0;transform:translateY(-1px);text-decoration:none}
-.tile svg{width:26px;height:26px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tile.soon{color:var(--ink3);cursor:default}.tile.soon svg{stroke:var(--ink3)}.tile.soon:hover{transform:none;background:var(--paper)}
-.tile em{position:absolute;top:8px;right:8px;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.03em;background:#fff;color:var(--ink2);border-radius:999px;padding:2px 7px}
-.tile.go{background:var(--green-soft)}.tile.go svg{stroke:var(--green)}
-.gnote{margin-top:16px;font-size:13.5px;color:var(--ink2)}
-.fx{list-style:none;margin:0;padding:0}.fx li{display:grid;grid-template-columns:28px 1fr auto;gap:12px;padding:14px 0;border-top:1px solid var(--line);align-items:start}.fx li:first-child{border-top:0}
-.fx i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff;margin-top:1px}
-.fx i.good{background:var(--green)}.fx i.fix{background:var(--amber)}.fx i.unknown{background:#c7c7cc}
-.fx b{display:block}.fx small{color:var(--ink2);display:block;font-size:14px}
-.pill{font-size:12.5px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
-.pill.good{background:var(--green-soft);color:#0d652d}.pill.fix{background:var(--amber-soft);color:var(--amber)}.pill.unknown{background:var(--paper);color:var(--ink2)}
-.two{display:grid;grid-template-columns:1.2fr 1fr;gap:20px}
-.rv{border-top:1px solid var(--line);padding:14px 0}.rv:first-of-type{border-top:0;padding-top:4px}.rv b{font-size:15px}.rv p{margin:4px 0 0;color:var(--ink);font-size:15px}.rv small{color:var(--ink3)}
-.ask .link{display:flex;gap:8px;margin:12px 0}.ask input{flex:1;min-width:0;font:inherit;font-size:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:12px 20px;font:600 15px -apple-system,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
-.btn.g{background:var(--green)}.btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
-.btns{display:flex;gap:8px;flex-wrap:wrap}
-.grid3{display:grid;grid-template-columns:repeat(3,64px);gap:8px;margin:6px 0 14px}
-.grid3 div{height:64px;border-radius:14px;display:grid;place-items:center;font:700 17px -apple-system,sans-serif;color:#fff}
-.grid3 .top3{background:var(--green)}.grid3 .top10{background:#7cb342}.grid3 .top20{background:#f9ab00}.grid3 .out{background:#d93025}.grid3 .you{outline:3px solid var(--ink);outline-offset:2px}
-.rk{display:flex;gap:36px;align-items:center;flex-wrap:wrap}.rk .sum{flex:1;min-width:220px}.rk .sum b{display:block;font:700 34px/1.1 -apple-system,sans-serif;letter-spacing:-.02em}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.site{display:grid;grid-template-columns:300px 1fr;gap:28px;align-items:start}
-.phone{border:9px solid #1d1d1f;border-radius:36px;overflow:hidden;height:560px;background:#fff;box-shadow:0 24px 60px rgba(0,0,0,.16)}
-.phone iframe{width:100%;height:100%;border:0}
-textarea{width:100%;font:inherit;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper);min-height:110px;resize:vertical;margin:6px 0 12px}
-.reqs{list-style:none;padding:0;margin:16px 0 0}.reqs li{border-top:1px solid var(--line);padding:12px 0;font-size:15px}.reqs small{display:block;color:var(--ink3)}
-.plan{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-start}
-.price{font:700 44px/1 -apple-system,sans-serif;letter-spacing:-.03em}.price small{font-size:17px;color:var(--ink2);font-weight:500;letter-spacing:0}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:15px;margin-top:16px}.kv span{color:var(--ink2)}
-.muted{color:var(--ink2);font-size:14px}.foot{color:var(--ink3);font-size:13px;margin-top:36px}.foot a{color:inherit}
-
-.hsub{margin:10px 0 0;color:var(--ink2);font-size:16px;display:flex;align-items:center;gap:8px}.live{width:9px;height:9px;border-radius:50%;background:#34a853;box-shadow:0 0 0 4px #e6f4ea}
-.pv2{display:grid;grid-template-columns:1fr 1.25fr;gap:20px}
-.pvc{background:#fff;border-radius:26px;padding:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.05);display:flex;flex-direction:column;gap:16px}
-.pvh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.pvh small{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--ink3)}.pvh h2{font:700 21px/1.2 -apple-system,sans-serif;letter-spacing:-.02em;margin:2px 0 0}
-.gp{border:1px solid #dadce0;border-radius:18px;overflow:hidden;font-family:Roboto,Arial,sans-serif;background:#fff;flex:1}
-.gp-ph{display:grid;gap:2px;height:150px;background:#f1f3f4}.gp-ph img{width:100%;height:100%;object-fit:cover;display:block}
-.gp-ph.n2{grid-template-columns:2fr 1fr}.gp-ph.n3,.gp-ph.n4{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.gp-ph.n3 img:first-child,.gp-ph.n4 img:first-child{grid-row:1/3}.gp-ph.n4 img:nth-child(4){display:none}
-.gp-ph.none{display:grid;place-items:center;color:#5f6368;font-size:13.5px;padding:0 20px;text-align:center}
-.gp-b{padding:14px 16px 6px}.gp-b h3{font:400 22px/1.25 "Google Sans",Roboto,Arial,sans-serif;margin:0;color:#202124}
-.gp-r{display:flex;align-items:center;gap:6px;font-size:14px;color:#70757a;margin-top:2px}.gp-r b{color:#202124;font-weight:400}.gp-r .stars{font-size:13px}
-.gp-c{font-size:14px;color:#70757a;margin-top:2px}
-.gp-a{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 6px;border-bottom:1px solid #ebebeb;padding-bottom:12px}
-.gp-a span{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#1a73e8;font-weight:500}
-.gp-a i{width:36px;height:36px;border-radius:50%;border:1px solid #dadce0;display:grid;place-items:center}.gp-a svg{width:17px;height:17px;stroke:#1a73e8;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.gp-l{list-style:none;margin:0;padding:4px 0 8px}.gp-l li{display:flex;gap:14px;align-items:flex-start;padding:7px 0;font-size:14px;color:#3c4043}.gp-l svg{width:18px;height:18px;stroke:#1a73e8;fill:none;stroke-width:2;flex:none;stroke-linecap:round;stroke-linejoin:round}
-.gp-empty{flex:1;min-height:260px;border:1.5px dashed var(--line);border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:var(--ink2)}
-.gp-empty svg{width:34px;height:34px;stroke:var(--ink3);fill:none;stroke-width:1.6}.gp-empty b{color:var(--ink)}
-.br{border:1px solid var(--line);border-radius:16px;overflow:hidden;flex:1;display:flex;flex-direction:column;min-height:360px}
-.br-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#f5f5f7;border-bottom:1px solid var(--line)}.br-bar i{width:10px;height:10px;border-radius:50%;background:#d2d2d7}
-.br-bar span{margin-left:10px;flex:1;background:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.br-v{position:relative;flex:1;overflow:hidden;background:#fff}.br-v iframe{position:absolute;top:0;left:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.kpi{background:#fff;border-radius:22px;padding:20px 22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.04);display:flex;flex-direction:column;gap:2px}
-.kpi small{color:var(--ink2);font-size:14px;font-weight:500}.kpi b{font:700 40px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.03em;margin-top:6px}.kpi b em{font-style:normal;font-size:18px;color:var(--ink3);font-weight:600;letter-spacing:0}
-.kpi .ks{color:var(--ink2);font-size:13.5px}.kpi .up,.kpi .dn,.kpi .fl{margin-top:8px;font-size:13px;font-weight:700;align-self:flex-start;border-radius:999px;padding:3px 9px}
-.kpi .up{background:var(--green-soft);color:#0d652d}.kpi .dn{background:#fce8e6;color:var(--red)}.kpi .fl{background:var(--paper);color:var(--ink2)}
-.ph{margin:0 0 8px;font-size:17px}.more{margin-top:10px}.more summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}
-.tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}.tl li{position:relative;padding:0 0 16px 4px}.tl li:empty{display:none}
-.tl li:before{content:"";position:absolute;left:-25px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #fff}.tl b{display:block;font-size:15px;font-weight:600}.tl small{color:var(--ink3)}
-@media(max-width:1100px){.pv2{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:16px}.kpi b{font-size:32px}.br{min-height:300px}}
-@media(max-width:1100px){.tiles{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
-@media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.site{grid-template-columns:1fr}.phone{height:480px;max-width:300px}.steps{grid-template-columns:repeat(5,minmax(0,1fr))}.steps li{font-size:11px}.ghead .str{margin-left:0;text-align:left}}
-`;
-
+const PIN = `<svg width="18" height="23" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 35C14 35 27 21 27 13A13 13 0 0 0 1 13C1 21 14 35 14 35Z" fill="#1d1d1f"/><path d="M8 13l4 4 8-8" stroke="#34a853" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const I: Record<string, string> = {
   map: `<path d="M12 21s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>`,
-  star: `<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>`,
-  photo: `<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>`,
   clock: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
-  list: `<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>`,
-  ask: `<path d="M4 5h16v11H8l-4 4z"/><path d="m12 8 .9 1.8 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/>`,
-  post: `<rect x="4" y="3" width="13" height="18" rx="2"/><path d="M8 8h5M8 12h5M8 16h3M19 6v6M16 9h6"/>`,
-  chart: `<path d="M3 17l5-5 4 4 8-8M15 8h5v5"/>`,
+  phone: `<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>`,
+  ask: `<path d="M4 5h16v11H8l-4 4z"/>`,
   globe: `<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>`,
-  check: `<path d="m5 12 5 5 9-10"/>`,
+  dir: `<path d="m12 3 8 8-8 8-8-8z"/><path d="M10 14v-3h4l-1.5-1.5M14 11l-1.5 1.5"/>`,
 };
 const svg = (k: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k] ?? ""}</svg>`;
 const starRow = (n: number) => `<span class="stars" aria-label="${n.toFixed(1)} stars">${"★".repeat(Math.round(n))}<i>${"★".repeat(5 - Math.round(n))}</i></span>`;
@@ -153,26 +46,230 @@ export function setupStatus(f: { step: string; gbp_status: string; charge_state:
   return { idx: 0, title: "Pick your website", text: "Choose one of your three designs to get started." };
 }
 
-export async function readypinDashboard(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string, now = new Date()): Promise<string> {
+/** The 9 rank points as a north-up 3x3 (gridRank stores south row first), with plain-language place names. Pure. */
+export const COMPASS = ["Northwest", "North", "Northeast", "West", "Your location", "East", "Southwest", "South", "Southeast"];
+export function northUp(grid: GridRank): ({ lat: number; lng: number; position: number | null; where: string } | null)[] {
+  if (grid.points.length !== 9) return [];
+  return [6, 7, 8, 3, 4, 5, 0, 1, 2].map((i, k) => ({ ...grid.points[i]!, where: COMPASS[k]! }));
+}
+/** One sentence anyone understands. Pure. */
+export function rankHeadline(name: string, grid: GridRank): string {
+  const pts = grid.points, here = pts.length === 9 ? pts[4]!.position : null;
+  const top3 = pts.filter((p) => p.position !== null && p.position <= 3).length;
+  const top20 = pts.filter((p) => p.position !== null && p.position <= 20).length;
+  const at = here === null ? `you don't show up in the first 20 results right at your location` : here === 1 ? `you're the first result right at your location` : `you're #${here} right at your location`;
+  return `When people search "${grid.query}" on Google Maps, ${at}${top3 ? `, and in the top 3 in ${top3} of ${pts.length} spots around town` : top20 ? `, and in the top 20 in ${top20} of ${pts.length} spots around town` : ""}.`;
+}
+
+interface Data { c: any; f: any; g: any; r: ScoreReport | null; first: ScoreReport | null; hist: number; name: string; firstName: string | null; placeId: string | null; mapsUrl: string | null; siteUrl: string | null }
+async function load(pool: pg.Pool, customerId: number, baseUrl: string): Promise<Data> {
   const c = (await pool.query(`SELECT c.id, c.email, c.livemode, p.id AS pid, p.business_name, p.place_id, p.contact_first_name FROM customers c LEFT JOIN prospects p ON p.id = c.prospect_id WHERE c.id = $1`, [customerId])).rows[0];
   const f = c?.pid ? (await pool.query(`SELECT * FROM start_flows WHERE prospect_id = $1`, [c.pid])).rows[0] ?? null : null;
-  const g = f?.gscore_token
-    ? (await pool.query(`SELECT token, report FROM gscores WHERE token = $1`, [f.gscore_token])).rows[0]
-    : c?.pid ? (await pool.query(`SELECT token, report FROM gscores WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [c.pid])).rows[0] : null;
-  // Show the latest check of their listing (the weekly re-check), falling back to the sign-up one.
-  const latest = g ? (await pool.query(`SELECT token, report FROM gscores WHERE place_id = (SELECT place_id FROM gscores WHERE token = $1) ORDER BY created_at DESC LIMIT 1`, [g.token])).rows[0] : null;
-  if (latest) Object.assign(g, latest);
+  const g0 = f?.gscore_token ? (await pool.query(`SELECT token, place_id FROM gscores WHERE token = $1`, [f.gscore_token])).rows[0]
+    : c?.pid ? (await pool.query(`SELECT token, place_id FROM gscores WHERE prospect_id = $1 ORDER BY id DESC LIMIT 1`, [c.pid])).rows[0] : null;
+  const pid = g0?.place_id ?? c?.place_id ?? null;
+  // Latest check of their listing (weekly re-check) and the very first one, for "since you joined".
+  const hist = pid ? (await pool.query(`SELECT token, report FROM gscores WHERE place_id = $1 ORDER BY created_at`, [pid])).rows : [];
+  const g = hist[hist.length - 1] ?? null;
   const r: ScoreReport | null = g?.report ?? null;
   const val = (k: string) => String(f?.answers?.[k] ?? f?.prefill?.[k] ?? "").trim();
-  const name = val("business_name") || r?.detail.name || c?.business_name || "Your business";
-  const firstName = c?.contact_first_name || null;
-  const st = setupStatus(f);
-  const placeId = r?.detail.id ?? c?.place_id ?? null;
-  const mapsUrl = r?.detail.mapsUrl ?? (placeId ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}` : null);
-  const siteUrl = f?.approved_look ? `${baseUrl}/start/${f.token}/live` : null;
-  const reqs = c?.pid ? (await pool.query(`SELECT detail->>'text' AS text, created_at FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = 'rp_change_request' ORDER BY id DESC LIMIT 10`, [String(c.pid)])).rows : [];
+  const placeId = r?.detail.id ?? pid;
+  return { c, f, g, r, first: hist[0]?.report ?? null, hist: hist.length, name: val("business_name") || r?.detail.name || c?.business_name || "Your business", firstName: c?.contact_first_name || null,
+    placeId, mapsUrl: r?.detail.mapsUrl ?? (placeId ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}` : null),
+    siteUrl: f?.approved_look ? `${baseUrl}/start/${f.token}/live` : null };
+}
 
-  // Billing: Stripe is the source of truth; if it can't be reached we say so.
+const CSS = `
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#fbfaf7;color:#1d1d1f;font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}.serif{font-family:"Fraunces","Iowan Old Style","Apple Garamond",Georgia,serif}
+.bar{position:sticky;top:0;z-index:30;background:rgba(251,250,247,.86);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid #e8e6e1}
+.bar .w{display:flex;align-items:center;gap:22px;height:62px}
+.logo{display:flex;gap:8px;align-items:center;font-weight:700;font-size:18px;text-decoration:none;letter-spacing:-.01em}
+.bar nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+.bar nav a,.bar nav button{font-family:inherit;font-size:14.5px;font-weight:500;color:#1d1d1f;text-decoration:none;padding:8px 14px;border-radius:999px;background:none;border:0;cursor:pointer}
+.bar nav a:hover,.bar nav button:hover{background:#efede8}.bar nav a.on{background:#1d1d1f;color:#fff}
+.w{max-width:1180px;margin:0 auto;padding:0 28px}
+.mast{padding:56px 0 10px}
+.kick{font:700 11.5px/1 -apple-system,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#6e6e73}
+.mast h1{font:500 clamp(44px,7vw,92px)/.96 "Fraunces","Iowan Old Style",Georgia,serif;letter-spacing:-.035em;margin:14px 0 18px}
+.dek{display:flex;align-items:center;gap:10px;font-size:19px;color:#3a3a3c;margin:0}.live{width:10px;height:10px;border-radius:50%;background:#34a853;box-shadow:0 0 0 5px rgba(52,168,83,.16)}
+.flash{background:#e6f4ea;color:#0d652d;border-radius:14px;padding:12px 16px;margin:22px 0 0;font-weight:600}
+.setup{display:flex;gap:18px;align-items:center;flex-wrap:wrap;background:#1d1d1f;color:#fff;border-radius:22px;padding:22px 26px;margin-top:26px}
+.setup b{display:block;font-size:19px}.setup span{color:rgba(255,255,255,.7)}.setup div{flex:1;min-width:220px}
+.sec{padding:52px 0 8px}.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:20px;border-top:1px solid #1d1d1f;padding-top:14px;margin-bottom:26px}
+.sec-h h2{font:500 clamp(28px,3.6vw,42px)/1.05 "Fraunces","Iowan Old Style",Georgia,serif;letter-spacing:-.02em;margin:0}
+.sec-h p{margin:0;color:#6e6e73;max-width:460px;text-align:right;font-size:15px}
+.pv2{display:grid;grid-template-columns:1fr 1.3fr;gap:24px}
+.card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 40px rgba(31,27,20,.06);display:flex;flex-direction:column;gap:16px}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:10px}.ch b{font-size:17px;letter-spacing:-.01em}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap;background:#f1f1ee;color:#6e6e73}.pill.ok{background:#e6f4ea;color:#0d652d}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#1d1d1f;color:#fff;border:0;border-radius:999px;padding:12px 20px;font-family:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:#fff;color:#1d1d1f;box-shadow:inset 0 0 0 1px #dedcd6}.btn.g{background:#1e8e3e}
+.gp{border:1px solid #dadce0;border-radius:18px;overflow:hidden;font-family:Roboto,Arial,sans-serif;background:#fff;flex:1}
+.gp-ph{display:grid;gap:2px;height:160px;background:#f1f3f4}.gp-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.gp-ph.n2{grid-template-columns:2fr 1fr}.gp-ph.n3,.gp-ph.n4{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.gp-ph.n3 img:first-child,.gp-ph.n4 img:first-child{grid-row:1/3}.gp-ph.n4 img:nth-child(4){display:none}
+.gp-ph.none{display:grid;place-items:center;color:#5f6368;font-size:13.5px;padding:0 20px;text-align:center}
+.gp-b{padding:14px 16px 6px}.gp-b h3{font:400 22px/1.25 "Google Sans",Roboto,Arial,sans-serif;margin:0;color:#202124}
+.gp-r{display:flex;align-items:center;gap:6px;font-size:14px;color:#70757a;margin-top:2px}.gp-r b{color:#202124;font-weight:400}.gp-c{font-size:14px;color:#70757a;margin-top:2px}
+.stars{color:#fbbc04;letter-spacing:1px}.stars i{color:#dadce0;font-style:normal}
+.gp-a{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 6px;border-bottom:1px solid #ebebeb;padding-bottom:12px}
+.gp-a span{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#1a73e8;font-weight:500}
+.gp-a i{width:36px;height:36px;border-radius:50%;border:1px solid #dadce0;display:grid;place-items:center}
+.gp svg{width:17px;height:17px;stroke:#1a73e8;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.gp-l{list-style:none;margin:0;padding:4px 0 8px}.gp-l li{display:flex;gap:14px;align-items:flex-start;padding:7px 0;font-size:14px;color:#3c4043}
+.empty{flex:1;min-height:280px;border:1.5px dashed #dedcd6;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;color:#6e6e73}.empty b{color:#1d1d1f}
+.br{border:1px solid #e8e6e1;border-radius:16px;overflow:hidden;flex:1;display:flex;flex-direction:column;min-height:380px}
+.br-bar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:#f5f4f0;border-bottom:1px solid #e8e6e1}.br-bar i{width:10px;height:10px;border-radius:50%;background:#d6d3cc}
+.br-bar span{margin-left:10px;flex:1;background:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;color:#6e6e73;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-v{position:relative;flex:1;overflow:hidden;background:#fff}.br-v iframe{position:absolute;top:0;left:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.note{font-size:13px;color:#8e8e93;margin:0}
+dialog{border:0;border-radius:26px;padding:0;width:min(560px,calc(100vw - 32px));box-shadow:0 30px 80px rgba(0,0,0,.25)}dialog::backdrop{background:rgba(20,18,14,.45)}
+dialog form{padding:26px}dialog h3{font:500 28px/1.1 "Fraunces",Georgia,serif;margin:0 0 6px;letter-spacing:-.02em}dialog p{color:#6e6e73;margin:0 0 14px}
+textarea{width:100%;font:inherit;padding:14px;border:1px solid #e3e1db;border-radius:16px;background:#faf9f6;min-height:130px;resize:vertical;margin:0 0 14px}
+.reqs{list-style:none;padding:0;margin:4px 0 0;font-size:14px;color:#3a3a3c}.reqs li{padding:6px 0;border-top:1px solid #f0eee9}.reqs small{color:#8e8e93;margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #e8e6e1;border-bottom:1px solid #e8e6e1}
+.stat{padding:26px 26px 28px;border-left:1px solid #e8e6e1}.stat:first-child{border-left:0;padding-left:0}
+.stat .k{font:700 11px/1 -apple-system,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6e6e73}
+.stat .n{font:500 clamp(56px,6.4vw,84px)/1 "Fraunces","Iowan Old Style",Georgia,serif;letter-spacing:-.045em;margin:18px 0 6px;font-variant-numeric:lining-nums}
+.stat .n small{font:500 22px "Fraunces",Georgia,serif;color:#a1a1a6;letter-spacing:-.01em;margin-left:4px}
+.stat .s{color:#3a3a3c;font-size:14.5px;min-height:44px}
+.cmp{margin-top:14px;display:grid;gap:5px}.cmp div{display:grid;grid-template-columns:52px 1fr 36px;align-items:center;gap:8px;font-size:12px;color:#8e8e93}
+.cmp i{display:block;height:6px;border-radius:999px;background:#d6d3cc}.cmp .now i{background:#1e8e3e}.cmp .now{color:#1d1d1f;font-weight:600}.cmp em{font-style:normal;text-align:right}
+.up{display:inline-block;margin-top:12px;font-size:13px;font-weight:700;color:#0d652d;background:#e6f4ea;border-radius:999px;padding:3px 10px}.flat{display:inline-block;margin-top:12px;font-size:13px;color:#6e6e73}
+.rank{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:start}
+.rank .lede{font:400 clamp(24px,2.6vw,32px)/1.25 "Fraunces","Iowan Old Style",Georgia,serif;letter-spacing:-.015em;margin:0 0 18px}
+.rank .lede b{font-weight:600;background:linear-gradient(transparent 62%,#c8ecd2 62%)}
+#rkmap .leaflet-tile-pane{filter:grayscale(1) contrast(.92) brightness(1.04)}#rkmap{height:520px;border-radius:24px;overflow:hidden;background:#eef0ea}
+.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#fff;border-radius:24px;padding:18px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 40px rgba(31,27,20,.06)}
+.cg div{border-radius:16px;padding:14px 10px;text-align:center;color:#fff;min-height:96px;display:flex;flex-direction:column;justify-content:center}
+.cg b{font:500 34px/1 "Fraunces",Georgia,serif}.cg small{display:block;font-size:11.5px;opacity:.9;margin-top:6px;font-weight:600}
+.t3{background:#1e8e3e}.t10{background:#5aa64a}.t20{background:#e09b0b}.tout{background:#c9473b}.cg .me{box-shadow:0 0 0 3px #fff,0 0 0 6px #1d1d1f}
+.key{list-style:none;padding:0;margin:0;display:grid;gap:12px}.key li{display:grid;grid-template-columns:16px 1fr;gap:12px;align-items:start;font-size:15px;color:#3a3a3c}
+.key i{width:14px;height:14px;border-radius:4px;margin-top:4px}.key b{color:#1d1d1f}
+.how{margin-top:22px;padding-top:18px;border-top:1px solid #e8e6e1;font-size:14px;color:#6e6e73}
+.rpin{width:40px;height:40px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;color:#fff;font:700 15px -apple-system,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.25);border:2px solid #fff}
+.rpin span{transform:rotate(45deg)}.rpin.me{width:48px;height:48px;border:3px solid #1d1d1f}
+.rv2{display:grid;grid-template-columns:1.3fr 1fr;gap:24px}
+.quote{border-top:1px solid #e8e6e1;padding:18px 0}.quote:first-child{border-top:0;padding-top:0}
+.quote p{font:400 21px/1.4 "Fraunces","Iowan Old Style",Georgia,serif;margin:8px 0 6px;letter-spacing:-.01em}.quote small{color:#8e8e93}
+.ask input{flex:1;min-width:0;font:inherit;font-size:14px;padding:12px 14px;border:1px solid #e3e1db;border-radius:12px;background:#faf9f6}
+.foot{margin:70px 0 40px;padding-top:18px;border-top:1px solid #e8e6e1;color:#8e8e93;font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:24px}.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;font-size:15px}.kv span{color:#6e6e73}
+.price{font:500 72px/1 "Fraunces",Georgia,serif;letter-spacing:-.04em}.price small{font:500 20px -apple-system,sans-serif;color:#6e6e73;letter-spacing:0}
+@media(max-width:980px){.pv2,.rank,.rv2,.set{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.stat:nth-child(3){border-left:0;padding-left:0}.stat:nth-child(n+3){border-top:1px solid #e8e6e1}.sec-h{flex-direction:column;align-items:flex-start}.sec-h p{text-align:left}}
+@media(max-width:560px){.w{padding:0 18px}.mast{padding:34px 0 24px}.stat{padding:20px 14px 22px}.stat .n{font-size:52px}.bar nav a,.bar nav button{padding:8px 10px}#rkmap{height:340px}.cg b{font-size:26px}.cg div{min-height:80px}}
+`;
+
+function page(title: string, active: "home" | "settings", body: string, extraHead = "") {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(title)} · Readypin</title><meta name="theme-color" content="#fbfaf7">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet">${extraHead}<style>${CSS}</style></head>
+<body><header class="bar"><div class="w"><a class="logo" href="/dashboard">${PIN}Readypin</a><nav><a href="/dashboard"${active === "home" ? ' class="on"' : ""}>Overview</a><a href="/dashboard/settings"${active === "settings" ? ' class="on"' : ""}>Settings</a><form method="post" action="/logout" style="margin:0"><button type="submit">Sign out</button></form></nav></div></header>
+<main class="w">${body}<footer class="foot"><span>${RP_LEGAL_LINKS} · Readypin is not affiliated with Google.</span><span>Questions? <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a></span></footer></main></body></html>`;
+}
+
+export async function readypinDashboard(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string, now = new Date()): Promise<string> {
+  const D = await load(pool, customerId, baseUrl);
+  const { f, g, r, first, name, placeId, mapsUrl, siteUrl } = D;
+  const d = r?.detail;
+  const st = setupStatus(f);
+  const live = f?.step === "live";
+  const dateLine = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
+
+  // ---- masthead ----
+  const mast = `<section class="mast"><div class="kick">${esc(dateLine)}${D.firstName ? ` · For ${esc(D.firstName)}` : ""}</div><h1>${esc(name)}</h1>
+<p class="dek">${live ? `<span class="live"></span>Live on Google, managed by Readypin.` : esc(st.title)}</p>
+${flash ? `<div class="flash">${esc(flash)}</div>` : ""}
+${!live && f ? `<div class="setup"><div><b>${esc(st.title)}</b><span>${esc(st.text)}</span></div>${st.idx < 3 ? `<a class="btn ghost" href="/start/${esc(f.token)}">Continue setup</a>` : ""}</div>` : ""}</section>`;
+
+  // ---- what customers see ----
+  const today = now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/Los_Angeles" });
+  const todayHours = (d?.hoursText ?? []).find((h) => h.startsWith(today))?.replace(/^\w+:\s*/, "") ?? null;
+  const photoN = Math.min(d?.photos?.length ?? 0, 4);
+  const photos = g && photoN ? Array.from({ length: photoN }, (_, i) => `<img src="/score/${esc(g.token)}/photo/${i}" alt="" loading="lazy">`).join("") : "";
+  const phone = d?.phone ?? (String(f?.answers?.phone ?? f?.prefill?.phone ?? "") || null);
+  const webShown = d?.website ?? siteUrl;
+  const gp = d ? `<div class="gp">${photos ? `<div class="gp-ph n${photoN}">${photos}</div>` : `<div class="gp-ph none"><span>No photos on Google yet. We're adding them.</span></div>`}
+<div class="gp-b"><h3>${esc(d.name)}</h3>${d.rating ? `<div class="gp-r"><b>${d.rating.toFixed(1)}</b> ${starRow(d.rating)} <span>(${d.reviews})</span></div>` : `<div class="gp-r"><span>No reviews yet</span></div>`}
+<div class="gp-c">${esc([d.primaryTypeLabel, (r?.city ?? "").split(",")[0]].filter(Boolean).join(" · "))}</div>
+<div class="gp-a"><span><i>${svg("dir")}</i>Directions</span><span><i>${svg("globe")}</i>Website</span><span><i>${svg("phone")}</i>Call</span><span><i>${svg("ask")}</i>Reviews</span></div>
+<ul class="gp-l">${d.address ? `<li>${svg("map")}<span>${esc(d.address)}</span></li>` : ""}${todayHours ? `<li>${svg("clock")}<span><b>${esc(today)}</b> · ${esc(todayHours)}</span></li>` : ""}${phone ? `<li>${svg("phone")}<span>${esc(phone)}</span></li>` : ""}${webShown ? `<li>${svg("globe")}<span>${esc(webShown.replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 42))}</span></li>` : ""}</ul></div></div>`
+    : `<div class="empty"><b>Your Google profile is being set up</b><span>It shows here as soon as Google lists it.</span></div>`;
+  const reqs = D.c?.pid ? (await pool.query(`SELECT detail->>'text' AS text, created_at FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = 'rp_change_request' ORDER BY id DESC LIMIT 3`, [String(D.c.pid)])).rows : [];
+  const online = `<section class="sec" id="online"><div class="sec-h"><h2>What customers see</h2><p>Your Google profile and your website, exactly as they look right now.</p></div><div class="pv2">
+<div class="card"><div class="ch"><b>Google profile</b>${live ? `<span class="pill ok">Verified</span>` : `<span class="pill">${d ? "Not verified yet" : "Being created"}</span>`}</div>${gp}
+<div class="btns">${mapsUrl ? `<a class="btn" href="${esc(mapsUrl)}" target="_blank" rel="noopener">Open on Google ↗</a>` : ""}<a class="btn ghost" href="https://business.google.com/locations" target="_blank" rel="noopener">Manage on Google ↗</a></div>
+<p class="note">"Manage on Google" opens Google's owner page. Sign in with the Google account you verified with.</p></div>
+<div class="card"><div class="ch"><b>Website</b>${siteUrl ? `<span class="pill ok">Live</span>` : `<span class="pill">Not picked yet</span>`}</div>
+${siteUrl ? `<div class="br"><div class="br-bar"><i></i><i></i><i></i><span>${esc(siteUrl.replace(/^https?:\/\//, ""))}</span></div><div class="br-v"><iframe src="${esc(siteUrl)}" title="Your website" loading="lazy" tabindex="-1"></iframe></div></div>`
+    : `<div class="empty"><b>Pick your website design</b><span>Three designs are waiting for you.</span>${f ? `<a class="btn" href="/start/${esc(f.token)}">Pick a design</a>` : ""}</div>`}
+<div class="btns">${siteUrl ? `<a class="btn" href="${esc(siteUrl)}" target="_blank" rel="noopener">Open website ↗</a>` : ""}<button class="btn ghost" type="button" onclick="document.getElementById('chg').showModal()">Request a change</button></div>
+${reqs.length ? `<ul class="reqs">${reqs.map((x: any) => `<li>${esc(String(x.text).slice(0, 90))}<small>${esc(ago(new Date(x.created_at)))}</small></li>`).join("")}</ul>` : ""}</div>
+</div>
+<dialog id="chg"><form method="post" action="/dashboard/rp/request"><h3>Request a change</h3><p>Your website or your Google profile: hours, services, phone, photos. Tell us like you'd tell an assistant. Small changes are included.</p>
+<textarea name="text" maxlength="2000" required placeholder="e.g. We're closed Dec 24–26. Add mobile grooming to our services."></textarea>
+<div class="btns"><button class="btn" type="submit">Send request</button><button class="btn ghost" type="button" onclick="this.closest('dialog').close()">Cancel</button></div></form></dialog></section>`;
+
+  // ---- the numbers ----
+  const spots = (x: ScoreReport | null) => x?.grid?.points?.length ? x.grid.points.filter((p) => p.position !== null && p.position <= 20).length : null;
+  const two = D.hist >= 2 && first && r;
+  const stat = (k: string, n: string, unit: string, s: string, a: number | null | undefined, b: number | null | undefined, max: number) => {
+    const bars = two && a != null && b != null ? `<div class="cmp"><div><span>Joined</span><i style="width:${Math.max(4, Math.round((a / max) * 100))}%"></i><em>${a}</em></div><div class="now"><span>Now</span><i style="width:${Math.max(4, Math.round((b / max) * 100))}%"></i><em>${b}</em></div></div>${b > a ? `<span class="up">▲ ${+(b - a).toFixed(1)} since you joined</span>` : `<span class="flat">No change yet</span>`}` : "";
+    return `<div class="stat"><div class="k">${k}</div><div class="n">${n}${unit ? `<small>${unit}</small>` : ""}</div><div class="s">${s}</div>${bars}</div>`;
+  };
+  const sc = r?.score.score ?? null, rv = d?.reviews ?? null, sp = spots(r);
+  const fixed = r ? r.score.checks.filter((x) => x.status === "good").length : null;
+  const nextCheck = r ? new Date(new Date(r.at).getTime() + 7 * 86_400_000) : null;
+  const numbers = `<section class="sec" id="numbers"><div class="sec-h"><h2>The numbers</h2><p>${two ? `Your first Google check against your latest one (${esc(ago(new Date(r!.at)))}).` : r ? `Your starting point. We re-check every week${nextCheck ? `, next on ${esc(ago(nextCheck))}` : ""}, and show the change here.` : "Your first check runs once you're on Google."}</p></div>
+<div class="stats">
+${stat("Profile score", sc == null ? "–" : String(sc), sc == null ? "" : "/100", "How complete and active your Google profile is.", first?.score.score, sc, 100)}
+${stat("Google reviews", rv == null ? "–" : String(rv), "", d?.rating ? `${d.rating.toFixed(1)} ★ average rating.` : "No rating yet.", first?.detail.reviews, rv, Math.max(rv ?? 1, first?.detail.reviews ?? 1, 1))}
+${stat("Top-20 spots", sp == null ? "–" : String(sp), sp == null ? "" : "/9", "Places around town where you show in Google Maps' top 20.", spots(first), sp, 9)}
+${stat("Profile fixes done", fixed == null ? "–" : String(fixed), r ? `/${r.score.checks.length}` : "", r && fixed! < r.score.checks.length ? "We're working on the rest." : "Everything on our list is done.", first ? first.score.checks.filter((x) => x.status === "good").length : null, fixed, Math.max(r?.score.checks.length ?? 1, 1))}
+</div></section>`;
+
+  // ---- where you show up on Google Maps ----
+  const grid = r?.grid && r.grid.points.length === 9 ? r.grid : null;
+  const cells = grid ? northUp(grid) : [];
+  const tone = (p: number | null) => p === null || p > 20 ? "tout" : p <= 3 ? "t3" : p <= 10 ? "t10" : "t20";
+  const label = (p: number | null) => p === null || p > 20 ? "Not in top 20" : p <= 3 ? "Seen first" : p <= 10 ? "On page 1" : "Further down";
+  const realCoords = grid && grid.points.every((p) => Math.abs(p.lat) > 0.01);
+  const rank = grid ? `<section class="sec" id="rank"><div class="sec-h"><h2>Where you show up on Google Maps</h2><p>Your Google profile's ranking. Your website, reviews and photos all help push it up.</p></div>
+<div class="rank"><div>${realCoords ? `<div id="rkmap" role="img" aria-label="Map of your Google Maps rank around town"></div>` : ""}
+<div class="cg"${realCoords ? ' style="display:none"' : ""}>${cells.map((x) => `<div class="${tone(x!.position)}${x!.where === "Your location" ? " me" : ""}"><b>${x!.position && x!.position <= 20 ? `#${x!.position}` : "20+"}</b><small>${esc(x!.where)}</small></div>`).join("")}</div></div>
+<div><p class="lede">${rankHeadline(name, grid).split(/(#\d+|first result|top 3 in \d+ of \d+|top 20 in \d+ of \d+)/).map((x, i) => i % 2 ? `<b>${esc(x)}</b>` : esc(x)).join("")}</p>
+<ul class="key"><li><i class="t3"></i><span><b>#1–3: seen first.</b> You're in the box Google shows before anything else. Most calls go here.</span></li>
+<li><i class="t10"></i><span><b>#4–10: on page 1.</b> Customers see you if they scroll a little.</span></li>
+<li><i class="t20"></i><span><b>#11–20: further down.</b> Only people who keep scrolling find you.</span></li>
+<li><i class="tout"></i><span><b>20+: not seen.</b> Customers there almost never find you.</span></li></ul>
+<p class="how">How we check: we search "${esc(grid.query)}" on Google Maps the way a customer would, from your location and 8 spots about ${grid.spacingMiles} mile${grid.spacingMiles === 1 ? "" : "s"} away in every direction. Checked ${esc(ago(new Date(r!.at)))}; re-checked weekly.</p></div></div></section>` : "";
+  const mapScript = realCoords ? `<script>addEventListener("load",function(){if(!window.L)return;var pts=${JSON.stringify(cells.map((x) => [x!.lat, x!.lng, x!.position, x!.where]))};
+var m=L.map("rkmap",{zoomControl:false,scrollWheelZoom:false,attributionControl:true});L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(m);
+var col=function(p){return p===null||p>20?"#c9473b":p<=3?"#1e8e3e":p<=10?"#5aa64a":"#e09b0b"};
+pts.forEach(function(p){var me=p[3]==="Your location";L.marker([p[0],p[1]],{icon:L.divIcon({className:"",iconSize:me?[48,48]:[40,40],iconAnchor:me?[24,48]:[20,40],html:'<div class="rpin'+(me?' me':'')+'" style="background:'+col(p[2])+'"><span>'+(p[2]&&p[2]<=20?p[2]:"20+")+'</span></div>'})}).addTo(m).bindTooltip(p[3]+": "+(p[2]&&p[2]<=20?"#"+p[2]:"not in top 20"))});
+m.fitBounds(pts.map(function(p){return[p[0],p[1]]}),{padding:[50,50]})})</script>` : "";
+
+  // ---- reviews ----
+  const rvList = (d?.reviewList ?? []).filter((x) => x.text).slice(0, 3);
+  const link = placeId ? reviewLink(placeId) : null;
+  const smsBody = link ? `Thanks for choosing ${name}! Would you leave us a quick Google review? ${link}` : "";
+  const reviews = `<section class="sec" id="reviews"><div class="sec-h"><h2>Reviews</h2><p>More reviews is the fastest way up Google Maps.</p></div><div class="rv2">
+<div>${rvList.length ? rvList.map((x) => `<div class="quote">${x.rating ? starRow(x.rating) : ""}<p>“${esc(x.text.slice(0, 240))}${x.text.length > 240 ? "…" : ""}”</p><small>${esc(x.author)}${x.when ? ` · ${esc(x.when)}` : ""}</small></div>`).join("") : `<p class="note">No reviews yet. Your first five make the biggest difference.</p>`}</div>
+<div class="card ask"><b style="font-size:17px">Get more reviews</b>${link ? `<p class="note" style="font-size:14.5px;color:#6e6e73">Send this link to happy customers. It opens Google's review box for ${esc(name)}.</p>
+<div class="btns" style="flex-wrap:nowrap"><input id="rvlink" readonly value="${esc(link)}" onclick="this.select()"><button class="btn ghost" type="button" onclick="navigator.clipboard.writeText(document.getElementById('rvlink').value).then(()=>{this.textContent='Copied'})">Copy</button></div>
+<div class="btns"><a class="btn g" href="sms:?&body=${encodeURIComponent(smsBody)}">Text it</a><a class="btn ghost" href="mailto:?subject=${encodeURIComponent(`A quick favor from ${name}`)}&body=${encodeURIComponent(smsBody)}">Email it</a></div>
+<p class="note">Ask right after a job goes well, while it's fresh.</p>` : `<p class="note">Your review link appears once your business is on Google Maps.</p>`}</div></div></section>`;
+
+  const leaflet = realCoords ? `<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>` : "";
+  return page(name, "home", mast + online + numbers + rank + reviews + mapScript, leaflet);
+}
+
+/** Settings: plan and price, billing status from Stripe, account, help. */
+export async function readypinSettings(pool: pg.Pool, customerId: number, baseUrl: string, flash?: string): Promise<string> {
+  const D = await load(pool, customerId, baseUrl);
+  const { f, name } = D;
   let sub: { status: string; periodEnd: Date | null; cancelAtEnd: boolean } | null = null, subErr = false;
   if (f?.subscription_id) {
     try {
@@ -182,163 +279,24 @@ export async function readypinDashboard(pool: pg.Pool, customerId: number, baseU
       sub = { status: s.status, periodEnd: end ? new Date(end * 1000) : null, cancelAtEnd: !!s.cancel_at_period_end };
     } catch { subErr = true; }
   }
-
-  // ---- summary cards ----
-  const score = r?.score.score ?? null;
-  const ringPct = score ?? 0;
-  const ringColor = score === null ? "#c7c7cc" : score >= 70 ? "#1e8e3e" : score >= 45 ? "#f9ab00" : "#d93025";
-  const ring = `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#eef0f2" stroke-width="4"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="${ringColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(ringPct / 100) * 97.4} 97.4" transform="rotate(-90 18 18)"/><text x="18" y="21.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1d1d1f">${score ?? "–"}</text></svg>`;
-  const fixes = r?.score.checks.filter((x) => x.status === "fix") ?? [];
-  const pts = r?.grid?.points ?? [];
-  const inTop = pts.filter((p) => p.position !== null && p.position <= 20);
-  const avg = inTop.length ? Math.round(inTop.reduce((a, p) => a + (p.position ?? 0), 0) / inTop.length) : null;
-  const cards = `<div class="sh-cards">
-<div class="sh-card"><h3>Profile strength</h3><div class="ring">${ring}<div><b style="font-size:18px">${score === null ? "Not checked yet" : score >= 70 ? "Strong" : score >= 45 ? "Getting there" : "Needs work"}</b><div class="muted">${fixes.length ? `${fixes.length} thing${fixes.length > 1 ? "s" : ""} we're fixing` : score === null ? "We'll check your profile soon." : "Nothing to fix right now."}</div></div></div>
-${r ? `<p class="sh-note">Checked ${esc(ago(new Date(r.at)))} from your public Google listing.</p>` : ""}</div>
-<div class="sh-card"><h3>Google rating</h3>${r?.detail.rating ? `<div class="sh-big">${r.detail.rating.toFixed(1)}</div><div>${starRow(r.detail.rating)} <span class="muted">${r.detail.reviews} review${r.detail.reviews === 1 ? "" : "s"}</span></div>` : `<div class="sh-big">–</div><p class="sh-note">No reviews on Google yet. Ask your first customers below.</p>`}</div>
-<div class="sh-card"><h3>Map rank around town</h3>${pts.length ? `<div class="sh-big">${inTop.length}<small>of ${pts.length} spots</small></div><p class="sh-note">In the top 20 for "${esc(r!.grid!.query)}"${avg ? `, average #${avg}` : ""}.</p>` : `<div class="sh-big">–</div><p class="sh-note">We'll measure this once you're on Google Maps.</p>`}</div>
-</div>`;
-
-  // ---- Google panel (modelled on Google's own merchant panel) ----
-  const tile = (icon: string, label: string, href: string | null, o: { soon?: boolean; go?: boolean; ext?: boolean } = {}) =>
-    o.soon || !href ? `<div class="tile soon" title="Available once Google connects your profile to Readypin">${svg(icon)}${esc(label)}<em>SOON</em></div>`
-      : `<a class="tile${o.go ? " go" : ""}" href="${esc(href)}"${o.ext ? ' target="_blank" rel="noopener"' : ""}>${svg(icon)}${esc(label)}</a>`;
-  const photo = r?.detail.photos?.length && g ? `<img src="/score/${esc(g.token)}/photo/0" alt="">` : esc(name.slice(0, 1).toUpperCase());
-  const google = `<section class="rp-sec" id="google"><h2>Your business on Google</h2><p class="lead">The same tools Google gives owners, handled for you.</p>
-<div class="gpanel"><div class="ghead"><div class="gavatar">${photo}${f?.step === "live" ? `<span class="v">${svg("check")}</span>` : ""}</div>
-<div><h3>${esc(name)}</h3><small>${esc([r?.detail.primaryTypeLabel, (r?.city ?? "").split(",")[0]].filter(Boolean).join(" · ") || val("category"))}</small></div>
-<div class="str"><b>${score === null ? "–" : `${score}/100`}</b>Profile strength</div></div>
-<div class="tiles">
-${tile("map", "See it on Maps", mapsUrl, { ext: true })}
-${tile("star", "Read reviews", "#reviews")}
-${tile("ask", "Ask for reviews", placeId ? "#ask" : null, { go: true })}
-${tile("globe", "Your website", siteUrl ? "#site" : null)}
-${tile("list", "What we're fixing", "#fixes")}
-${tile("chart", "Map rank", "#rank")}
-${tile("photo", "Photos", null, { soon: true })}
-${tile("clock", "Hours & holidays", null, { soon: true })}
-${tile("post", "Weekly posts", null, { soon: true })}
-${tile("chart", "Calls & views", null, { soon: true })}
-</div>
-<p class="gnote">Tiles marked SOON turn on once Google approves Readypin's access to manage profiles. Until then, tell us any change under <a href="#site">Request a change</a> and we'll make it.</p></div></section>`;
-
-  // ---- fixes ----
-  const fixList = r ? `<ul class="fx">${[...r.score.checks].sort((a, b) => ({ fix: 0, unknown: 1, good: 2 }[a.status] - { fix: 0, unknown: 1, good: 2 }[b.status])).map((x) =>
-    `<li><i class="${x.status}">${x.status === "good" ? "✓" : x.status === "fix" ? "!" : "?"}</i><div><b>${esc(x.label)}</b><small>${esc(x.status === "fix" ? x.fix : x.detail)}</small></div><span class="pill ${x.status}">${x.status === "good" ? "Done" : x.status === "fix" ? "We're on it" : "Couldn't check"}</span></li>`).join("")}</ul>`
-    : `<p class="muted">We'll run your first Google check as soon as your profile is live.</p>`;
-  const fixesSec = `<section class="rp-sec" id="fixes"><h2>What we're fixing</h2><p class="lead">Every item from your Google check, and where it stands.</p><div class="panel">${fixList}</div></section>`;
-
-  // ---- reviews ----
-  const rvList = (r?.detail.reviewList ?? []).slice(0, 5);
-  const link = placeId ? reviewLink(placeId) : null;
-  const smsBody = link ? `Thanks for choosing ${name}! Would you leave us a quick Google review? ${link}` : "";
-  const reviews = `<section class="rp-sec" id="reviews"><h2>Reviews</h2><p class="lead">More reviews is the fastest way up Google Maps.</p><div class="two">
-<div class="panel"><h3 style="margin:0 0 10px;font-size:17px">Latest on Google</h3>${rvList.length ? rvList.map((x) =>
-    `<div class="rv"><b>${esc(x.author)}</b> ${x.rating ? starRow(x.rating) : ""} <small>${esc(x.when ?? "")}</small><p>${esc(x.text.slice(0, 280))}${x.text.length > 280 ? "…" : ""}</p></div>`).join("")
-    : `<p class="muted">No reviews yet. Your first five make the biggest difference.</p>`}
-<p class="gnote">Replying to reviews from here turns on once Google approves our access.</p></div>
-<div class="panel ask" id="ask"><h3 style="margin:0 0 6px;font-size:17px">Ask for reviews</h3>${link ? `<p class="muted">Send this link to happy customers. It opens Google's review box for ${esc(name)}.</p>
-<div class="link"><input id="rvlink" readonly value="${esc(link)}" onclick="this.select()"><button class="btn ghost" type="button" onclick="navigator.clipboard.writeText(document.getElementById('rvlink').value).then(()=>{this.textContent='Copied'})">Copy</button></div>
-<div class="btns"><a class="btn g" href="sms:?&body=${encodeURIComponent(smsBody)}">Text it</a><a class="btn ghost" href="mailto:?subject=${encodeURIComponent(`A quick favor from ${name}`)}&body=${encodeURIComponent(smsBody)}">Email it</a></div>
-<p class="gnote">Tip: ask right after a job goes well, while it's fresh.</p>` : `<p class="muted">Your review link appears here as soon as your business is on Google Maps.</p>`}</div></div></section>`;
-
-  // ---- rank grid ----
-  const cls = (p: number | null) => p === null || p > 20 ? "out" : p <= 3 ? "top3" : p <= 10 ? "top10" : "top20";
-  const rank = `<section class="rp-sec" id="rank"><h2>Map rank around town</h2><p class="lead">Where you show up when people nearby search${r?.grid ? ` "${esc(r.grid.query)}"` : ""}.</p><div class="panel">${pts.length === 9
-    ? `<div class="rk"><div class="grid3">${pts.map((p, i) => `<div class="${cls(p.position)}${i === 4 ? " you" : ""}" title="${p.position ? `#${p.position}` : "Not in the top 20"}">${p.position ?? "20+"}</div>`).join("")}</div>
-<div class="sum"><b>${inTop.length} of 9</b><span class="muted">spots around you show ${esc(name)} in Google's top 20${avg ? `, at #${avg} on average` : ""}. Your location is the outlined square in the middle. More reviews and a complete profile push these numbers up.</span></div></div>
-<div class="legend"><span><i style="background:#1e8e3e"></i>Top 3</span><span><i style="background:#7cb342"></i>4–10</span><span><i style="background:#f9ab00"></i>11–20</span><span><i style="background:#d93025"></i>Not in top 20</span><span><i style="background:#fff;outline:2px solid #1d1d1f"></i>Your location</span></div>
-<p class="gnote">Spots are about ${r!.grid!.spacingMiles} mile${r!.grid!.spacingMiles === 1 ? "" : "s"} apart. Checked ${esc(ago(new Date(r!.at)))}.</p>`
-    : `<p class="muted">We'll measure your rank once you're on Google Maps.</p>`}</div></section>`;
-
-  // ---- website ----
-  const site = `<section class="rp-sec" id="site"><h2>Request a change</h2><p class="lead">Your website and your Google profile, updated for you.</p><div class="panel"><div><div id="change"><p class="muted">Website or Google profile: new hours, a service, a phone number, a photo you want added. Tell us like you'd tell an assistant. Small changes are included.</p>
-<form method="post" action="/dashboard/rp/request"><textarea name="text" maxlength="2000" required placeholder="e.g. We're closed Dec 24–26. Add mobile grooming to our services."></textarea>
-<div class="btns"><button class="btn" type="submit">Send request</button>${siteUrl ? `<a class="btn ghost" href="${esc(siteUrl)}" target="_blank" rel="noopener">Open site ↗</a>` : ""}</div></form>
-${reqs.length ? `<ul class="reqs">${reqs.map((x: any) => `<li>${esc(x.text)}<small>Sent ${esc(ago(new Date(x.created_at)))}</small></li>`).join("")}</ul>` : ""}</div></div></div></section>`;
-
-  // ---- plan ----
   const live = f?.step === "live";
-  const plan = `<section class="rp-sec" id="plan"><h2>Your plan</h2><p class="lead">Google profile management and your website.</p><div class="panel"><div class="plan">
-<div><div class="price">$99<small> /month</small></div><div class="kv">
-<span>Status</span><b>${sub ? (sub.cancelAtEnd ? `Ends ${esc(sub.periodEnd ? ago(sub.periodEnd) : "at period end")}` : sub.status === "active" ? "Active" : esc(sub.status)) : live ? (subErr ? "Active (billing details unavailable right now)" : "Active") : "Starts when Google verifies you · $0 until then"}</b>
-${sub?.periodEnd && !sub.cancelAtEnd ? `<span>Next charge</span><b>${esc(sub.periodEnd.toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</b>` : ""}
-<span>Email</span><b>${esc(c?.email ?? "")}</b></div></div>
+  const status = sub ? (sub.cancelAtEnd ? `Canceled, ends ${sub.periodEnd ? ago(sub.periodEnd) : "at the end of this month"}` : sub.status === "active" ? "Active" : sub.status) : live ? (subErr ? "Active (billing details unavailable right now)" : "Active") : "Starts when Google verifies your profile";
+  const body = `<section class="mast"><div class="kick">Settings</div><h1>Your account</h1><p class="dek">${esc(name)}</p>${flash ? `<div class="flash">${esc(flash)}</div>` : ""}</section>
+<section class="sec"><div class="set">
+<div class="card" id="plan"><div class="ch"><b>Plan</b>${sub && !sub.cancelAtEnd ? `<span class="pill ok">Active</span>` : ""}</div>
+<div class="price">$99<small> /month</small></div><p class="note" style="font-size:14.5px;color:#3a3a3c">Google Business Profile setup and management, plus your website.</p>
+<div class="kv"><span>Status</span><b>${esc(status)}</b>${sub?.periodEnd && !sub.cancelAtEnd ? `<span>Next charge</span><b>${esc(sub.periodEnd.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</b>` : ""}${!live ? `<span>Today</span><b>$0. Nothing is charged until Google verifies you.</b>` : ""}</div>
 <div class="btns">${sub && !sub.cancelAtEnd ? `<form method="post" action="/dashboard/rp/cancel" onsubmit="return confirm('Cancel your plan? Everything keeps working until the end of the month you paid for.')"><button class="btn ghost" type="submit">Cancel plan</button></form>`
-    : sub?.cancelAtEnd ? `<form method="post" action="/dashboard/rp/resume"><button class="btn g" type="submit">Keep my plan</button></form>` : ""}</div></div>
-<p class="gnote">Cancel anytime. No charge until Google verifies your profile. Questions? Email <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a>.</p></div></section>`;
-
-
-  // ---- what customers see: Google listing preview + website preview ----
-  const d = r?.detail;
-  const today = now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/Los_Angeles" });
-  const todayHours = (d?.hoursText ?? []).find((h) => h.startsWith(today))?.replace(/^\w+:\s*/, "") ?? null;
-  const photoN = Math.min(d?.photos?.length ?? 0, 4);
-  const photos = g && photoN ? Array.from({ length: photoN }, (_, i) => `<img src="/score/${esc(g.token)}/photo/${i}" alt="" loading="lazy">`).join("") : "";
-  const phone = d?.phone ?? (val("phone") || null);
-  const gp = `<div class="gp">${photos ? `<div class="gp-ph n${photoN}">${photos}</div>` : `<div class="gp-ph none"><span>No photos on Google yet. We're adding them.</span></div>`}
-<div class="gp-b"><h3>${esc(name)}</h3>
-${d?.rating ? `<div class="gp-r"><b>${d.rating.toFixed(1)}</b> ${starRow(d.rating)} <span>(${d.reviews})</span></div>` : `<div class="gp-r"><span>No reviews yet</span></div>`}
-<div class="gp-c">${esc([d?.primaryTypeLabel ?? val("category"), (r?.city ?? "").split(",")[0]].filter(Boolean).join(" · "))}</div>
-<div class="gp-a"><span><i>${svg("map")}</i>Directions</span><span><i>${svg("globe")}</i>Website</span><span><i>${svg("ask")}</i>Reviews</span><span><i>${svg("clock")}</i>Hours</span></div>
-<ul class="gp-l">${d?.address ? `<li>${svg("map")}<span>${esc(d.address)}</span></li>` : ""}${todayHours ? `<li>${svg("clock")}<span><b>${esc(today)}</b> · ${esc(todayHours)}</span></li>` : ""}${phone ? `<li>${svg("ask")}<span>${esc(phone)}</span></li>` : ""}${d?.website || siteUrl ? `<li>${svg("globe")}<span>${esc((d?.website ?? siteUrl ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 40))}</span></li>` : ""}</ul></div></div>`;
-  const previews = `<section class="rp-sec" id="online"><div class="pv2">
-<div class="pvc"><div class="pvh"><div><small>WHAT CUSTOMERS SEE ON GOOGLE</small><h2>Your Google profile</h2></div>${f?.step === "live" ? `<span class="pill good">Verified</span>` : `<span class="pill unknown">${d ? "Not verified yet" : "Being created"}</span>`}</div>
-${d ? gp : `<div class="gp-empty">${svg("map")}<b>Your profile is being set up</b><span>It appears here as soon as Google shows it.</span></div>`}
-<div class="btns">${mapsUrl ? `<a class="btn" href="${esc(mapsUrl)}" target="_blank" rel="noopener">Open on Google ↗</a>` : ""}<a class="btn ghost" href="https://business.google.com/locations" target="_blank" rel="noopener">Manage on Google ↗</a></div>
-<p class="gnote">"Manage on Google" opens Google's owner page. Sign in with the Google account you used to verify.</p></div>
-<div class="pvc"><div class="pvh"><div><small>WHAT CUSTOMERS SEE ON YOUR SITE</small><h2>Your website</h2></div>${siteUrl ? `<span class="pill good">Live</span>` : `<span class="pill unknown">Not picked yet</span>`}</div>
-${siteUrl ? `<div class="br"><div class="br-bar"><i></i><i></i><i></i><span>${esc(siteUrl.replace(/^https?:\/\//, ""))}</span></div><div class="br-v"><iframe src="${esc(siteUrl)}" title="Your website" loading="lazy" tabindex="-1"></iframe></div></div>`
-    : `<div class="gp-empty">${svg("globe")}<b>Pick your website design</b><span>Three designs are waiting for you.</span>${f ? `<a class="btn" href="/start/${esc(f.token)}">Pick a design</a>` : ""}</div>`}
-<div class="btns">${siteUrl ? `<a class="btn" href="${esc(siteUrl)}" target="_blank" rel="noopener">Open website ↗</a>` : ""}<a class="btn ghost" href="#change">Request a change</a></div></div>
+    : sub?.cancelAtEnd ? `<form method="post" action="/dashboard/rp/resume"><button class="btn g" type="submit">Keep my plan</button></form>` : ""}</div>
+<p class="note">Cancel anytime. Service continues through the month you've paid for.</p></div>
+<div class="card"><div class="ch"><b>Account</b></div><div class="kv"><span>Business</span><b>${esc(name)}</b><span>Email</span><b>${esc(D.c?.email ?? "")}</b>${D.siteUrl ? `<span>Website</span><b><a href="${esc(D.siteUrl)}" target="_blank" rel="noopener">Open ↗</a></b>` : ""}</div>
+<p class="note">To change your login email, email us at <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a>.</p>
+<div class="ch" style="margin-top:10px"><b>Help</b></div><p class="note" style="font-size:14.5px;color:#3a3a3c">Email <a href="mailto:hello@mail.readypin.co">hello@mail.readypin.co</a> and a real person will answer. ${RP_LEGAL_LINKS}</p>
+<form method="post" action="/logout"><button class="btn ghost" type="submit">Sign out</button></form></div>
 </div></section>`;
-
-  // ---- results: first check vs latest check ----
-  const hist: { report: ScoreReport }[] = placeId ? (await pool.query(`SELECT report FROM gscores WHERE place_id = $1 ORDER BY created_at`, [placeId])).rows : [];
-  const first = hist[0]?.report ?? r, last = hist[hist.length - 1]?.report ?? r;
-  const spots = (x: ScoreReport | null | undefined) => x?.grid?.points?.length ? x.grid.points.filter((p) => p.position !== null && p.position <= 20).length : null;
-  const delta = (a: number | null | undefined, b: number | null | undefined, unit = "") => a == null || b == null || hist.length < 2 ? "" : b > a ? `<span class="up">▲ ${+(b - a).toFixed(1)}${unit} since you joined</span>` : b < a ? `<span class="dn">▼ ${+(a - b).toFixed(1)}${unit} since you joined</span>` : `<span class="fl">No change yet</span>`;
-  const nextCheck = last ? new Date(new Date(last.at).getTime() + 7 * 86_400_000) : null;
-  const kpi = (label: string, big: string, sub: string, dl: string) => `<div class="kpi"><small>${label}</small><b>${big}</b><span class="ks">${sub}</span>${dl}</div>`;
-  const results = `<section class="rp-sec" id="results"><h2>Your results</h2><p class="lead">${hist.length >= 2 ? `Your first Google check vs your latest one.` : last ? `This is your starting point. We re-check your Google listing every week${nextCheck ? `, next on ${esc(ago(nextCheck))}` : ""}, and show what changed here.` : "Your first check runs once your profile is on Google."}</p>
-<div class="kpis">
-${kpi("Profile score", last?.score.score != null ? `${last.score.score}<em>/100</em>` : "–", first && hist.length >= 2 ? `Started at ${first.score.score ?? "–"}` : "Out of 100", delta(first?.score.score, last?.score.score))}
-${kpi("Google reviews", last ? String(last.detail.reviews) : "–", last?.detail.rating ? `${last.detail.rating.toFixed(1)} ★ average` : "No rating yet", delta(first?.detail.reviews, last?.detail.reviews))}
-${kpi("Spots in the top 20", spots(last) != null ? `${spots(last)}<em>/9</em>` : "–", last?.grid ? `Searching "${esc(last.grid.query)}"` : "Measured once you're on Maps", delta(spots(first), spots(last)))}
-${kpi("Things fixed", `${last?.score.checks.filter((x) => x.status === "good").length ?? 0}<em>/${last?.score.checks.length ?? 0}</em>`, fixes.length ? `${fixes.length} still in progress` : "All done", "")}
-</div></section>`;
-
-  // ---- what we did: real events only ----
-  const evs = c?.pid ? (await pool.query(`SELECT track, detail, created_at FROM events WHERE subject_type = 'prospect' AND subject_id = $1 AND track = ANY($2) ORDER BY id DESC LIMIT 12`,
-    [String(c.pid), ["start_flow_created", "start_site_approved", "start_details_confirmed", "start_card_saved", "start_profile", "start_verified", "start_charged", "rp_change_request", "rp_change_done", "rp_cancel", "rp_resume"]])).rows : [];
-  const evText = (e: any): string | null => ({
-    start_flow_created: "You signed up", start_site_approved: "You picked your website design", start_details_confirmed: "You confirmed your business details",
-    start_card_saved: "Card saved, $0 charged", start_profile: e.detail?.status === "verification_pending" ? "We created your Google profile and asked Google to verify it" : "We started your Google profile",
-    start_verified: "Google verified your profile", start_charged: "Your plan started", rp_change_request: `You asked: "${String(e.detail?.text ?? "").slice(0, 80)}"`,
-    rp_change_done: `Done: ${String(e.detail?.text ?? "").slice(0, 80)}`, rp_cancel: "You canceled your plan", rp_resume: "You kept your plan",
-  } as Record<string, string>)[e.track] ?? null;
-  const done = (last?.score.checks ?? []).filter((x) => x.status === "good");
-  const activity = `<section class="rp-sec" id="activity"><h2>What we're doing for you</h2><p class="lead">Fixes on your Google profile and everything that's happened so far.</p><div class="two">
-<div class="panel"><h3 class="ph">In progress</h3>${fixes.length ? `<ul class="fx">${fixes.map((x) => `<li><i class="fix">!</i><div><b>${esc(x.label)}</b><small>${esc(x.fix)}</small></div><span class="pill fix">We're on it</span></li>`).join("")}</ul>` : `<p class="muted">Nothing in progress. Your profile checks out.</p>`}
-${done.length ? `<details class="more"><summary>${done.length} already done</summary><ul class="fx">${done.map((x) => `<li><i class="good">✓</i><div><b>${esc(x.label)}</b><small>${esc(x.detail)}</small></div><span class="pill good">Done</span></li>`).join("")}</ul></details>` : ""}</div>
-<div class="panel"><h3 class="ph">Timeline</h3>${evs.length ? `<ol class="tl">${evs.map((e: any) => { const t = evText(e); return t ? `<li><b>${esc(t)}</b><small>${esc(ago(new Date(e.created_at)))}</small></li>` : ""; }).join("")}</ol>` : `<p class="muted">Your timeline starts when you sign up.</p>`}</div></div></section>`;
-
-  // ---- page ----
-  const steps = ["Website", "Details", "Card", "Google", "Live"];
-  const stepper = `<ol class="steps">${steps.map((s, i) => `<li class="${i < st.idx ? "done" : i === st.idx ? "now" : ""}">${s}</li>`).join("")}</ol>`;
-  const statusBar = `<div class="status"><div class="dot">${svg(st.idx >= 5 ? "check" : "map")}</div><div class="gx"><b>${esc(st.title)}</b><span>${esc(st.text)}</span></div>${f && st.idx < 4 && f.step !== "live" ? `<a class="btn" href="/start/${esc(f.token)}">Continue setup</a>` : ""}</div>`;
-  const nav = sidebar({ brand: "Readypin", home: "/dashboard", who: name, signOut: `<form method="post" action="/logout"><button type="submit">Sign out</button></form>`,
-    groups: [{ items: [{ id: "home", label: "Overview", icon: "home" }, { id: "results", label: "Results", icon: "chart" }, { id: "activity", label: "What we're doing", icon: "check", badge: fixes.length || null }, { id: "reviews", label: "Reviews", icon: "star" }, { id: "rank", label: "Map rank", icon: "pin" }] },
-      { title: "Account", items: [{ id: "site", label: "Changes", icon: "edit" }, { id: "plan", label: "Plan", icon: "dollar" }] }] })
-    .replace('class="sh-logo" href="/dashboard">Readypin', `class="sh-logo" href="/dashboard"><svg width="20" height="26" viewBox="0 0 28 36" aria-hidden="true"><path d="M14 35C14 35 27 21 27 13A13 13 0 0 0 1 13C1 21 14 35 14 35Z" fill="#1d1d1f"/><path d="M8 13l4 4 8-8" stroke="#34a853" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Readypin`);
-  const headHtml = `<div class="sh-head" id="home"><div><h1>${esc(greeting(firstName, now))}</h1><p class="hsub">${f?.step === "live" ? `<span class="live"></span>${esc(name)} is live on Google and we're managing it.` : esc(name)}</p></div><div class="dt">${esc(now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }))}</div></div>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(name)} · Readypin</title><meta name="theme-color" content="#f5f5f7"><style>${SHELL_CSS}${RP_CSS}</style></head>
-<body class="sh">${nav}<main class="sh-main">${headHtml}${flash ? `<div class="flash">${esc(flash)}</div>` : ""}${f?.step === "live" ? "" : statusBar + stepper}${previews}${results}${activity}${reviews}${rank}${site}${plan}
-<p class="foot">${RP_LEGAL_LINKS} · Readypin is not affiliated with Google.</p></main></body></html>`;
+  return page("Settings", "settings", body);
 }
 
-/** Readypin login page (passwordless, same flow as the shared login). */
 export function readypinLogin(state: { sent?: boolean; error?: string; email?: string } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Log in · Readypin</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f5f7;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1d1d1f;padding:20px}
