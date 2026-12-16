@@ -45,7 +45,7 @@ function page(title: string, body: string, head = "", pre = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Readypin</title><meta name="robots" content="noindex,nofollow"><style>${CSS}</style>${head}</head><body>${pre}
 <header class="top"><a class="logo" href="/score">${PIN}Readypin</a></header><main>${body}
-<p class="fine">Readypin is not affiliated with Google. Scores use public Google listing data; search positions are from one search and can differ by where you search from.</p></main></body></html>`;
+<p class="fine">Readypin is not affiliated with Google. Scores use public Google listing data; search positions are from one search and can differ by where you search from. <a href="/readypin/privacy">Privacy</a> · <a href="/readypin/terms">Terms</a></p></main></body></html>`;
 }
 
 /**
@@ -345,7 +345,7 @@ ${siteGood ? `<section class="rp-sec"><div class="rp-w"><div class="rp-k">Your w
 ${o.claimed ? `<p class="rp-ok">${o.startUrl ? `You've started. <a href="${esc(o.startUrl)}">Continue your setup</a>` : "Thanks! We'll be in touch shortly with your next step."}</p>` : `${o.error ? `<p class="rp-err">${esc(o.error)}</p>` : ""}<form method="post" action="/score/${esc(token)}#claim"><input type="text" name="name" placeholder="Your name" required maxlength="80" autocomplete="name">
 <input type="email" name="email" placeholder="Email" required maxlength="120" autocomplete="email"><input type="tel" name="phone" placeholder="Mobile (optional)" maxlength="30" autocomplete="tel">
 <label class="consent"><input type="checkbox" name="consent" value="yes" required> ${esc(CLAIM_CONSENT)}</label><button>Start for free</button></form>`}</div></div></section>
-<p class="rp-foot">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))} from public Google and website data. Items marked "Couldn't check" aren't scored. Readypin is not affiliated with Google.</p></div>
+<p class="rp-foot">Checked ${esc(new Date(r.at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))} from public Google and website data. Items marked "Couldn't check" aren't scored. Readypin is not affiliated with Google. <a href="/readypin/privacy">Privacy</a> · <a href="/readypin/terms">Terms</a></p></div>
 <script>(function(){var t=document.querySelectorAll(".rp-tabs a"),s=${JSON.stringify(tabIds)}.map(function(i){return document.getElementById(i)});addEventListener("scroll",function(){var k=0;s.forEach(function(e,i){if(e&&e.getBoundingClientRect().top<160)k=i});t.forEach(function(a,i){a.classList.toggle("on",i===k)})},{passive:true})})();</script>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(d.name)} Google score · Readypin</title><meta name="robots" content="noindex,nofollow"><style>html{scroll-behavior:smooth}body{margin:0}${RCSS}</style>${o.intro ? INTRO_HEAD : g ? `<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>` : ""}</head><body>${o.intro ? introOverlay(token, r) : ""}${body}</body></html>`;

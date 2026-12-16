@@ -127,6 +127,17 @@ describe("Readypin sign-up from a call", () => {
     const again = await flowFromCall(pool, { name: "bo's mobile detail", phone: "(206) 555-0199" });
     expect(again.token).toBe(f.token);
   });
+  it("Readypin has its own legal pages and email footer, with no Roofline or SeniorCarefully", async () => {
+    for (const k of ["privacy", "terms"]) {
+      const h = await (await fetch(`${base}/readypin/${k}`)).text();
+      expect(h).toContain("Readypin"); expect(h).toContain("not affiliated with Google"); expect(h).not.toMatch(/roofline|seniorcarefully/i);
+    }
+    const http = await import("node:http");
+    const viaHost = await new Promise<string>((ok) => http.get(`${base}/privacy`, { headers: { host: "readypin.co" } }, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => ok(b)); }));
+    expect(viaHost).toContain("Privacy Policy · Readypin");
+    const e = S.rpEmail("Hi");
+    expect(e.text).toContain("PO Box 2106"); expect(e.html).toContain("not affiliated with Google");
+  });
   it("owner page needs the owner", async () => {
     const r = await fetch(`${base}/owner/readypin/new`);
     expect(await r.text()).not.toContain("Create their link");

@@ -154,6 +154,8 @@ export function createApp(pool: pg.Pool) {
       }
 
       // readypin.co: the Readypin front door is the free Google check.
+      if (req.method === "GET" && (/^\/readypin\/(privacy|terms)$/.test(url.pathname) || (/^\/(privacy|terms)$/.test(url.pathname) && /^(www\.)?readypin\.co(:\d+)?$/i.test(String(req.headers.host ?? "")))))
+        return send(res, 200, (await import("./readypin_legal.js")).readypinDoc(url.pathname.endsWith("privacy") ? "privacy" : "terms"));
       if (req.method === "GET" && url.pathname === "/" && /^(www\.)?readypin\.co(:\d+)?$/i.test(String(req.headers.host ?? ""))) return send(res, 302, "", "text/plain", { Location: "/score" });
       // Public brand site (indexable).
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/v1" || url.pathname === "/v2" || url.pathname === "/privacy" || url.pathname === "/terms" || url.pathname === "/demo")) {

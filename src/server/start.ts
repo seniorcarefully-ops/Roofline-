@@ -74,7 +74,7 @@ function shell(f: Flow, title: string, body: string, o: { wide?: boolean } = {})
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)} · Readypin</title><meta name="robots" content="noindex,nofollow"><style>${CSS}</style></head><body>
 <header class="top"><a class="logo" href="/start/${esc(f.token)}">${PIN}Readypin</a><div class="steps">${steps}</div></header>
-<main${o.wide ? ' class="wide"' : ""}>${body}</main></body></html>`;
+<main${o.wide ? ' class="wide"' : ""}>${body}<p style="margin:32px 0 8px;text-align:center;color:#6e6e73;font-size:13px">Readypin is not affiliated with Google. <a href="/readypin/privacy" style="color:inherit">Privacy</a> · <a href="/readypin/terms" style="color:inherit">Terms</a></p></main></body></html>`;
 }
 
 // ---------- step 1 ----------

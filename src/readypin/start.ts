@@ -540,19 +540,25 @@ export async function handleCodeEmail(pool: pg.Pool, emailId: string, fetchEmail
   const sender = process.env.READYPIN_FROM;
   if (r.reply && sender) {
     const { sendEmail } = await import("../leads/email.js");
-    await sendEmail({ to: from, from: sender, subject: r.ok ? "You're live on Google Maps" : "About your Google code", text: r.reply, html: `<p>${r.reply.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`,
+    await sendEmail({ to: from, from: sender, subject: r.ok ? "You're live on Google Maps" : "About your Google code", ...rpEmail(r.reply),
       ...(process.env.READYPIN_REPLY_TO ? { replyTo: process.env.READYPIN_REPLY_TO } : {}) }).catch(() => {});
   }
   return r;
 }
 
+/** Every Readypin email ends with who we are, our address, and that we're not Google (CAN-SPAM). */
+export const RP_FOOTER = "Readypin · PO Box 2106, Woodinville, WA 98072 · Readypin is not affiliated with Google. Reply STOP or \"unsubscribe\" and we'll stop emailing you.";
+export function rpEmail(text: string) {
+  const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return { text: `${text}\n\n--\n${RP_FOOTER}`, html: `<p>${esc(text).replace(/\n/g, "<br>")}</p><p style="margin-top:24px;color:#6e6e73;font-size:12px">${esc(RP_FOOTER)}</p>` };
+}
 async function sendCustomer(pool: pg.Pool, f: Flow, subject: string, text: string) {
   const to = valueOf(f.prefill, f.answers, "email");
   if (!to) return;
   const { sendEmail } = await import("../leads/email.js");
   const from = process.env.READYPIN_FROM;
   if (!from) { await event(pool, f.prospect_id, "start_email_skipped", { subject, reason: "READYPIN_FROM not set" }); return; }
-  await sendEmail({ to, subject, text, html: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`, from, ...(process.env.READYPIN_REPLY_TO ? { replyTo: process.env.READYPIN_REPLY_TO } : {}) });
+  await sendEmail({ to, subject, ...rpEmail(text), from, ...(process.env.READYPIN_REPLY_TO ? { replyTo: process.env.READYPIN_REPLY_TO } : {}) });
   await event(pool, f.prospect_id, "start_email", { subject });
 }
 
