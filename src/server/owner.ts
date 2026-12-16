@@ -11,7 +11,7 @@ export const OWNER_COOKIE = "rl_o";
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export async function ownerRequestLogin(pool: pg.Pool, email: string, baseUrl: string) {
+export async function ownerRequestLogin(pool: pg.Pool, email: string, baseUrl: string, o: { readypin?: boolean } = {}) {
   const owner = (process.env.OWNER_EMAIL ?? "").trim().toLowerCase();
   if (!owner || email.trim().toLowerCase() !== owner) return;            // same response either way
   const t = randomBytes(24).toString("base64url");
@@ -20,8 +20,10 @@ export async function ownerRequestLogin(pool: pg.Pool, email: string, baseUrl: s
   const code = String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, "0");
   await pool.query(`INSERT INTO owner_tokens(token_hash, expires_at) VALUES ($1, now() + interval '20 minutes')`, [sha("code:" + code)]);
   const { sendEmail } = await import("../leads/email.js");
-  await sendEmail({ to: owner, from: "Roofline Alerts <hello@mail.rooflinewebsites.com>", subject: "Your Roofline owner login",
-    text: `Your code: ${code}\n\nOr open the owner dashboard (link works once, 20 minutes):\n${baseUrl}/owner/login/${t}`,
+  const rp = !!o.readypin;
+  if (rp) baseUrl = process.env.READYPIN_BASE_URL ?? "https://readypin.co";
+  await sendEmail({ to: owner, from: rp ? (process.env.READYPIN_FROM ?? "Readypin <hello@mail.readypin.co>") : "Roofline Alerts <hello@mail.rooflinewebsites.com>", subject: rp ? "Your Readypin HQ login" : "Your Roofline owner login",
+    text: `Your code: ${code}\n\nOr open the ${rp ? "Readypin HQ" : "owner dashboard"} (link works once, 20 minutes):\n${baseUrl}/owner/login/${t}`,
     html: `<p style="font-size:15px">Your code</p><p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:0 0 16px">${code}</p><p><a href="${baseUrl}/owner/login/${t}">Or open the owner dashboard</a></p><p style="color:#6b7280;font-size:13px">Works once, expires in 20 minutes.</p>` });
 }
 
@@ -96,6 +98,18 @@ document.addEventListener("submit",function(e){var f=e.target;if(!f.classList||!
 export const ownerLoginPage = (sent = false, bad = false) => PAGE("Owner login", `<div class="hero"><h1>Sign in</h1><p class="sub">We'll email the owner a 6-digit code.</p></div>${sent
   ? `<p>${bad ? "That code didn't work. Check the newest email, or request a new one." : "If that's the owner email, a code is on its way."}</p><form method="post" action="/owner/code"><p><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" required style="font-size:22px;letter-spacing:4px;width:10em"> <button>Sign in</button></p></form><p class="f"><a href="/owner">Send a new code</a></p>`
   : `<form method="post" action="/owner/login"><p><input name="email" type="email" placeholder="Owner email" required autocomplete="email"> <button>Email me a code</button></p></form>`}`);
+
+/** Readypin HQ sign-in, in the customer dashboard's magazine style. */
+export async function readypinOwnerLogin(sent = false, bad = false) {
+  const { magPage } = await import("./readypin_dash.js");
+  const form = sent
+    ? `<p class="dek" style="margin-bottom:22px">${bad ? "That code didn't work. Check the newest email, or request a new one." : "If that's the owner email, a code is on its way."}</p>
+<form method="post" action="/owner/code" style="display:flex;gap:10px;flex-wrap:wrap"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6-digit code" required style="font-size:24px;font-weight:600;font-family:inherit;letter-spacing:6px;padding:12px 18px;border:1px solid #dedcd6;border-radius:999px;width:11em"><button class="btn">Sign in</button></form>
+<p style="margin-top:18px"><a href="/owner" style="color:#6e6e73">Send a new code</a></p>`
+    : `<p class="dek" style="margin-bottom:22px">We'll email the owner a 6-digit code.</p>
+<form method="post" action="/owner/login" style="display:flex;gap:10px;flex-wrap:wrap"><input name="email" type="email" placeholder="Owner email" required autocomplete="email" style="font-size:17px;font-family:inherit;padding:13px 18px;border:1px solid #dedcd6;border-radius:999px;min-width:280px"><button class="btn">Email me a code</button></form>`;
+  return magPage("Readypin HQ", "", `<section class="mast"><div class="kick">Readypin HQ</div><h1>Sign in</h1>${form}</section>`, "", "/owner", "HQ");
+}
 
 /** Business overview numbers. Live-mode only for money (test purchases never count). */
 export async function businessOverview(pool: pg.Pool) {
@@ -336,6 +350,6 @@ ${stat("Free checks, 30 days", String(checks30), "", `${claims30} tapped "Start 
 <section class="sec"><div class="sec-h"><h2>Where sign-ups are</h2><p>Every business with a sign-up link, by step.</p></div><div class="card fun">${funnel.map(([k, l]) => `<div><span>${l}</span><i style="width:${Math.round(((steps[k] ?? 0) / maxStep) * 100)}%"></i><em>${steps[k] ?? 0}</em></div>`).join("")}</div></section>
 <section class="sec" id="signups"><div class="sec-h"><h2>Sign-ups</h2><p><a class="btn" href="/owner/readypin/new">+ New sign-up from a call</a></p></div>
 <div class="card" style="overflow-x:auto"><table class="sg"><tr><th>Business</th><th>Where they are</th><th>Billing</th><th></th></tr>${rows || `<tr><td colspan="4" style="color:#8e8e93">No sign-ups yet. Create one from a call, or wait for a "Start for free" on a score report.</td></tr>`}</table></div></section>`;
-  const nav = `<a href="/owner">Roofline</a><a class="on" href="/owner?brand=readypin">Readypin</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
+  const nav = `<a href="/owner?brand=roofline">Roofline</a><a class="on" href="/owner?brand=readypin">Readypin</a><a href="/owner/readypin/new">New sign-up</a><a href="/score" target="_blank" rel="noopener">Free check ↗</a>`;
   return magPage("Readypin HQ", nav, body, "", "/owner?brand=readypin", "HQ");
 }

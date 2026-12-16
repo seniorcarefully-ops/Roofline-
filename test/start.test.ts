@@ -122,7 +122,7 @@ describe("start flow", () => {
     const { readypinOwnerPage } = await import("../src/server/owner.js");
     const html = await readypinOwnerPage(pool);
     expect(html).toContain("Sign-ups in progress");
-    expect(html).toContain('href="/owner"');
+    expect(html).toContain('href="/owner?brand=roofline"');
     expect(html).toContain("Business Profile API access");
   });
   it("rejects cross-site posts and unknown links", async () => {

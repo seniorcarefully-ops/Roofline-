@@ -818,24 +818,28 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
       if (url.pathname === "/owner" || url.pathname.startsWith("/owner/")) {
         const O = await import("./owner.js");
         const secure = APP_BASE_URL.startsWith("https") ? "; Secure" : "";
+        // On readypin.co the owner side is Readypin HQ: Readypin sign-in, Readypin email, lands on the Readypin view.
+        const rpOwner = /^(www\.)?readypin\.co(:\d+)?$/i.test(String(req.headers.host ?? ""));
+        const ownerLogin = async (sent = false, bad = false) => rpOwner ? O.readypinOwnerLogin(sent, bad) : O.ownerLoginPage(sent, bad);
+        const ownerHome = rpOwner ? "/owner?brand=readypin" : "/owner";
         if (url.pathname === "/owner/code" && req.method === "POST") {
           const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
           const sid = await O.ownerUseCode(pool, new URLSearchParams(await readBody(req, 2_000)).get("code") ?? "");
-          if (!sid) return send(res, 200, O.ownerLoginPage(true, true), undefined, { "Cache-Control": "no-store" });
-          return send(res, 303, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
+          if (!sid) return send(res, 200, await ownerLogin(true, true), undefined, { "Cache-Control": "no-store" });
+          return send(res, 303, "", "text/plain", { Location: ownerHome, "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
         if (url.pathname === "/owner/login" && req.method === "POST") {
           const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
-          await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL).catch(() => {});
-          return send(res, 200, O.ownerLoginPage(true), undefined, { "Cache-Control": "no-store" });
+          await O.ownerRequestLogin(pool, new URLSearchParams(await readBody(req, 5_000)).get("email") ?? "", APP_BASE_URL, { readypin: rpOwner }).catch(() => {});
+          return send(res, 200, await ownerLogin(true), undefined, { "Cache-Control": "no-store" });
         }
         const lt = url.pathname.match(/^\/owner\/login\/([A-Za-z0-9_-]{20,64})$/);
         if (lt && req.method === "GET") {
           const sid = await O.ownerUseToken(pool, lt[1]!);
-          if (!sid) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store" });
-          return send(res, 302, "", "text/plain", { Location: "/owner", "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
+          if (!sid) return send(res, 200, await ownerLogin(false), undefined, { "Cache-Control": "no-store" });
+          return send(res, 302, "", "text/plain", { Location: ownerHome, "Set-Cookie": `${O.OWNER_COOKIE}=${sid}; Path=/; Max-Age=7776000; HttpOnly; SameSite=Lax${secure}` });
         }
-        if (!(await O.isOwner(pool, req))) return send(res, 200, O.ownerLoginPage(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+        if (!(await O.isOwner(pool, req))) return send(res, 200, await ownerLogin(false), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         const sm = url.pathname.match(/^\/owner\/stop\/(\d+)$/);
         if (sm && req.method === "POST") {
           const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
@@ -877,7 +881,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           return send(res, 303, "", "text/plain", { Location: "/owner#phones" });
         }
         if ((url.pathname === "/owner" || url.pathname === "/owner/") && req.method === "GET")
-          return send(res, 200, await (url.searchParams.get("brand") === "readypin" ? O.readypinOwnerPage(pool) : O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche"))), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+          return send(res, 200, await ((url.searchParams.get("brand") === "readypin" || (rpOwner && url.searchParams.get("brand") !== "roofline")) ? O.readypinOwnerPage(pool) : O.ownerPage(pool, APP_BASE_URL, url.searchParams.get("niche"))), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         return send(res, 302, "", "text/plain", { Location: "/owner" });
       }
       if (req.method === "GET" && url.pathname === "/purchase/enter") {
