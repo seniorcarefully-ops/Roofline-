@@ -31,7 +31,7 @@ const CT_SKIP = ["813", "814", "236117", "2362", "811310"];
 export function waLead(r: any): Lead | null {
   const phone = String(r.phonenumber ?? "").replace(/\D/g, "").slice(-10);
   if (r.statuscode !== "A" || phone.length !== 10 || !r.businessname) return null;
-  if ((r.state && r.state !== "WA") || WA_SKIP.test(String(r.specialtycode1desc ?? "")) || NOT_A_SERVICE_NAME.test(String(r.businessname))) return null;
+  if (WA_SKIP.test(String(r.specialtycode1desc ?? "")) || NOT_A_SERVICE_NAME.test(String(r.businessname))) return null;
   const p = personName(r.primaryprincipalname);
   const kind = [r.specialtycode1desc, r.specialtycode2desc].filter(Boolean).map((k: string) => title(k)).join(", ") || title(r.contractorlicensetypecodedesc);
   return { source: "wa_lni", source_id: String(r.contractorlicensenumber), list: "call", business_name: title(r.businessname)!, owner_name: p.owner, first_name: p.first,
@@ -69,7 +69,7 @@ async function soda(host: string, id: string, where: string, order: string) {
 export async function pruneLeads(pool: pg.Pool) {
   const rows = (await pool.query(`SELECT id, source, business_name, state, kind FROM rp_leads l WHERE NOT EXISTS (SELECT 1 FROM rp_calls c WHERE c.lead_id = l.id)`)).rows;
   const ctSkipKinds = /^(religious|civic|social advocacy|grantmaking|private households|new housing for-sale|commercial and institutional building|industrial building|commercial and industrial machinery|business associations|professional organizations|labor unions|political organizations|other similar organizations)/i;
-  const bad = rows.filter((r: any) => NOT_A_SERVICE_NAME.test(r.business_name) || (r.source === "wa_lni" && (r.state !== "WA" || WA_SKIP.test(r.kind ?? ""))) || (r.source === "ct_registry" && ctSkipKinds.test(r.kind ?? ""))).map((r: any) => r.id);
+  const bad = rows.filter((r: any) => NOT_A_SERVICE_NAME.test(r.business_name) || (r.source === "wa_lni" && WA_SKIP.test(r.kind ?? "")) || (r.source === "ct_registry" && ctSkipKinds.test(r.kind ?? ""))).map((r: any) => r.id);
   if (bad.length) await pool.query(`DELETE FROM rp_leads WHERE id = ANY($1::bigint[])`, [bad]);
   return bad.length;
 }

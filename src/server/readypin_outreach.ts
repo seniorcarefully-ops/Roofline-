@@ -52,7 +52,7 @@ table.sg{width:100%;border-collapse:collapse;font-size:15px}.sg th{text-align:le
 @media(max-width:760px){.logf{grid-template-columns:1fr}.fun div{grid-template-columns:120px 1fr 60px}}
 </style>
 <section class="mast"><div class="kick">Readypin HQ · Outreach</div><h1>Outreach</h1><p class="dek">Cold calls and cold email, and what each one turned into.</p></section>
-<section class="sec" id="calllist"><div class="sec-h"><h2>Call list</h2><p>New Washington contractors (state license data, updated daily). Phone only, so we call, never text first. Check do-not-call and calling hours before dialing.</p></div>
+<section class="sec" id="calllist"><div class="sec-h"><h2>Call list</h2><p>Newly licensed contractors (Washington license data, which includes out-of-state businesses licensed there; more states to come). Updated daily. Phone only, so we call, never text first. Check do-not-call and calling hours before dialing.</p></div>
 <p class="lnk" style="margin:-8px 0 14px">${counts.call?.n ?? 0} on the list · ${counts.call?.week ?? 0} added this week · ${list.length} to call now</p>
 <details class="more"${list.length ? " open" : ""}><summary>${list.length ? `${list.length} to call` : "Nobody to call"}</summary>
 <div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Owner</th><th>Business</th><th>Phone</th><th>Location</th><th>Type</th><th>Licensed</th><th></th></tr>
