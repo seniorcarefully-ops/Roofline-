@@ -12,7 +12,7 @@ export const smsText = (name: string, link: string) => `Hi, it's Micah from Read
 
 const digits10 = (s: string) => { const d = s.replace(/\D/g, ""); return d.length === 11 && d.startsWith("1") ? d.slice(1) : d.length === 10 ? d : ""; };
 
-export async function logCall(pool: pg.Pool, c: { name: string; phone: string; placeId?: string | null; category?: string; town?: string; email?: string; outcome: Outcome; note?: string; callbackAt?: string | null; saidYesToText?: boolean },
+export async function logCall(pool: pg.Pool, c: { name: string; phone: string; placeId?: string | null; category?: string; town?: string; email?: string; outcome: Outcome; note?: string; leadId?: number | null; callbackAt?: string | null; saidYesToText?: boolean },
   send: (to: string, body: string, from: string) => Promise<unknown> = async (to, body, from) => (await import("../sms/twilio.js")).sendSms(to, body, from)) {
   const name = c.name.trim().slice(0, 120), phone = digits10(c.phone);
   if (!name) throw new Error("Add the business name.");
@@ -37,15 +37,15 @@ export async function logCall(pool: pg.Pool, c: { name: string; phone: string; p
       } catch (e) { sms = "failed"; smsError = (e instanceof Error ? e.message : String(e)).slice(0, 300); }
     }
   }
-  const id = (await pool.query(`INSERT INTO rp_calls(business_name, phone, place_id, outcome, note, callback_at, prospect_id, flow_id, sms_status, sms_error)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-    [name, phone, c.placeId || null, c.outcome, c.note?.trim().slice(0, 1000) || null, c.outcome === "call_back" && c.callbackAt ? new Date(c.callbackAt) : null, prospectId, flowId, sms, smsError])).rows[0].id as number;
+  const id = (await pool.query(`INSERT INTO rp_calls(business_name, phone, place_id, outcome, note, callback_at, prospect_id, flow_id, sms_status, sms_error, lead_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    [name, phone, c.placeId || null, c.outcome, c.note?.trim().slice(0, 1000) || null, c.outcome === "call_back" && c.callbackAt ? new Date(c.callbackAt) : null, prospectId, flowId, sms, smsError, c.leadId || null])).rows[0].id as number;
   return { id, link, sms, smsError };
 }
 
 /** Calls to make again: the latest call per number was "call back" and it's due (or no time was set). */
 export async function callbacks(pool: pg.Pool) {
-  return (await pool.query(`SELECT * FROM (SELECT DISTINCT ON (phone) * FROM rp_calls ORDER BY phone, created_at DESC) l
+  return (await pool.query(`SELECT * FROM (SELECT DISTINCT ON (phone) * FROM rp_calls WHERE lead_id IS NULL ORDER BY phone, created_at DESC) l
     WHERE outcome = 'call_back' ORDER BY coalesce(callback_at, created_at)`).catch(() => ({ rows: [] }))).rows;
 }
 

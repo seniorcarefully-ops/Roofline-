@@ -227,4 +227,23 @@ describe("Readypin sign-up from a call", () => {
     expect(verdict([v(0, 300, 12), v(1, 300, 4)])).toMatch(/Version A is leading/);
     expect(verdict([v(0, 300, 6), v(1, 300, 5)])).toMatch(/Too close/);
   });
+  it("Readypin lists: WA contractors to the call list, CT registrations to the email list", async () => {
+    const L = await import("../src/readypin/leads.js");
+    expect(L.personName("HAMMOND, JASON A")).toEqual({ owner: "Jason A Hammond", first: "Jason" });
+    expect(L.personName("ACME HOLDINGS LLC").owner).toBeNull();
+    const wa = { statuscode: "A", phonenumber: "4253123191", businessname: "YOUMUSHROOM LLC", contractorlicensenumber: "YOUMUL*744RN", primaryprincipalname: "HAMMOND, JASON", city: "EVERETT", state: "WA", zip: "98203", specialtycode1desc: "GENERAL", licenseeffectivedate: "2026-12-15T00:00:00.000" };
+    const ctOk = { status: "Active", naics_code: "Residential Remodelers (236118)", business_email_address: "Jo@gmail.com", billingstate: "CT", name: "J&G Modern Construction LLC", accountnumber: "1", billingcity: "Stamford", date_registration: "2026-12-14T00:00:00.000" };
+    expect(L.ctLead({ ...ctOk, naics_code: "Food Health Supplement Retailers (456191)" })).toBeNull();
+    expect(L.ctLead({ ...ctOk, business_email_address: "filings@registeredagents.com" })).toBeNull();
+    expect(L.waLead({ ...wa, phonenumber: "" })).toBeNull();
+    const r = await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk]);
+    expect(r).toEqual({ wa: 1, ct: 1, added: 2 });
+    expect((await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk])).added).toBe(0);
+    const list = await L.callList(pool);
+    expect(list.map((l: any) => [l.owner_name, l.business_name, l.phone, l.city, l.kind])).toEqual([["Jason Hammond", "Youmushroom LLC", "4253123191", "Everett", "General"]]);
+    expect((await L.emailList(pool))[0].email).toBe("jo@gmail.com");
+    const C = await import("../src/readypin/calls.js");
+    await C.logCall(pool, { name: "Youmushroom LLC", phone: "4253123191", outcome: "not_interested", leadId: list[0].id });
+    expect(await L.callList(pool)).toEqual([]);
+  });
 });

@@ -3,6 +3,7 @@ import type pg from "pg";
 import { magPage } from "./readypin_dash.js";
 import { OUTCOMES, callbacks, callStats, recentCalls } from "../readypin/calls.js";
 import { readypinCampaigns } from "../readypin/emailab.js";
+import { callList, emailList, leadCounts } from "../readypin/leads.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const pct = (a: number, b: number) => b ? `${Math.round((a / b) * 100)}%` : "—";
@@ -18,7 +19,7 @@ const SMS_NOTE: Record<string, string> = {
 
 export async function outreachPage(pool: pg.Pool, o: { flash?: { name: string; link: string | null; sms: string | null; smsError?: string | null; outcome: string }; error?: string; values?: Record<string, string> } = {}) {
   const v = o.values ?? {};
-  const [stats, due, recent, email] = await Promise.all([callStats(pool, 30), callbacks(pool), recentCalls(pool, 40), readypinCampaigns()]);
+  const [stats, due, recent, email, list, elist, counts] = await Promise.all([callStats(pool, 30), callbacks(pool), recentCalls(pool, 40), readypinCampaigns(), callList(pool, 100), emailList(pool, 100), leadCounts(pool)]);
   const F = new Proxy(stats.funnel, { get: (t, k) => Number((t as any)[k] ?? 0) }) as Record<string, number> & { [k: string]: number }, smsReady = !!process.env.READYPIN_SMS_FROM;
   const step = (_k: string, label: string, n: number | undefined, of?: number) => `<div><span>${label}</span><i style="width:${Math.round(((n || 0) / Math.max(1, F.calls || 0)) * 100)}%"></i><em>${n || 0}${of !== undefined ? `<small>${pct(n || 0, of || 0)}</small>` : ""}</em></div>`;
   const inp = (k: string, label: string, type = "text", req = false, extra = "") => `<label>${label}<input name="${k}" type="${type}" value="${esc(v[k] ?? "")}"${req ? " required" : ""}${extra}></label>`;
@@ -51,11 +52,18 @@ table.sg{width:100%;border-collapse:collapse;font-size:15px}.sg th{text-align:le
 @media(max-width:760px){.logf{grid-template-columns:1fr}.fun div{grid-template-columns:120px 1fr 60px}}
 </style>
 <section class="mast"><div class="kick">Readypin HQ · Outreach</div><h1>Outreach</h1><p class="dek">Cold calls and cold email, and what each one turned into.</p></section>
+<section class="sec" id="calllist"><div class="sec-h"><h2>Call list</h2><p>New Washington contractors (state license data, updated daily). Phone only, so we call, never text first. Check do-not-call and calling hours before dialing.</p></div>
+<p class="lnk" style="margin:-8px 0 14px">${counts.call?.n ?? 0} on the list · ${counts.call?.week ?? 0} added this week · ${list.length} to call now</p>
+<details class="more"${list.length ? " open" : ""}><summary>${list.length ? `${list.length} to call` : "Nobody to call"}</summary>
+<div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Owner</th><th>Business</th><th>Phone</th><th>Location</th><th>Type</th><th>Licensed</th><th></th></tr>
+${list.map((l: any) => `<tr><td><b>${esc(l.owner_name ?? "Unknown")}</b>${l.last_outcome ? `<small>Last: ${esc(OUTCOMES.find(([k]) => k === l.last_outcome)?.[1] ?? l.last_outcome)}${l.last_note ? ` · ${esc(l.last_note)}` : ""}</small>` : ""}</td><td>${esc(l.business_name)}</td>
+<td><a href="tel:+1${esc(l.phone)}">${esc(fmtPhone(l.phone))}</a></td><td>${esc([l.city, l.state].filter(Boolean).join(", "))}</td><td>${esc(l.kind ?? "")}</td><td>${l.formed_on ? esc(new Date(l.formed_on).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })) : "Unknown"}</td>
+<td style="text-align:right"><button type="button" class="btn ghost sm" onclick='fill(${JSON.stringify({ name: l.business_name, phone: l.phone, leadId: l.id, category: l.kind ?? "", town: l.city ?? "" }).replace(/'/g, "&#39;")})'>Log call</button></td></tr>`).join("") || `<tr><td colspan="7" style="color:#8e8e93">The list fills from the daily import.</td></tr>`}</table></div></details></section>
 <section class="sec" id="log"><div class="sec-h"><h2>Log a call</h2><p>${smsReady ? "Interested? Tick that they said yes to a text and we send their new site straight away." : "Texting isn't set up yet (Readypin needs its own number), so for now you get the link to send yourself."}</p></div>
 ${flash}${o.error ? `<div class="need"><div><b>Not saved</b><span>${esc(o.error)}</span></div></div>` : ""}
 <form method="post" action="/owner/readypin/calls" class="card logf" id="logf">
 <label class="full">Find them on Google (optional, gives a better site)<input id="q" placeholder="Business name and town" autocomplete="off"></label><div id="sug" class="full"></div>
-<input type="hidden" name="placeId" id="placeId" value="${esc(v.placeId ?? "")}">
+<input type="hidden" name="placeId" id="placeId" value="${esc(v.placeId ?? "")}"><input type="hidden" name="leadId" value="${esc(v.leadId ?? "")}">
 ${inp("name", "Business name", "text", true)}${inp("phone", "Phone", "tel", true)}${inp("category", "Type of business")}${inp("town", "Town")}
 ${inp("email", "Email (optional)", "email")}<label>Note (optional)<input name="note" value="${esc(v.note ?? "")}"></label>
 <div class="full"><div class="outs">${OUTCOMES.map(([k, l]) => `<label><input type="radio" name="outcome" value="${k}" required${v.outcome === k ? " checked" : ""}>${l}</label>`).join("")}</div></div>
@@ -67,13 +75,16 @@ let t;const q=document.getElementById("q"),s=document.getElementById("sug"),fm=d
 q.addEventListener("input",()=>{clearTimeout(t);t=setTimeout(async()=>{if(q.value.length<3){s.innerHTML="";return}
 const r=await fetch("/score/suggest?q="+encodeURIComponent(q.value));const l=await r.json();s.innerHTML="";
 for(const x of l){const d=document.createElement("div");d.textContent=x.name+" · "+(x.address||"");d.onclick=()=>{fm.placeId.value=x.id;fm.name.value=x.name;q.value=x.name;s.innerHTML=""};s.appendChild(d)}},300)});
-function fill(c){fm.name.value=c.name;fm.phone.value=c.phone;fm.placeId.value=c.placeId||"";location.hash="log";fm.name.focus()}
+function fill(c){fm.name.value=c.name;fm.phone.value=c.phone;fm.placeId.value=c.placeId||"";fm.leadId.value=c.leadId||"";fm.category.value=c.category||"";fm.town.value=c.town||"";fm.note.value="";document.getElementById("log").scrollIntoView({behavior:"smooth"});fm.querySelector("[name=outcome]").focus()}
 </script></section>
 ${due.length ? `<section class="sec"><div class="sec-h"><h2>Call back</h2><p>Latest call was "call back". Soonest first.</p></div><ul class="due">${dueRows}</ul></section>` : ""}
 <section class="sec"><div class="sec-h"><h2>Calls, last 30 days</h2><p>From the call to a paying customer. Percentages are of the step above.</p></div>
 <div class="card fun">${step("calls", "Calls", F.calls)}${step("interested", "Interested", F.interested, F.calls)}${step("texted", "Texted their site", F.texted, F.interested)}${step("opened", "Opened the link", F.opened, F.interested)}${step("picked", "Picked a design", F.picked, F.opened)}${step("card", "Added a card", F.card, F.picked)}${step("live", "Live and paying", F.live, F.card)}</div>
 <p class="lnk" style="margin-top:12px">${["no_answer", "voicemail", "not_interested", "call_back"].map((k) => `${OUTCOMES.find(([x]) => x === k)![1]}: ${stats.by[k] ?? 0}`).join(" · ")}</p>
 <details class="more" style="margin-top:14px"><summary>Every call (${recent.length})</summary><div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Business</th><th>Outcome</th><th>Text</th><th>Since</th><th></th></tr>${callRows || `<tr><td colspan="5" style="color:#8e8e93">No calls logged yet.</td></tr>`}</table></div></details></section>
-<section class="sec" id="email"><div class="sec-h"><h2>Cold email</h2><p>Each version of the email side by side. We call a winner only after ${200} sends per version and a clear gap in replies.</p></div>${emailHtml}</section>`;
+<section class="sec" id="email"><div class="sec-h"><h2>Cold email</h2><p>Each version of the email side by side. We call a winner only after ${200} sends per version and a clear gap in replies.</p></div>${emailHtml}
+<p class="lnk" style="margin:18px 0 10px">Email list: ${counts.email?.n ?? 0} new Connecticut service businesses (state registry, updated daily) · ${counts.email?.week ?? 0} added this week. Not emailed yet: outreach stays paused until you start a Readypin campaign.</p>
+<details class="more"><summary>See the email list</summary><div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Business</th><th>Email</th><th>Location</th><th>Type</th><th>Registered</th></tr>
+${elist.map((l: any) => `<tr><td><b>${esc(l.business_name)}</b></td><td>${esc(l.email)}</td><td>${esc([l.city, l.state].filter(Boolean).join(", "))}</td><td>${esc(l.kind ?? "")}</td><td>${l.formed_on ? esc(new Date(l.formed_on).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })) : "Unknown"}</td></tr>`).join("") || `<tr><td colspan="5" style="color:#8e8e93">Empty until the first import.</td></tr>`}</table></div></details></section>`;
   return magPage("Outreach · Readypin HQ", OUTREACH_NAV("outreach"), body, "", "/owner?brand=readypin", "HQ");
 }

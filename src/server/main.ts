@@ -18,5 +18,6 @@ setInterval(() => {
     await S.verificationReminders(pool, (await import("../build/pipeline.js")).APP_BASE_URL);
     await (await import("../readypin/intake.js")).rescoreCustomers(pool);
     await (await import("../readypin/support.js")).supportReminders(pool);
+    if (new Date().getUTCHours() === 14) await (await import("../readypin/leads.js")).importLeads(pool, 7);
   })).catch((e) => console.error("readypin hourly failed:", e instanceof Error ? e.message : e));
 }, 60 * 60_000).unref();
