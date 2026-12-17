@@ -93,17 +93,60 @@ export async function importLeads(pool: pg.Pool, days = 30, fetchRows: typeof so
 export async function callList(pool: pg.Pool, limit = 100) {
   return (await pool.query(`SELECT l.*, lc.outcome AS last_outcome, lc.created_at AS last_call_at, lc.note AS last_note, lc.callback_at
     FROM rp_leads l LEFT JOIN LATERAL (SELECT * FROM rp_calls c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) lc ON true
-    WHERE l.list = 'call' AND coalesce(lc.outcome, '') NOT IN ('not_interested','interested')
+    WHERE l.list = 'call' AND l.on_google = false AND coalesce(lc.outcome, '') NOT IN ('not_interested','interested')
       AND NOT coalesce(lc.outcome = 'call_back' AND lc.callback_at > now(), false)
       AND NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.address = '+1' || l.phone)
     ORDER BY (lc.outcome = 'call_back') DESC NULLS LAST, (lc.outcome IS NULL) DESC, l.formed_on DESC NULLS LAST, l.id DESC LIMIT $1`, [limit]).catch(() => ({ rows: [] }))).rows;
 }
 
-export async function leadCounts(pool: pg.Pool): Promise<Record<string, { n: number; week: number }>> {
-  return (await pool.query(`SELECT list, count(*)::int n, count(*) FILTER (WHERE created_at > now() - interval '7 days')::int week FROM rp_leads GROUP BY list`).catch(() => ({ rows: [] }))).rows
-    .reduce((a: Record<string, { n: number; week: number }>, r: any) => ({ ...a, [r.list]: { n: r.n, week: r.week } }), {});
+export async function leadCounts(pool: pg.Pool): Promise<Record<string, { n: number; week: number; google: number; unchecked: number }>> {
+  return (await pool.query(`SELECT list, count(*) FILTER (WHERE on_google = false)::int n, count(*) FILTER (WHERE on_google = false AND created_at > now() - interval '7 days')::int week, count(*) FILTER (WHERE on_google)::int google, count(*) FILTER (WHERE on_google IS NULL)::int unchecked FROM rp_leads GROUP BY list`).catch(() => ({ rows: [] }))).rows
+    .reduce((a: Record<string, { n: number; week: number }>, r: any) => ({ ...a, [r.list]: { n: r.n, week: r.week, google: r.google, unchecked: r.unchecked } }), {});
 }
 
 export async function emailList(pool: pg.Pool, limit = 100) {
-  return (await pool.query(`SELECT * FROM rp_leads WHERE list = 'email' ORDER BY formed_on DESC NULLS LAST, id DESC LIMIT $1`, [limit]).catch(() => ({ rows: [] }))).rows;
+  return (await pool.query(`SELECT * FROM rp_leads WHERE list = 'email' AND on_google = false ORDER BY formed_on DESC NULLS LAST, id DESC LIMIT $1`, [limit]).catch(() => ({ rows: [] }))).rows;
+}
+
+/** Business-name core for matching: lowercase, no legal suffixes or punctuation, WA license abbreviations expanded. Pure, tested. */
+export function nameCore(s: string) {
+  const ab: Record<string, string> = { const: "construction", constr: "construction", contrs: "contractors", contr: "contractor", rmdlng: "remodeling", qlty: "quality", srvcs: "services", svcs: "services", svc: "service", crpntry: "carpentry", cstm: "custom", bldr: "builder", bldrs: "builders", dsgn: "design", mech: "mechanical", elec: "electric", co: "" };
+  return s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/)
+    .map((w) => ab[w] ?? w).filter((w) => w && !["llc", "inc", "corp", "corporation", "company", "ltd", "pllc", "pc", "the", "limited", "liability"].includes(w)).join(" ");
+}
+/** Does a Google suggestion name the same business? Same core name, or one contains the other, or 2+ shared distinctive words. Pure, tested. */
+export function sameBusiness(ours: string, google: string) {
+  const a = nameCore(ours), b = nameCore(google);
+  if (!a || !b) return false;
+  const A = a.replace(/ /g, ""), B = b.replace(/ /g, "");
+  if (A.length >= 4 && B.length >= 4 && (A.includes(B) || B.includes(A))) return true;
+  const generic = new Set(["and", "services", "service", "construction", "contractor", "contractors", "home", "homes", "repair", "cleaning", "landscaping", "painting", "general", "design", "group", "solutions", "improvement", "remodeling", "builders", "builder", "llc", "of"]);
+  const wa = new Set(a.split(" ").filter((w) => w.length > 2 && !generic.has(w)));
+  return b.split(" ").filter((w) => wa.has(w)).length >= 2;
+}
+
+/** Check leads that haven't been checked: one Places Autocomplete call each (~0.3 cents, Readypin allowance). Stops at the allowance. */
+export async function checkGoogle(pool: pg.Pool, limit = 200, suggest: (input: string) => Promise<string[]> = autocompleteNames) {
+  const rows = (await pool.query(`SELECT id, business_name, city, state FROM rp_leads WHERE google_checked_at IS NULL ORDER BY formed_on DESC NULLS LAST, id DESC LIMIT $1`, [limit])).rows;
+  let found = 0, checked = 0;
+  for (const r of rows) {
+    let names: string[];
+    try { names = await suggest(`${r.business_name} ${[r.city, r.state].filter(Boolean).join(" ")}`); } catch (e) { if (/allowance|budget|frozen|spend/i.test(String(e))) break; continue; }
+    const hit = names.find((n) => sameBusiness(r.business_name, n)) ?? null;
+    await pool.query(`UPDATE rp_leads SET on_google = $2, google_match = $3, google_checked_at = now() WHERE id = $1`, [r.id, !!hit, hit]);
+    checked++; if (hit) found++;
+  }
+  return { checked, found };
+}
+
+async function autocompleteNames(input: string): Promise<string[]> {
+  const m = await import("../costs/meter.js");
+  await m.spendGuard("google");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.GOOGLE_PLACES_KEY) headers["X-Goog-Api-Key"] = process.env.GOOGLE_PLACES_KEY;
+  m.meter("google", m.RATES.placesAutocomplete, "readypin lead check");
+  const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", { method: "POST", headers, body: JSON.stringify({ input: input.slice(0, 140), includedRegionCodes: ["us"] }) });
+  const b: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Places ${res.status}`);
+  return (b.suggestions ?? []).map((x: any) => x.placePrediction?.structuredFormat?.mainText?.text ?? x.placePrediction?.text?.text).filter(Boolean);
 }

@@ -18,6 +18,8 @@ setInterval(() => {
     await S.verificationReminders(pool, (await import("../build/pipeline.js")).APP_BASE_URL);
     await (await import("../readypin/intake.js")).rescoreCustomers(pool);
     await (await import("../readypin/support.js")).supportReminders(pool);
-    if (new Date().getUTCHours() === 14) await (await import("../readypin/leads.js")).importLeads(pool, 7);
+    const RL = await import("../readypin/leads.js");
+    if (new Date().getUTCHours() === 14) await RL.importLeads(pool, 7);
+    await RL.checkGoogle(pool, 200);
   })).catch((e) => console.error("readypin hourly failed:", e instanceof Error ? e.message : e));
 }, 60 * 60_000).unref();

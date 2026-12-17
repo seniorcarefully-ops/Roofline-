@@ -244,9 +244,14 @@ describe("Readypin sign-up from a call", () => {
     const r = await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk]);
     expect(r).toEqual({ wa: 1, ct: 1, added: 2 });
     expect((await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk])).added).toBe(0);
+    expect(await L.callList(pool)).toEqual([]);   // not checked against Google yet: hidden
+    expect(L.sameBusiness("Maximum Qlty Const/Rmdlng LLC", "Maximum Quality Construction & Remodeling")).toBe(true);
+    expect(L.sameBusiness("Alder Group LLC", "Alder Group - Leadership Advisory")).toBe(true);
+    expect(L.sameBusiness("Jm Landscaping", "Green Landscaping")).toBe(false);
+    expect(await L.checkGoogle(pool, 10, async (q) => q.startsWith("J&G") ? ["J&G Modern Construction"] : ["Somebody Else Plumbing"])).toEqual({ checked: 2, found: 1 });
+    expect(await L.emailList(pool)).toEqual([]);  // on Google: hidden
     const list = await L.callList(pool);
     expect(list.map((l: any) => [l.owner_name, l.business_name, l.phone, l.city, l.kind])).toEqual([["Jason Hammond", "Youmushroom LLC", "4253123191", "Everett", "General"]]);
-    expect((await L.emailList(pool))[0].email).toBe("jo@gmail.com");
     const C = await import("../src/readypin/calls.js");
     await C.logCall(pool, { name: "Youmushroom LLC", phone: "4253123191", outcome: "not_interested", leadId: list[0].id });
     expect(await L.callList(pool)).toEqual([]);
