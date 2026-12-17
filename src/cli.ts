@@ -379,6 +379,21 @@ try {
   else if (cmd === "prospect-brand") console.log("PBRAND " + JSON.stringify((await pool.query(`SELECT id, business_name, website_url, brand_color, site_builder, brand_logo IS NOT NULL AS has_logo, (SELECT brief->'branding'->>'accent' FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS preview_accent, (SELECT created_at FROM previews WHERE prospect_id = p.id ORDER BY version DESC LIMIT 1) AS preview_at FROM prospects p WHERE id = ANY($1::bigint[])`, [args.map(Number)])).rows));
   else if (cmd === "ensure-price") console.log("ENSURE_PRICE " + JSON.stringify(await (await import("./billing/setup.js")).ensureCatalog(args[0])));
   else if (cmd === "rp-leads") { const L = await import("./readypin/leads.js"); console.log("RP_LEADS " + JSON.stringify({ removed: await L.pruneLeads(pool), ...(await L.importLeads(pool, Number(args[0]) || 30)) })); }
+  else if (cmd === "rp-leads-google") {
+    // Sample check: how many listed leads already have a Google listing (name or phone match). Readypin's Google allowance.
+    const n = Number(args[0]) || 20, { findBusiness } = await import("./research/gscore.js"), { asReadypin } = await import("./costs/meter.js");
+    const norm = (s: string) => s.toLowerCase().replace(/\b(llc|inc|corp|co|company|ltd|pllc|the)\b/g, "").replace(/[^a-z0-9]/g, "");
+    for (const list of ["call", "email"]) {
+      const rows = (await pool.query(`SELECT business_name, city, state FROM rp_leads WHERE list = $1 ORDER BY random() LIMIT $2`, [list, n])).rows;
+      let found = 0; const out: string[] = [];
+      for (const r of rows) {
+        const c = await asReadypin(() => findBusiness(r.business_name, [r.city, r.state].filter(Boolean).join(", "))).catch(() => []);
+        const nm = norm(r.business_name), hit = c.find((x: any) => { const pn = norm(x.name); return pn.length > 3 && (pn.includes(nm) || nm.includes(pn)); });
+        if (hit) found++; out.push(`${r.business_name} (${r.city}) -> ${hit ? "FOUND " + hit.name : "not found"}`);
+      }
+      console.log(`RPGOOGLE ${list} ${found}/${rows.length}\n` + out.join("\n"));
+    }
+  }
   else if (cmd === "rp-domain") {
     // Owner-approved (2026-12-15): Readypin's own domains. "check a,b" (no purchase) or "buy <name> <maxCents>".
     const R = await import("./domains/registrar.js");
