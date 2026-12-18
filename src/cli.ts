@@ -431,7 +431,7 @@ try {
     // Read the live account's customer-facing names; "apply" sets READYPIN as the statement line on the Readypin product.
     const { stripe } = await import("./billing/stripe.js");
     const a = await stripe("GET", "/v1/account").catch((e: any) => ({ error: String(e) }));
-    console.log("SBRAND account " + JSON.stringify({ name: a.business_profile?.name, url: a.business_profile?.url, support: a.business_profile?.support_email, display: a.settings?.dashboard?.display_name,
+    console.log("SBRAND account " + JSON.stringify({ id: a.id, email: a.email, country: a.country, name: a.business_profile?.name, url: a.business_profile?.url, support: a.business_profile?.support_email, display: a.settings?.dashboard?.display_name,
       descriptor: a.settings?.payments?.statement_descriptor, prefix: a.settings?.card_payments?.statement_descriptor_prefix, error: a.error }));
     const pr = (await stripe("GET", "/v1/prices", { "lookup_keys[]": "readypin_monthly", "expand[]": "data.product" })).data[0];
     console.log("SBRAND product " + JSON.stringify({ id: pr?.product?.id, name: pr?.product?.name, descriptor: pr?.product?.statement_descriptor }));
