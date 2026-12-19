@@ -532,7 +532,7 @@ export function localSiteFromReport(r: ScoreReport, token: string, origin: strin
 }
 export async function scoreSite(r: ScoreReport, token: string, origin: string): Promise<string> {
   const kind = nicheOf(r);
-  if (kind !== "roofing") return (await import("../build/local.js")).renderLocal(localSiteFromReport(r, token, origin));
+  if (kind !== "roofing") { const S = await import("../build/studio/index.js"); const h = [...token].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7); return S.renderStudio(localSiteFromReport(r, token, origin), { design: 1 + (h % S.DESIGN_COUNT), seed: h }); }
   const { renderRidge } = await import("../build/render.js");
 
   const live = { rating: r.detail.rating, count: r.detail.reviews, mapsUrl: r.detail.mapsUrl,

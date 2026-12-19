@@ -221,15 +221,22 @@ async function localFor(pool: pg.Pool, f: Flow) {
       town: p.service_area ? String(p.service_area).split(",")[0]!.trim() : null, address: null, phone: valueOf(f.prefill, f.answers, "phone") || p.phone, mapsUrl: null,
       hours: [], rating: null, reviewCount: null, reviews: [], photos: [], summary: null, formNote: "Preview: this form becomes active when the site goes live." };
   }
-  const all = L.localStyles(site.kind);
-  const toLook = (s: import("../build/local.js").LocalStyle): Look => ({ layout: s.layout, font: s.font, accent: s.accent, photos: [] });
+  // Studio designs (25 per niche, seeded variations). Looks are stored as layout "st<design>", font "<seed>".
+  const S = await import("../build/studio/index.js");
+  const svc = valueOf(f.prefill, f.answers, "services");
+  const services = svc ? svc.split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 8) : null;
+  const salt = [...f.token].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   return {
     pick: (avoid: { combos: string[]; accents: string[] }) => {
-      const free = all.filter((s) => !avoid.combos.includes(`${s.layout}|${s.font}`));
-      const s = free.find((x) => !avoid.accents.includes(x.accent)) ?? free[0];
-      return s ? toLook(s) : null;
+      const shown = avoid.combos.map((c) => /^st(\d+)\|(\d+)$/.exec(c)).filter(Boolean).map((m) => ({ design: Number(m![1]), seed: Number(m![2]) }));
+      const p = S.nextPick(site, shown, salt);
+      return { layout: `st${p.design}`, font: String(p.seed), accent: p.accent, photos: p.photos };
     },
-    render: (look: Look | null) => L.renderLocal(look ? { ...site, style: { layout: look.layout as "full" | "split", font: look.font as keyof typeof L.FONTS, accent: look.accent } } : site),
+    render: (look: Look | null) => {
+      const m = look ? /^st(\d+)$/.exec(look.layout) : null;
+      if (look && !m) return L.renderLocal({ ...site, style: { layout: look.layout as "full" | "split", font: look.font as keyof typeof L.FONTS, accent: look.accent } }); // older designs
+      return S.renderStudio(site, m ? { design: Number(m[1]), seed: Number(look!.font), accent: look!.accent, services } : { design: 1 + (salt % S.DESIGN_COUNT), seed: salt, services });
+    },
   };
 }
 
