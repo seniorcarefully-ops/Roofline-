@@ -256,4 +256,31 @@ describe("Readypin sign-up from a call", () => {
     await C.logCall(pool, { name: "Youmushroom LLC", phone: "4253123191", outcome: "not_interested", leadId: list[0].id });
     expect(await L.callList(pool)).toEqual([]);
   });
+  it("build and send: owner previews, then sends by email or text with the right checks", async () => {
+    const SND = await import("../src/readypin/send.js");
+    const m = SND.messages({ name: "Ace Painting", first: "Jo", site: "https://readypin.co/start/x", report: null });
+    expect(m.email).toContain("Hi Jo,"); expect(m.email).toContain("https://readypin.co/start/x"); expect(m.sms).toContain("Reply STOP");
+    const f = await SND.buildFor(pool, { name: "Email Only Cleaning LLC", email: "Owner@Clean.test", category: "Cleaning" });   // email only, no phone
+    expect(f.token).toBeTruthy();
+    process.env.READYPIN_FROM = "Readypin <hello@mail.readypin.co>";
+    const sent: any[] = [];
+    const r1 = await SND.sendSite(pool, f.id, { channel: "email", to: "owner@clean.test" }, { email: async (x) => { sent.push(x); } });
+    expect(r1.ok).toBe(true); expect(sent[0].subject).toContain("Email Only Cleaning LLC"); expect(sent[0].text).toContain(`/start/${f.token}`); expect(sent[0].text).toContain("not affiliated with Google");
+    await pool.query(`INSERT INTO suppressions(channel, address, reason) VALUES ('email','stop@clean.test','unsubscribe')`);
+    expect((await SND.sendSite(pool, f.id, { channel: "email", to: "stop@clean.test" }, { email: async () => { throw new Error("must not send"); } })).ok).toBe(false);
+    expect((await SND.sendSite(pool, f.id, { channel: "sms", to: "4255550199" }, { sms: async () => { throw new Error("must not send"); } })).error).toMatch(/asked us to text/);
+    delete process.env.READYPIN_SMS_FROM;
+    expect((await SND.sendSite(pool, f.id, { channel: "sms", to: "4255550199", asked: true })).error).toMatch(/isn't set up/);
+    process.env.READYPIN_SMS_FROM = "+14255550000";
+    const texts: string[] = [];
+    expect((await SND.sendSite(pool, f.id, { channel: "sms", to: "(425) 555-0199", asked: true }, { sms: async (to, b) => { texts.push(to + b); } })).ok).toBe(true);
+    expect(texts[0]).toContain("+14255550199");
+    expect((await pool.query(`SELECT wording FROM consents WHERE phone_e164 = '+14255550199'`)).rows[0].wording).toBe(SND.SMS_ASKED);
+    delete process.env.READYPIN_SMS_FROM;
+    const st = (await pool.query(`SELECT status FROM rp_sends WHERE flow_id = $1 ORDER BY id`, [f.id])).rows.map((r: any) => r.status);
+    expect(st).toEqual(["sent", "blocked", "failed", "sent"]);
+    const { previewPage } = await import("../src/server/readypin_send.js");
+    const html = await previewPage(pool, f.id);
+    expect(html).toContain("Approve and send"); expect(html).toContain(`/start/${f.token}`); expect(html).not.toContain("Roofline");
+  });
 });

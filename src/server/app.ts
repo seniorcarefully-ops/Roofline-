@@ -861,6 +861,37 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           await (await import("../readypin/support.js")).markDone(pool, Number(sd[1]), new URLSearchParams(await readBody(req, 2_000)).get("note") ?? "");
           return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#support" });
         }
+        if (url.pathname === "/owner/readypin/send") {
+          const SP = await import("./readypin_send.js");
+          if (req.method === "GET") {
+            const lid = Number(url.searchParams.get("lead")) || null;
+            const l = lid ? (await pool.query(`SELECT * FROM rp_leads WHERE id = $1`, [lid])).rows[0] : null;
+            if (l?.flow_id) return send(res, 303, "", "text/plain", { Location: `/owner/readypin/send/${l.flow_id}` });
+            const values: Record<string, string> = l ? { leadId: String(l.id), name: l.business_name, category: l.kind ?? "", phone: l.phone ?? "", email: l.email ?? "", town: l.city ?? "" } : {};
+            return send(res, 200, SP.buildForm({ values }), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+          }
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          const fd = new URLSearchParams(await readBody(req, 6_000));
+          const v = Object.fromEntries(["leadId", "name", "category", "phone", "email", "town", "placeId"].map((k) => [k, fd.get(k) ?? ""]));
+          try {
+            const { asReadypin } = await import("../costs/meter.js");
+            const fl = await asReadypin(async () => (await import("../readypin/send.js")).buildFor(pool, { ...v, name: v.name!, leadId: Number(v.leadId) || null }));
+            return send(res, 303, "", "text/plain", { Location: `/owner/readypin/send/${fl.id}` });
+          } catch (e) { return send(res, 200, SP.buildForm({ values: v, error: e instanceof Error ? e.message : String(e) }), undefined, { "Cache-Control": "no-store" }); }
+        }
+        const spm = url.pathname.match(/^\/owner\/readypin\/send\/(\d+)$/);
+        if (spm) {
+          const SP = await import("./readypin_send.js");
+          let result: { ok: boolean; error?: string; channel?: string; to?: string } | undefined;
+          if (req.method === "POST") {
+            const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+            const fd = new URLSearchParams(await readBody(req, 6_000));
+            const channel = fd.get("channel") === "sms" ? "sms" : "email", to = (channel === "sms" ? fd.get("toPhone") : fd.get("toEmail")) ?? "";
+            result = { ...(await (await import("../readypin/send.js")).sendSite(pool, Number(spm[1]), { channel, to, asked: fd.get("asked") === "yes", note: fd.get("note") ?? "" })), channel, to };
+          }
+          const html = await SP.previewPage(pool, Number(spm[1]), { result, view: url.searchParams.get("view") ?? undefined });
+          return html ? send(res, 200, html, undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }) : send(res, 404, "Not found", "text/plain");
+        }
         if (url.pathname === "/owner/readypin/outreach" && req.method === "GET")
           return send(res, 200, await (await import("./readypin_outreach.js")).outreachPage(pool), undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
         if (url.pathname === "/owner/readypin/calls" && req.method === "POST") {

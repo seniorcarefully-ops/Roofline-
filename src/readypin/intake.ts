@@ -77,19 +77,22 @@ export async function flowFromScore(pool: pg.Pool, token: string, contact: { nam
 
 /** The owner just called a business: what the caller told us, nothing more. */
 export async function flowFromCall(pool: pg.Pool, c: { name: string; phone: string; category?: string; town?: string; email?: string; placeId?: string | null }): Promise<Flow> {
-  const name = c.name.trim().slice(0, 120), phone = digits10(c.phone);
+  const name = c.name.trim().slice(0, 120), phone = digits10(c.phone) ?? null, email = c.email?.trim().toLowerCase() || null;
   if (!name) throw new Error("Add the business name.");
-  if (!phone) throw new Error("Add a 10-digit phone number.");
+  if (!phone && !email) throw new Error("Add a 10-digit phone number or an email.");
+  if (c.phone?.trim() && !phone) throw new Error("Add a 10-digit phone number.");
   if (c.placeId) {
     const { scoreFor } = await import("../research/gscore.js");
     const { token } = await scoreFor(pool, c.placeId);
-    return flowFromScore(pool, token, { phone, email: c.email });
+    return flowFromScore(pool, token, { phone: phone ?? undefined, email: email ?? undefined });
   }
   const nv = await readypinNicheVersion(pool);
-  const existing = (await pool.query(`SELECT p.id FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id WHERE v.niche_id = 'readypin' AND p.place_id IS NULL AND p.phone = $1 AND lower(p.business_name) = lower($2) LIMIT 1`, [phone, name])).rows[0];
+  const existing = (await pool.query(`SELECT p.id FROM prospects p JOIN niche_versions v ON v.id = p.niche_version_id WHERE v.niche_id = 'readypin' AND p.place_id IS NULL
+    AND lower(p.business_name) = lower($2) AND (p.phone = $1 OR lower(p.contact_email) = $3) LIMIT 1`, [phone, name, email])).rows[0];
   const pid = existing ? Number(existing.id) : Number((await pool.query(`INSERT INTO prospects(niche_version_id, business_name, phone, service_area, contact_email, prospect_state, email_state)
     VALUES ($1,$2,$3,$4,$5,'interested','suppressed') RETURNING id`, [nv, name, phone, c.town?.trim() || null, c.email?.trim() || null])).rows[0].id);
-  const prefill: Record<string, string> = { business_name: name, phone };
+  const prefill: Record<string, string> = { business_name: name };
+  if (phone) prefill.phone = phone;
   if (c.category?.trim()) prefill.category = c.category.trim().slice(0, 80);
   if (c.email?.trim()) prefill.email = c.email.trim().toLowerCase();
   return newFlow(pool, pid, "call", null, prefill);
