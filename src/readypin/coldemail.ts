@@ -3,7 +3,8 @@
  * - Nothing queues while settings.readypin_outreach_paused is true (default). Only the owner unpauses.
  * - Only email-list leads checked against Google and not found there, never suppressed, never queued before.
  * - The campaign is created as a draft in Instantly; the owner activates it there.
- * - The first email has no link (build on reply). Replies land in the HQ inbox; no automatic answers. */
+ * - Build on reply (owner decision): the first email says the site is built and has no link; the site is built the moment
+ *   they reply (anything but a stop), before any link is sent. A failed build alerts the owner. Replies land in the HQ inbox; no automatic answers. */
 import type pg from "pg";
 import { createHash } from "node:crypto";
 import { instantlyApi as api } from "../outreach/instantly.js";
@@ -12,15 +13,15 @@ export const RP_CAMPAIGN = "Readypin · new businesses · main";
 export const RP_SENDERS = ["micah@tryreadypin.com", "m@tryreadypin.com", "micah@getreadypin.com", "m@getreadypin.com"];
 const FOOTER = `Not affiliated with Google. Readypin, PO Box 2106, Woodinville, WA 98072. Reply "stop" and I won't email again.`;
 
-export function draft(v: "A" | "B", o: { first: string | null; business: string }) {
+export function draft(v: "A" | "B", o: { first: string | null; business: string; recent?: boolean }) {
   const hi = o.first ? `Hi ${o.first},` : "Hi there,";
-  if (v === "A") return { subject: `${o.business} on Google Maps`,
-    body: `${hi}\n\nCongrats on starting ${o.business}. I looked for you on Google Maps and couldn't find a listing yet.\n\nI set up Google Business Profiles for new local businesses, and I'll make you a website to go with it. It's $0 until Google verifies you, then $99/month.\n\nWant me to put it together? Just reply yes.\n\nMicah\nReadypin\n\n${FOOTER}` };
-  return { subject: `quick question${o.first ? `, ${o.first}` : ""}`,
-    body: `${hi}\n\nIs ${o.business} on Google Maps yet? I couldn't find it.\n\nI'll set up your Google profile and build you a website. Free until Google verifies you, then $99/month. Want me to?\n\nMicah\nReadypin\n\n${FOOTER}` };
+  if (v === "A") return { subject: `I made a website for ${o.business}`,
+    body: `${hi}\n\n${o.recent ? `Congrats on starting ${o.business}. ` : ""}I went ahead and built you a website. It's done and ready to go.\n\nI also couldn't find you on Google Maps. I can set that up so people nearby find you when they search.\n\nIt's $0 until Google verifies you, then $99/month for both. Want me to send the site over?\n\nMicah\nReadypin\n\n${FOOTER}` };
+  return { subject: `website for ${o.business}?`,
+    body: `${hi}\n\nI built ${o.business} a website. Want to see it?\n\nI also noticed you're not on Google Maps yet, and I can set that up too. $0 until Google verifies you, then $99/month.\n\nMicah\nReadypin\n\n${FOOTER}` };
 }
 export function followUp(o: { first: string | null; business: string }) {
-  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nJust checking in. Happy to get ${o.business} on Google Maps so nearby customers can find you. Want me to?\n\nMicah\n\n${FOOTER}`;
+  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link?\n\nMicah\n\n${FOOTER}`;
 }
 /** Changes whenever any wording changes, so an old approval never covers new words. */
 export const DRAFT_VERSION = createHash("sha256").update(JSON.stringify([draft("A", { first: "X", business: "Y" }), draft("B", { first: "X", business: "Y" }), followUp({ first: "X", business: "Y" })])).digest("hex").slice(0, 12);
@@ -64,7 +65,7 @@ export async function queueRpLeads(pool: pg.Pool, limit = 60, push: (campaign: s
   const campaign = await ensureCampaign();
   let queued = 0;
   for (const l of leads) {
-    const v = variantFor(Number(l.id)), o = { first: l.first_name ?? null, business: l.business_name };
+    const v = variantFor(Number(l.id)), o = { first: l.first_name ?? null, business: l.business_name, recent: !!l.formed_on && Date.now() - new Date(l.formed_on).getTime() < 60 * 864e5 };
     const d = draft(v, o);
     await push(campaign, { email: l.email, first_name: l.first_name ?? "", company_name: l.business_name, skip_if_in_workspace: true,
       custom_variables: { subject: d.subject, body: d.body.replace(/\n/g, "<br>"), fu1: followUp(o).replace(/\n/g, "<br>"), variant: v } });
@@ -101,6 +102,15 @@ export async function rpInstantlyEvent(pool: pg.Pool, ev: any, fetchReply: (emai
     [lead?.id ?? null, email, stop ? "stop" : "reply", m?.subject ?? null, body.slice(0, 8000), m?.id ?? null, m?.eaccount ?? null, stop ? "done" : "open"]);
   if (!stop) {
     const { notifyOwner } = await import("../leads/email.js");
+    if (lead && !lead.flow_id) {
+      try {
+        const { asReadypin } = await import("../costs/meter.js");
+        await asReadypin(async () => (await import("./send.js")).buildFor(pool, { leadId: lead.id, name: lead.business_name, phone: lead.phone ?? "", email: lead.email, category: lead.kind ?? undefined, town: lead.city ?? undefined }));
+      } catch (e) {
+        await notifyOwner(pool, `rp_build_fail_${lead.id}`, `URGENT: Readypin site build failed for ${lead.business_name}, who replied`,
+          `${lead.business_name} replied, but their site didn't build (${String(e instanceof Error ? e.message : e).slice(0, 200)}). Build it from HQ → Outreach → Replies before sending a link.\n\nTheir reply: ${body.slice(0, 600)}`, { readypin: true }).catch(() => {});
+      }
+    }
     await notifyOwner(pool, `rp_reply_${m?.id ?? key}`, `Readypin: ${lead?.business_name ?? email} replied`,
       `${lead?.business_name ?? email} replied to the Readypin email:\n\n${body.slice(0, 800)}\n\nAnswer it in Readypin HQ → Outreach → Replies.`, { readypin: true }).catch(() => {});
   }

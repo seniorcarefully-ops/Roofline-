@@ -313,6 +313,8 @@ describe("readypin cold email", () => {
   it("drafts carry the footer, no link, and the version changes with wording", async () => {
     const C = await import("../src/readypin/coldemail.js");
     for (const v of ["A", "B"] as const) { const d = C.draft(v, { first: null, business: "Acme" }); expect(d.body).toMatch(/Hi there/); expect(d.body).toMatch(/not affiliated with Google/i); expect(d.body).toMatch(/PO Box/); expect(d.body).not.toMatch(/https?:/); }
+    expect(C.draft("A", { first: "D", business: "Acme", recent: true }).body).toMatch(/Congrats/);
+    expect(C.draft("A", { first: "D", business: "Acme" }).body).not.toMatch(/Congrats/);
     expect(C.DRAFT_VERSION).toMatch(/^[0-9a-f]{12}$/);
   });
   it("queues only when approved and unpaused, only eligible leads, once", async () => {
@@ -338,6 +340,7 @@ describe("readypin cold email", () => {
     await pool.query(`UPDATE rp_leads SET queued_at = now() WHERE email = 'ok@biz.co'`);
     const r1 = await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e1" }, async () => ({ id: "m1", eaccount: "micah@tryreadypin.com", subject: "Biz q1 on Google Maps", body: { text: "Yes please, how does it work?\n\nOn Mon wrote:\n> old" } }));
     expect(r1).toMatchObject({ reply: true, stop: false });
+    expect((await pool.query(`SELECT flow_id FROM rp_leads WHERE email = 'ok@biz.co'`)).rows[0].flow_id).not.toBeNull(); // built on reply
     const open = await C.openReplies(pool);
     expect(open[0].body).toBe("Yes please, how does it work?");
     const sent: any[] = [];

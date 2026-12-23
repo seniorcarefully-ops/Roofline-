@@ -95,13 +95,13 @@ ${elist.map((l: any) => `<tr><td><b>${esc(l.business_name)}</b></td><td>${esc(l.
 async function repliesAndCampaign(pool: pg.Pool) {
   const C = await import("../readypin/coldemail.js");
   const [st, rep, n, el] = await Promise.all([C.emailState(pool), C.openReplies(pool), C.emailCounts(pool), C.eligible(pool, 1000)]);
-  const sample = { first: "Dana", business: "Bright Path Cleaning" };
+  const sample = { first: "Dana", business: "Bright Path Cleaning", recent: true };
   const box = (t: string) => `<pre style="white-space:pre-wrap;font:14px/1.5 inherit;margin:0">${esc(t)}</pre>`;
   const btn = (a: string, label: string, ghost = true) => `<form method="post" action="/owner/readypin/email" style="display:inline"><input type="hidden" name="a" value="${a}"><button class="btn${ghost ? " ghost" : ""} sm">${label}</button></form>`;
   const rows = rep.map((r: any) => `<div class="card" style="margin-bottom:12px"><p style="margin:0 0 6px"><b>${esc(r.business_name ?? r.email)}</b> · ${esc(r.email)} · ${esc(new Date(r.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }))}</p>
 ${box(r.body ?? "(no text)")}
 <form method="post" action="/owner/readypin/replies/${r.id}" style="margin-top:10px"><textarea name="text" rows="3" style="width:100%" placeholder="Type your answer. It goes out in the same email thread."></textarea>
-<p style="margin:8px 0 0"><button class="btn sm" name="a" value="answer">Send answer</button> <button class="btn ghost sm" name="a" value="done">Mark done</button> ${r.lead_id ? `<a class="btn ghost sm" href="/owner/readypin/send?lead=${r.lead_id}">${r.flow_id ? "View their site" : "Build &amp; send their site"}</a>` : ""}</p></form></div>`).join("");
+<p style="margin:8px 0 0"><button class="btn sm" name="a" value="answer">Send answer</button> <button class="btn ghost sm" name="a" value="done">Mark done</button> ${r.lead_id ? `<a class="btn ghost sm" href="/owner/readypin/send?lead=${r.lead_id}">${r.flow_id ? "Site built: preview &amp; send" : "Build &amp; send their site"}</a>` : ""}</p></form></div>`).join("");
   return `<section class="sec" id="replies"><div class="sec-h"><h2>Replies (${rep.length})</h2><p>Every answer to the Readypin email. "Stop" replies and bounces are taken off the list automatically. Nothing is answered for you.</p></div>
 ${rows || `<div class="card" style="color:#8e8e93">No replies waiting.</div>`}</section>
 <section class="sec" id="campaign"><div class="sec-h"><h2>Readypin email campaign</h2><p>${st.paused ? "Paused." : "Running: up to 60 new leads a day go to Instantly at 7am Pacific."} ${st.approved ? "Wording approved." : st.approvedOld ? "The wording changed since you approved it. Approve again to send." : "Wording not approved yet."} ${el.length} leads ready · ${n.queued} queued · ${n.sent} sent · ${n.replies} replies · ${n.stops} asked to stop · ${n.bounces} bounced.</p></div>
@@ -109,5 +109,5 @@ ${rows || `<div class="card" style="color:#8e8e93">No replies waiting.</div>`}</
 <p style="margin:18px 0 8px"><b>Version B</b> · subject "${esc(C.draft("B", sample).subject)}"</p>${box(C.draft("B", sample).body)}
 <p style="margin:18px 0 8px"><b>Follow-up</b> (4 days later, same thread, only if no reply)</p>${box(C.followUp(sample))}
 <p style="margin:16px 0 0">${st.approved ? btn("unapprove", "Withdraw approval") : btn("approve", "Approve this wording", false)} ${st.paused ? btn("unpause", "Start sending") : btn("pause", "Pause")}</p>
-<p class="lnk" style="margin-top:10px">Sends from the four Readypin mailboxes. Half the leads get A, half get B. The campaign is made as a draft in Instantly; it sends once you also turn it on there.</p></div></section>`;
+<p class="lnk" style="margin-top:10px">Sends from the four Readypin mailboxes. Half the leads get A, half get B. \"Congrats on starting\" shows only for businesses registered in the last 60 days. Each site is built the moment they reply; the email never links to it. The campaign is made as a draft in Instantly; it sends once you also turn it on there.</p></div></section>`;
 }
