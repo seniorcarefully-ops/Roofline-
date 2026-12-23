@@ -246,7 +246,7 @@ describe("Readypin sign-up from a call", () => {
     expect(L.ctLead({ ...ctOk, name: "45 Herrick Rd LLC" })).toBeNull();
     expect(L.ctLead({ ...ctOk, naics_code: "Religious Organizations (813110)" })).toBeNull();
     const r = await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk]);
-    expect(r).toEqual({ wa: 1, ct: 1, added: 2 });
+    expect(r).toMatchObject({ wa: 1, ct: 1, added: 2 });
     expect((await L.importLeads(pool, 30, async (host: string) => host === "data.wa.gov" ? [wa] : [ctOk])).added).toBe(0);
     expect(await L.callList(pool)).toEqual([]);   // not checked against Google yet: hidden
     expect(L.sameBusiness("Maximum Qlty Const/Rmdlng LLC", "Maximum Quality Construction & Remodeling")).toBe(true);
@@ -380,5 +380,18 @@ describe("readypin text consent proof", () => {
     expect(r.ok).toBe(true); expect(sent).toEqual(["+14255550177"]);
     const c = (await pool.query(`SELECT wording, source FROM consents WHERE phone_e164 = '+14255550177' ORDER BY id DESC LIMIT 1`)).rows[0];
     expect(c.source).toBe("readypin_email_reply"); expect(c.wording).toMatch(/Text me at \(425\) 555-0177/);
+  });
+});
+
+describe("readypin call-list sources", () => {
+  it("maps each city/state row and skips non-service kinds", async () => {
+    const L = await import("../src/readypin/leads.js");
+    expect(L.orLead({ license_number: "1", full_name: "ACME ROOFING LLC", phone_number: "5035550100", orig_regis_date: "12/05/2026", rmi_name: "JANE DOE", city: "SALEM", endorsement_text: "Residential General Contractor" })).toMatchObject({ source: "or_ccb", formed_on: "2026-12-05", first_name: "Jane", business_name: "Acme Roofing LLC" });
+    expect(L.nycLead({ license_nbr: "x", business_name: "A", dba_trade_name: "FORTE RENOVATION", license_status: "Active", business_category: "Home Improvement Contractor", contact_phone: "7185550100", license_creation_date: "2026-11-20T00:00:00.000" })?.business_name).toBe("Forte Renovation");
+    expect(L.nycLead({ license_nbr: "y", business_name: "GADGETS", license_status: "Active", business_category: "Electronics", contact_phone: "7185550100" })).toBeNull();
+    expect(L.orlandoLead({ case_number: "B1", business_name: "GREEN LAWN LLC", license_type: "LAWN MAINT SERVICE", phone: "(407)555-0100", business_open_date: "2026-12-01T00:00:00.000", business_email: "Bo@Green.co" })?.email).toBe("bo@green.co");
+    expect(L.seattleLead({ city_account_number: "s1", business_legal_name: "X", trade_name: "WET PAW", naics_code: "812910", naics_description: "Pet Care", business_phone: "2065550100", license_start_date: "20261201" })?.formed_on).toBe("2026-12-01");
+    expect(L.seattleLead({ city_account_number: "s2", business_legal_name: "TOWER", naics_code: "812930", naics_description: "Parking Lots And Garages", business_phone: "2065550100", license_start_date: "20261201" })).toBeNull();
+    expect(L.nolaLead({ businesslicensenumber: "n1", businessname: "CITI CUSTOMS", businesstype: "Carpentry Contractors", businessphone: "(504) 555-0100", businessstartdate: "2099-01-01" })).toBeNull(); // future date = bad data
   });
 });

@@ -4,10 +4,10 @@
  * Only real fields from the source are stored; anything missing stays null ("unknown"). Nothing here contacts anyone. */
 import type pg from "pg";
 
-export type Lead = { source: "wa_lni" | "ct_registry"; source_id: string; list: "call" | "email"; business_name: string; owner_name: string | null; first_name: string | null;
+export type Lead = { source: "wa_lni" | "ct_registry" | "or_ccb" | "nyc_dcwp" | "orlando_btr" | "seattle_bl" | "nola_bl"; source_id: string; list: "call" | "email"; business_name: string; owner_name: string | null; first_name: string | null;
   phone: string | null; email: string | null; address: string | null; city: string | null; state: string; zip: string | null; kind: string | null; formed_on: string | null };
 
-const title = (s: string | null | undefined) => s ? s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bLlc\b/g, "LLC").replace(/\bInc\b/g, "Inc") : null;
+const title = (s: string | null | undefined) => s ? s.toLowerCase().replace(/(^|[\s\-\/(&.])([a-z])/g, (m) => m.toUpperCase()).replace(/\bLlc\b/g, "LLC").replace(/\bInc\b/g, "Inc") : null;
 const day = (s: string | null | undefined) => s ? String(s).slice(0, 10) : null;
 
 /** "HAMMOND, JASON A" -> { owner: "Jason A Hammond", first: "Jason" }. Pure, tested. */
@@ -54,6 +54,58 @@ export function ctLead(r: any): Lead | null {
     kind: String(r.naics_code ?? "").replace(/\s*\(\d+\)\s*$/, "") || null, formed_on: day(r.date_registration) };
 }
 
+const phone10 = (x: unknown) => { const d = String(x ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); return d.length === 10 ? d : null; };
+/** City license types that are local service businesses (the kind that needs a Google profile to be found). */
+export const SERVICE_KIND = /contract|construct|remodel|home improvement|handyman|clean|janitor|maid|landscap|lawn|garden|tree|plumb|electric|hvac|heating|air cond|roof|paint|floor|carpet|tile|concrete|mason|fenc|pest|exterminat|mov(er|ing)|haul|junk|pressure|window|gutter|pool|locksmith|repair|auto|detail|tow|salon|barber|beauty|cosmet|nail|spa\b|massage|esthetic|groom|pet|dog|photograph|tutor|fitness|personal train|yoga|catering|cater|child care|day care|daycare|home care|caregiv|interior|appliance|upholster|tailor|alteration|courier|mobile (wash|detail|mechanic)|hair|braid|loc(s|ticians)?\b|tattoo|lash|brow|wax/i;
+const NOT_SERVICE_KIND = /tobacco|liquor|alcohol|electronics|secondhand|pawn|vending|stand|peddl|ticket|sightseeing|pedicab|storage|rental|lessor|lodging|accommodation|short.?term|bed and breakfast|parking|garage|wholesale|manufactur|software|lobby|bingo|amusement|consult|administration|restaurant|coffee|food|bar\b|retail|store|scientific|technical|insurance|financ|real estate|mental health|physician|dentist|artist|on streets|hookah/i;
+const okKind = (k: string) => SERVICE_KIND.test(k) && !NOT_SERVICE_KIND.test(k);
+const today = () => new Date().toISOString().slice(0, 10);
+const mk = (o: Partial<Lead> & Pick<Lead, "source" | "source_id" | "business_name">): Lead | null => (!o.business_name || o.business_name.length < 3 || /^n\/?a$/i.test(o.business_name) || (o.formed_on ?? "") > today()) ? null : ({ list: "call", owner_name: null, first_name: null, phone: null, email: null, address: null, city: null, state: null, zip: null, kind: null, formed_on: null, ...o } as Lead);
+
+/** Oregon Construction Contractors Board. Every licensee is a contractor. */
+export function orLead(r: any): Lead | null {
+  const phone = phone10(r.phone_number); if (!phone || !r.full_name || NOT_A_SERVICE_NAME.test(r.full_name)) return null;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(r.orig_regis_date ?? "")); const p = personName(r.rmi_name);
+  return mk({ source: "or_ccb", source_id: String(r.license_number), business_name: title(r.full_name)!, owner_name: p.owner, first_name: p.first, phone,
+    address: title(r.address), city: title(r.city), state: String(r.state || "OR"), zip: r.zip_code ? String(r.zip_code).slice(0, 5) : null, kind: title(r.endorsement_text), formed_on: m ? `${m[3]}-${m[1]}-${m[2]}` : null });
+}
+/** NYC Department of Consumer and Worker Protection licenses: home improvement contractors and other service licenses. */
+export function nycLead(r: any): Lead | null {
+  const phone = phone10(r.contact_phone), kind = String(r.business_category ?? "");
+  if (!phone || !r.business_name || r.license_status !== "Active" || !okKind(kind)) return null;
+  const name = r.dba_trade_name || r.business_name; if (NOT_A_SERVICE_NAME.test(name)) return null;
+  return mk({ source: "nyc_dcwp", source_id: String(r.license_nbr), business_name: title(name)!, phone, address: title([r.address_building, r.address_street_name].filter(Boolean).join(" ").replace(/\s+/g, " ")),
+    city: title(r.address_city), state: String(r.address_state || "NY"), zip: r.address_zip ? String(r.address_zip).slice(0, 5) : null, kind: title(kind), formed_on: day(r.license_creation_date) });
+}
+/** City of Orlando business tax receipts. */
+export function orlandoLead(r: any): Lead | null {
+  const phone = phone10(r.phone), kind = String(r.license_type ?? "");
+  if (!phone || !r.business_name || !okKind(kind) || NOT_A_SERVICE_NAME.test(r.business_name)) return null;
+  const p = personName(r.business_owner_name), email = String(r.business_email ?? "").trim().toLowerCase();
+  const addr = String(r.business_address ?? "").split(",");
+  return mk({ source: "orlando_btr", source_id: String(r.case_number), business_name: title(r.business_name)!, owner_name: p.owner ? title(r.business_owner_name) : null, first_name: p.first, phone,
+    email: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) ? email : null, address: title(addr[0]), city: "Orlando", state: "FL", kind: title(kind), formed_on: day(r.business_open_date) });
+}
+/** Seattle business licenses (NAICS-coded). */
+export function seattleLead(r: any): Lead | null {
+  const phone = phone10(r.business_phone), naics = String(r.naics_code ?? "");
+  if (!phone || !SERVICE_NAICS.some((c) => naics.startsWith(c)) || CT_SKIP.some((c) => naics.startsWith(c)) || NOT_SERVICE_KIND.test(String(r.naics_description ?? "")) || naics.startsWith("81293")) return null;
+  const name = r.trade_name && r.trade_name.replace(/\s+/g, " ") !== r.business_legal_name ? r.trade_name : r.business_legal_name;
+  if (!name || NOT_A_SERVICE_NAME.test(name)) return null;
+  const d = /^(\d{4})(\d{2})(\d{2})$/.exec(String(r.license_start_date ?? ""));
+  return mk({ source: "seattle_bl", source_id: String(r.city_account_number), business_name: title(String(name).replace(/\s+/g, " "))!, phone, address: title(r.street_address), city: title(r.city), state: String(r.state || "WA"),
+    zip: r.zip ? String(r.zip).slice(0, 5) : null, kind: title(r.naics_description), formed_on: d ? `${d[1]}-${d[2]}-${d[3]}` : null });
+}
+/** New Orleans occupational licenses. */
+export function nolaLead(r: any): Lead | null {
+  const phone = phone10(r.businessphone), kind = String(r.businesstype ?? "");
+  if (!phone || !r.businessname || !okKind(kind) || /special events|vendor/i.test(kind) || NOT_A_SERVICE_NAME.test(r.businessname)) return null;
+  const p = personName(r.ownername);
+  return mk({ source: "nola_bl", source_id: String(r.businesslicensenumber), business_name: title(r.businessname)!, first_name: p.first, phone, address: title(r.businessaddress), city: "New Orleans", state: "LA",
+    zip: r.zip ? String(r.zip).slice(0, 5) : null, kind: title(kind), formed_on: day(r.businessstartdate) });
+}
+const monthsSince = (since: string) => { const out: string[] = []; const d = new Date(`${since.slice(0, 7)}-01T00:00:00Z`); while (d <= new Date()) { out.push(`${String(d.getUTCMonth() + 1).padStart(2, "0")}/%/${d.getUTCFullYear()}`); d.setUTCMonth(d.getUTCMonth() + 1); } return out; };
+
 async function soda(host: string, id: string, where: string, order: string) {
   const out: any[] = [];
   for (let off = 0; off < 20000; off += 1000) {
@@ -78,14 +130,21 @@ export async function importLeads(pool: pg.Pool, days = 30, fetchRows: typeof so
   const since = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
   const wa = (await fetchRows("data.wa.gov", "m8qx-ubtq", `licenseeffectivedate >= '${since}' AND statuscode = 'A'`, "licenseeffectivedate DESC")).map(waLead).filter(Boolean) as Lead[];
   const ct = (await fetchRows("data.ct.gov", "n7gp-d28j", `date_registration >= '${since}' AND status = 'Active'`, "date_registration DESC")).map(ctLead).filter(Boolean) as Lead[];
+  const safe = async (f: () => Promise<Lead[]>) => f().catch((e) => { console.error("lead source failed:", e instanceof Error ? e.message : e); return [] as Lead[]; });
+  const nycSince = new Date(Date.now() - Math.max(days, 45) * 86400_000).toISOString().slice(0, 10); // NYC publishes about a month late
+  const or = await safe(async () => (await fetchRows("data.oregon.gov", "g77e-6bhs", monthsSince(since).map((m) => `orig_regis_date like '${m}'`).join(" OR "), "license_number DESC")).map(orLead).filter((l): l is Lead => !!l && (l.formed_on ?? "") >= since));
+  const nyc = await safe(async () => (await fetchRows("data.cityofnewyork.us", "w7w3-xahh", `license_creation_date >= '${nycSince}'`, "license_creation_date DESC")).map(nycLead).filter(Boolean) as Lead[]);
+  const orl = await safe(async () => (await fetchRows("data.cityoforlando.net", "7388-4re5", `business_open_date >= '${since}'`, "business_open_date DESC")).map(orlandoLead).filter(Boolean) as Lead[]);
+  const sea = await safe(async () => (await fetchRows("data.seattle.gov", "wnbq-64tb", `license_start_date >= '${since.replace(/-/g, "")}'`, "license_start_date DESC")).map(seattleLead).filter(Boolean) as Lead[]);
+  const nola = await safe(async () => (await fetchRows("data.nola.gov", "iqay-p646", `businessstartdate >= '${since}'`, "businessstartdate DESC")).map(nolaLead).filter(Boolean) as Lead[]);
   let added = 0;
-  for (const l of [...wa, ...ct]) {
+  for (const l of [...wa, ...ct, ...or, ...nyc, ...orl, ...sea, ...nola]) {
     const r = await pool.query(`INSERT INTO rp_leads(source, source_id, list, business_name, owner_name, first_name, phone, email, address, city, state, zip, kind, formed_on)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT (source, source_id) DO NOTHING`,
       [l.source, l.source_id, l.list, l.business_name, l.owner_name, l.first_name, l.phone, l.email, l.address, l.city, l.state, l.zip, l.kind, l.formed_on]);
     added += r.rowCount ?? 0;
   }
-  return { wa: wa.length, ct: ct.length, added };
+  return { wa: wa.length, ct: ct.length, or: or.length, nyc: nyc.length, orlando: orl.length, seattle: sea.length, nola: nola.length, added };
 }
 
 /** Call list: phone leads not yet closed out by a call. Final outcomes leave the list; a future call-back hides the row until then.

@@ -53,7 +53,7 @@ table.sg{width:100%;border-collapse:collapse;font-size:15px}.sg th{text-align:le
 </style>
 <section class="mast"><div class="kick">Readypin HQ · Outreach</div><h1>Outreach</h1><p class="dek">Cold calls and cold email, and what each one turned into.</p></section>
 <p style="margin:0 0 8px"><a class="btn" href="/owner/readypin/send">+ Build &amp; send a site</a></p>
-<section class="sec" id="calllist"><div class="sec-h"><h2>Call list</h2><p>Newly licensed contractors (Washington license data, which includes out-of-state businesses licensed there; more states to come). Updated daily. Phone only, so we call, never text first. Check do-not-call and calling hours before dialing.</p></div>
+<section class="sec" id="calllist"><div class="sec-h"><h2>Call list</h2><p>New local service businesses from free public license data: Washington and Oregon contractors, New York City home improvement contractors, and new Seattle, Orlando and New Orleans service licenses. Updated daily. Phone only, so we call, never text first. Check do-not-call and calling hours before dialing.</p></div>
 <p class="lnk" style="margin:-8px 0 14px">${counts.call?.n ?? 0} not on Google · ${counts.call?.week ?? 0} added this week · ${list.length} to call now · ${counts.call?.google ?? 0} already on Google (hidden)${counts.call?.unchecked ? ` · ${counts.call.unchecked} still being checked` : ""}</p>
 <details class="more"${list.length ? " open" : ""}><summary>${list.length ? `${list.length} to call` : "Nobody to call"}</summary>
 <div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Owner</th><th>Business</th><th>Phone</th><th>Location</th><th>Type</th><th>Licensed</th><th></th></tr>
