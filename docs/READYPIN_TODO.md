@@ -22,7 +22,7 @@ Updated 2026-12-23. ✅ = done, ⏳ = in progress or waiting, ☐ = not started.
 
 | # | Task | Who | Status |
 |---|------|-----|--------|
-| 11 | Free email list beyond Connecticut: public records requests to state business registries / licensing boards (see "Email sources" below) | Claude drafts, you send | ☐ |
+| 11 | Free email list beyond Connecticut: send the 5 drafted records requests (docs/READYPIN_RECORDS_REQUESTS.md) | You send (drafted) | ⏳ |
 | 12 | Add free call-list sources: Oregon CCB, NYC, Orlando, Seattle, New Orleans | Claude | ☐ |
 | 13 | Paid list only if records requests are too slow (Getlead $199 one-time, 50 states) | You decide | ☐ |
 
