@@ -346,7 +346,7 @@ describe("readypin cold email", () => {
     expect(open[0].body).toBe("Yes please, how does it work?");
     const sent: any[] = [];
     expect((await C.answerReply(pool, open[0].id, "Happy to. Here's how...", async (b) => { sent.push(b); })).ok).toBe(true);
-    expect(sent[0].reply_to_uuid).toBe("m1"); expect(sent[0].subject).toBe("Re: Biz q1 on Google Maps");
+    expect(sent[0].reply_to_uuid).toBe("m1"); expect(sent[0].body.text).toMatch(/PO Box 2106/); expect(sent[0].subject).toBe("Re: Biz q1 on Google Maps");
     expect(await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e1" })).toEqual({ duplicate: true });
     await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e2" }, async () => ({ id: "m2", eaccount: "x", body: { text: "STOP" } }));
     expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = 'ok@biz.co'`)).rowCount).toBe(1);

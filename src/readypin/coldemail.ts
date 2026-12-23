@@ -23,7 +23,7 @@ export function draft(v: "A" | "B", o: { first: string | null; business: string;
     body: `${hi}\n\nI built ${o.business} a website. I also noticed you're not on Google Maps yet. I can set that up and keep it optimized for you. $0 until Google verifies you, then $99/month.\n\nShould I send the site to this email for your review, or is there a cell number I should text it to? ${OUT}\n\n${SIG}` };
 }
 export function followUp(o: { first: string | null; business: string }) {
-  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link? If not, reply "no thanks" and I'll stop.\n\n${SIG}`;
+  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link? And if the timing's off, no worries. A quick "no thanks" and I'll leave you be.\n\n${SIG}`;
 }
 /** Changes whenever any wording changes, so an old approval never covers new words. */
 export const DRAFT_VERSION = createHash("sha256").update(JSON.stringify([draft("A", { first: "X", business: "Y" }), draft("B", { first: "X", business: "Y" }), followUp({ first: "X", business: "Y" })])).digest("hex").slice(0, 12);
@@ -125,7 +125,7 @@ export async function answerReply(pool: pg.Pool, id: number, text: string, send:
   if (!r || !text.trim()) return { ok: false, error: "Nothing to send." };
   if (!r.provider_id || !r.eaccount) return { ok: false, error: "This reply can't be answered from here. Answer it in Instantly." };
   if ((await pool.query(`SELECT 1 FROM suppressions WHERE address = $1 AND channel IN ('email','all')`, [r.email])).rowCount) return { ok: false, error: "This address asked not to be emailed." };
-  const t = text.trim();
+  const t = /PO Box 2106/.test(text) ? text.trim() : `${text.trim()}\n\n${SIG}`;
   await send({ eaccount: r.eaccount, reply_to_uuid: r.provider_id, subject: /^re:/i.test(r.subject ?? "") ? r.subject : `Re: ${r.subject ?? ""}`, body: { text: t, html: t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br/>") } });
   await pool.query(`UPDATE rp_replies SET status = 'done', answer = $2, done_at = now() WHERE id = $1`, [id, t]);
   return { ok: true };
