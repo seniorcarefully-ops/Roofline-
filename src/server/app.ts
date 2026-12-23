@@ -862,6 +862,27 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
           await (await import("../readypin/support.js")).markDone(pool, Number(sd[1]), new URLSearchParams(await readBody(req, 2_000)).get("note") ?? "");
           return send(res, 303, "", "text/plain", { Location: "/owner?brand=readypin#support" });
         }
+        if (req.method === "POST" && url.pathname === "/owner/readypin/email") {
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          const a = new URLSearchParams(await readBody(req, 1_000)).get("a");
+          const { DRAFT_VERSION } = await import("../readypin/coldemail.js");
+          if (a === "approve") await pool.query(`UPDATE settings SET readypin_email_approved = $1`, [DRAFT_VERSION]);
+          if (a === "unapprove") await pool.query(`UPDATE settings SET readypin_email_approved = NULL`);
+          if (a === "pause") await pool.query(`UPDATE settings SET readypin_outreach_paused = true`);
+          if (a === "unpause") await pool.query(`UPDATE settings SET readypin_outreach_paused = false`);
+          return send(res, 303, "", "text/plain", { Location: "/owner/readypin/outreach#campaign" });
+        }
+        const rpm = req.method === "POST" ? url.pathname.match(/^\/owner\/readypin\/replies\/(\d+)$/) : null;
+        if (rpm) {
+          const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
+          const fd = new URLSearchParams(await readBody(req, 20_000));
+          const C = await import("../readypin/coldemail.js");
+          if (fd.get("a") === "answer") {
+            const r = await C.answerReply(pool, Number(rpm[1]), fd.get("text") ?? "").catch((e) => ({ ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
+            if (!r.ok) return send(res, 200, page("Not sent", String((r as any).error ?? "Failed").replace(/[<>&"]/g, "")), undefined, { "Cache-Control": "no-store" });
+          } else await pool.query(`UPDATE rp_replies SET status = 'done', done_at = now() WHERE id = $1`, [Number(rpm[1])]);
+          return send(res, 303, "", "text/plain", { Location: "/owner/readypin/outreach#replies" });
+        }
         if (url.pathname === "/owner/readypin/send") {
           const SP = await import("./readypin_send.js");
           if (req.method === "GET") {

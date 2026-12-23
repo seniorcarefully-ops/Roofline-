@@ -21,5 +21,6 @@ setInterval(() => {
     const RL = await import("../readypin/leads.js");
     if (new Date().getUTCHours() === 14) await RL.importLeads(pool, 7);
     await RL.checkGoogle(pool, 200);
+    if (new Date().getUTCHours() === 15) await (await import("../readypin/coldemail.js")).queueRpLeads(pool, 60);
   })).catch((e) => console.error("readypin hourly failed:", e instanceof Error ? e.message : e));
 }, 60 * 60_000).unref();

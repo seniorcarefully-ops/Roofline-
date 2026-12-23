@@ -22,8 +22,11 @@ const textOf = (e: any) => (e?.body?.text ?? String(e?.body?.html ?? e?.content_
 /** Webhook events from Instantly. Idempotent per event. */
 export async function handleInstantlyEvent(pool: pg.Pool, ev: any) {
   const type = ev.event_type as string;
+  if (/^readypin/i.test(String(ev.campaign_name ?? ""))) return (await import("../readypin/coldemail.js")).rpInstantlyEvent(pool, ev);
   const leadEmail = String(ev.lead_email ?? ev.email ?? "").toLowerCase();
   const key = `instantly:${type}:${ev.email_id ?? ev.id ?? ""}:${leadEmail}:${ev.timestamp ?? ""}`;
+  if (!(await pool.query(`SELECT 1 FROM prospects WHERE lower(contact_email) = $1`, [leadEmail])).rowCount
+    && (await pool.query(`SELECT 1 FROM rp_leads WHERE lower(email) = $1 AND queued_at IS NOT NULL`, [leadEmail])).rowCount) return (await import("../readypin/coldemail.js")).rpInstantlyEvent(pool, ev);
   const fresh = await pool.query(`INSERT INTO billing_events(stripe_event_id, type, created) VALUES ($1,$2,now()) ON CONFLICT DO NOTHING`, [key, type]);
   if (!fresh.rowCount) return { duplicate: true };
   const p = (await pool.query(`SELECT * FROM prospects WHERE lower(contact_email) = $1 ORDER BY id DESC LIMIT 1`, [leadEmail])).rows[0];

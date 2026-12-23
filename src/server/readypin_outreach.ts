@@ -83,9 +83,31 @@ ${due.length ? `<section class="sec"><div class="sec-h"><h2>Call back</h2><p>Lat
 <div class="card fun">${step("calls", "Calls", F.calls)}${step("interested", "Interested", F.interested, F.calls)}${step("texted", "Texted their site", F.texted, F.interested)}${step("opened", "Opened the link", F.opened, F.interested)}${step("picked", "Picked a design", F.picked, F.opened)}${step("card", "Added a card", F.card, F.picked)}${step("live", "Live and paying", F.live, F.card)}</div>
 <p class="lnk" style="margin-top:12px">${["no_answer", "voicemail", "not_interested", "call_back"].map((k) => `${OUTCOMES.find(([x]) => x === k)![1]}: ${stats.by[k] ?? 0}`).join(" · ")}</p>
 <details class="more" style="margin-top:14px"><summary>Every call (${recent.length})</summary><div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Business</th><th>Outcome</th><th>Text</th><th>Since</th><th></th></tr>${callRows || `<tr><td colspan="5" style="color:#8e8e93">No calls logged yet.</td></tr>`}</table></div></details></section>
+${await repliesAndCampaign(pool)}
 <section class="sec" id="email"><div class="sec-h"><h2>Cold email</h2><p>Each version of the email side by side. We call a winner only after ${200} sends per version and a clear gap in replies.</p></div>${emailHtml}
-<p class="lnk" style="margin:18px 0 10px">Email list: ${counts.email?.n ?? 0} new Connecticut service businesses not on Google (state registry, updated daily) · ${counts.email?.week ?? 0} added this week · ${counts.email?.google ?? 0} already on Google (hidden)${counts.email?.unchecked ? ` · ${counts.email.unchecked} still being checked` : ""}. Not emailed yet: outreach stays paused until you start a Readypin campaign.</p>
+<p class="lnk" style="margin:18px 0 10px">Email list: ${counts.email?.n ?? 0} new Connecticut service businesses not on Google (state registry, updated daily) · ${counts.email?.week ?? 0} added this week · ${counts.email?.google ?? 0} already on Google (hidden)${counts.email?.unchecked ? ` · ${counts.email.unchecked} still being checked` : ""}.</p>
 <details class="more"><summary>See the email list</summary><div class="card" style="overflow-x:auto;margin-top:14px"><table class="sg"><tr><th>Business</th><th>Email</th><th>Location</th><th>Type</th><th>Registered</th><th></th></tr>
 ${elist.map((l: any) => `<tr><td><b>${esc(l.business_name)}</b></td><td>${esc(l.email)}</td><td>${esc([l.city, l.state].filter(Boolean).join(", "))}</td><td>${esc(l.kind ?? "")}</td><td>${l.formed_on ? esc(new Date(l.formed_on).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })) : "Unknown"}</td><td style="text-align:right"><a class="btn ghost sm" href="/owner/readypin/send?lead=${l.id}">${l.flow_id ? "View" : "Build &amp; send"}</a></td></tr>`).join("") || `<tr><td colspan="6" style="color:#8e8e93">Empty until the first import.</td></tr>`}</table></div></details></section>`;
   return magPage("Outreach · Readypin HQ", OUTREACH_NAV("outreach"), body, "", "/owner?brand=readypin", "HQ");
+}
+
+/** Replies inbox and the Readypin campaign controls (approve wording, pause/unpause). */
+async function repliesAndCampaign(pool: pg.Pool) {
+  const C = await import("../readypin/coldemail.js");
+  const [st, rep, n, el] = await Promise.all([C.emailState(pool), C.openReplies(pool), C.emailCounts(pool), C.eligible(pool, 1000)]);
+  const sample = { first: "Dana", business: "Bright Path Cleaning" };
+  const box = (t: string) => `<pre style="white-space:pre-wrap;font:14px/1.5 inherit;margin:0">${esc(t)}</pre>`;
+  const btn = (a: string, label: string, ghost = true) => `<form method="post" action="/owner/readypin/email" style="display:inline"><input type="hidden" name="a" value="${a}"><button class="btn${ghost ? " ghost" : ""} sm">${label}</button></form>`;
+  const rows = rep.map((r: any) => `<div class="card" style="margin-bottom:12px"><p style="margin:0 0 6px"><b>${esc(r.business_name ?? r.email)}</b> · ${esc(r.email)} · ${esc(new Date(r.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }))}</p>
+${box(r.body ?? "(no text)")}
+<form method="post" action="/owner/readypin/replies/${r.id}" style="margin-top:10px"><textarea name="text" rows="3" style="width:100%" placeholder="Type your answer. It goes out in the same email thread."></textarea>
+<p style="margin:8px 0 0"><button class="btn sm" name="a" value="answer">Send answer</button> <button class="btn ghost sm" name="a" value="done">Mark done</button> ${r.lead_id ? `<a class="btn ghost sm" href="/owner/readypin/send?lead=${r.lead_id}">${r.flow_id ? "View their site" : "Build &amp; send their site"}</a>` : ""}</p></form></div>`).join("");
+  return `<section class="sec" id="replies"><div class="sec-h"><h2>Replies (${rep.length})</h2><p>Every answer to the Readypin email. "Stop" replies and bounces are taken off the list automatically. Nothing is answered for you.</p></div>
+${rows || `<div class="card" style="color:#8e8e93">No replies waiting.</div>`}</section>
+<section class="sec" id="campaign"><div class="sec-h"><h2>Readypin email campaign</h2><p>${st.paused ? "Paused." : "Running: up to 60 new leads a day go to Instantly at 7am Pacific."} ${st.approved ? "Wording approved." : st.approvedOld ? "The wording changed since you approved it. Approve again to send." : "Wording not approved yet."} ${el.length} leads ready · ${n.queued} queued · ${n.sent} sent · ${n.replies} replies · ${n.stops} asked to stop · ${n.bounces} bounced.</p></div>
+<div class="card"><p style="margin:0 0 8px"><b>Version A</b> · subject "${esc(C.draft("A", sample).subject)}"</p>${box(C.draft("A", sample).body)}
+<p style="margin:18px 0 8px"><b>Version B</b> · subject "${esc(C.draft("B", sample).subject)}"</p>${box(C.draft("B", sample).body)}
+<p style="margin:18px 0 8px"><b>Follow-up</b> (4 days later, same thread, only if no reply)</p>${box(C.followUp(sample))}
+<p style="margin:16px 0 0">${st.approved ? btn("unapprove", "Withdraw approval") : btn("approve", "Approve this wording", false)} ${st.paused ? btn("unpause", "Start sending") : btn("pause", "Pause")}</p>
+<p class="lnk" style="margin-top:10px">Sends from the four Readypin mailboxes. Half the leads get A, half get B. The campaign is made as a draft in Instantly; it sends once you also turn it on there.</p></div></section>`;
 }

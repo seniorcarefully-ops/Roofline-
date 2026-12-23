@@ -308,3 +308,44 @@ describe("readypin prospect types", () => {
     expect(accessSteps("m@x.co").join(" ")).toMatch(/m@x\.co/);
   });
 });
+
+describe("readypin cold email", () => {
+  it("drafts carry the footer, no link, and the version changes with wording", async () => {
+    const C = await import("../src/readypin/coldemail.js");
+    for (const v of ["A", "B"] as const) { const d = C.draft(v, { first: null, business: "Acme" }); expect(d.body).toMatch(/Hi there/); expect(d.body).toMatch(/not affiliated with Google/i); expect(d.body).toMatch(/PO Box/); expect(d.body).not.toMatch(/https?:/); }
+    expect(C.DRAFT_VERSION).toMatch(/^[0-9a-f]{12}$/);
+  });
+  it("queues only when approved and unpaused, only eligible leads, once", async () => {
+    const C = await import("../src/readypin/coldemail.js");
+    const ins = async (sid: string, email: string, onG: boolean | null) => (await pool.query(`INSERT INTO rp_leads(source, source_id, list, business_name, email, on_google, google_checked_at, formed_on)
+      VALUES ('ct_registry',$1,'email','Biz '||$1,$2,$3,${onG === null ? "NULL" : "now()"}, current_date) RETURNING id`, [sid, email, onG])).rows[0].id;
+    await pool.query(`DELETE FROM rp_leads WHERE source_id LIKE 'q%'`);
+    await ins("q1", "ok@biz.co", false); await ins("q2", "ong@biz.co", true); await ins("q3", "unk@biz.co", null); await ins("q4", "sup@biz.co", false);
+    await pool.query(`INSERT INTO suppressions(channel, address, reason) VALUES ('email','sup@biz.co','test') ON CONFLICT DO NOTHING`);
+    await pool.query(`UPDATE rp_leads SET queued_at = now() WHERE list = 'email' AND source_id NOT LIKE 'q%'`);
+    const pushed: any[] = []; const push = async (_c: string, l: any) => { pushed.push(l); };
+    await pool.query(`UPDATE settings SET readypin_outreach_paused = true, readypin_email_approved = NULL`);
+    expect((await C.queueRpLeads(pool, 10, push)).reason).toMatch(/paused/);
+    await pool.query(`UPDATE settings SET readypin_outreach_paused = false`);
+    expect((await C.queueRpLeads(pool, 10, push)).reason).toMatch(/approved/);
+    await pool.query(`UPDATE settings SET readypin_email_approved = 'old'`);
+    expect((await C.queueRpLeads(pool, 10, push)).reason).toMatch(/approved/);
+    expect((await C.eligible(pool, 10)).map((l: any) => l.email)).toEqual(["ok@biz.co"]);
+    await pool.query(`UPDATE settings SET readypin_outreach_paused = true, readypin_email_approved = NULL`);
+  });
+  it("replies land in the inbox; stop words and bounces suppress", async () => {
+    const C = await import("../src/readypin/coldemail.js");
+    await pool.query(`UPDATE rp_leads SET queued_at = now() WHERE email = 'ok@biz.co'`);
+    const r1 = await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e1" }, async () => ({ id: "m1", eaccount: "micah@tryreadypin.com", subject: "Biz q1 on Google Maps", body: { text: "Yes please, how does it work?\n\nOn Mon wrote:\n> old" } }));
+    expect(r1).toMatchObject({ reply: true, stop: false });
+    const open = await C.openReplies(pool);
+    expect(open[0].body).toBe("Yes please, how does it work?");
+    const sent: any[] = [];
+    expect((await C.answerReply(pool, open[0].id, "Happy to. Here's how...", async (b) => { sent.push(b); })).ok).toBe(true);
+    expect(sent[0].reply_to_uuid).toBe("m1"); expect(sent[0].subject).toBe("Re: Biz q1 on Google Maps");
+    expect(await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e1" })).toEqual({ duplicate: true });
+    await C.rpInstantlyEvent(pool, { event_type: "reply_received", lead_email: "ok@biz.co", email_id: "e2" }, async () => ({ id: "m2", eaccount: "x", body: { text: "STOP" } }));
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = 'ok@biz.co'`)).rowCount).toBe(1);
+    expect((await C.answerReply(pool, (await pool.query(`SELECT id FROM rp_replies WHERE provider_id='m2'`)).rows[0].id, "hi", async () => {})).ok).toBe(false);
+  });
+});
