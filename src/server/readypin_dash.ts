@@ -76,7 +76,7 @@ async function load(pool: pg.Pool, customerId: number, baseUrl: string): Promise
   const placeId = r?.detail.id ?? pid;
   return { c, f, g, r, first: hist[0]?.report ?? null, hist: hist.length, name: val("business_name") || r?.detail.name || c?.business_name || "Your business", firstName: c?.contact_first_name || null,
     placeId, mapsUrl: r?.detail.mapsUrl ?? (placeId ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}` : null),
-    siteUrl: f?.approved_look ? `${baseUrl}/start/${f.token}/live` : null };
+    siteUrl: f?.keep_site ? f.keep_site : f?.approved_look ? `${baseUrl}/start/${f.token}/live` : null };
 }
 
 export const MAG_CSS = `

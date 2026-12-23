@@ -1,4 +1,5 @@
 /** Readypin HQ · Build & send: build a business's site, preview it, then approve and send it by email or text. */
+import { SEGMENT_LABEL } from "../readypin/segments.js";
 import type pg from "pg";
 import { magPage } from "./readypin_dash.js";
 import { OUTREACH_NAV } from "./readypin_outreach.js";
@@ -37,13 +38,13 @@ for(const x of l){const d=document.createElement("div");d.textContent=x.name+" �
 export async function previewPage(pool: pg.Pool, flowId: number, o: { result?: { ok: boolean; error?: string; channel?: string; to?: string }; view?: string } = {}) {
   const info = await sendInfo(pool, flowId);
   if (!info) return null;
-  const m = messages({ name: info.f.business_name, first: info.first, site: info.site, report: info.report });
+  const m = messages({ name: info.f.business_name, first: info.first, site: info.site, report: info.report, segment: info.segment });
   const view = o.view === "report" && info.report ? "report" : "site";
   const src = view === "report" ? `/score/${esc(info.f.gscore_token)}` : `/start/${esc(info.f.token)}`;
   const smsReady = !!process.env.READYPIN_SMS_FROM;
   const res = o.result ? (o.result.ok ? `<div class="need ok"><div><b>Sent by ${o.result.channel === "sms" ? "text" : "email"} to ${esc(o.result.to)}</b><span>We'll show here when they open it and start.</span></div></div>`
     : `<div class="need"><div><b>Not sent</b><span>${esc(o.result.error)}</span></div></div>`) : "";
-  const body = `${STYLE}<section class="mast"><div class="kick">Readypin HQ · Build &amp; send</div><h1>${esc(info.f.business_name)}</h1><p class="dek">Check what they'll see, then send it.</p></section>
+  const body = `${STYLE}<section class="mast"><div class="kick">Readypin HQ · Build &amp; send</div><h1>${esc(info.f.business_name)}</h1><p class="dek"><span class="pill">${esc(SEGMENT_LABEL[info.segment])}</span> Check what they'll see, then send it.</p></section>
 <section class="sec">${res}<div class="pv"><div><div class="tabs"><a class="${view === "site" ? "on" : ""}" href="?view=site">Their website designs</a>${info.report ? `<a class="${view === "report" ? "on" : ""}" href="?view=report">Their Google report</a>` : ""}<a href="${src}" target="_blank" rel="noopener">Open full size ↗</a></div>
 <div class="frame"><div class="bar"><i></i><i></i><i></i><span>${esc(view === "report" ? info.report : info.site)}</span></div><iframe src="${src}" loading="lazy" title="Preview"></iframe></div></div>
 <form method="post" action="/owner/readypin/send/${flowId}" class="card f2" style="grid-template-columns:1fr">

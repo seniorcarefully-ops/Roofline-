@@ -1,4 +1,5 @@
 /** Readypin start flow pages: mobile-first, one decision per screen, no JavaScript required. */
+import { accessSteps } from "../readypin/segments.js";
 import type { Flow, Field } from "../readypin/start.js";
 import { CARD_TERMS, CONSENT_TEXT, DAYS, ROUNDS_PER_DAY, serviceChips, surveyScreens, valueOf, missingRequired } from "../readypin/start.js";
 import { verificationSteps } from "../readypin/gbp.js";
@@ -97,7 +98,10 @@ export function sitePage(f: Flow, o: { round?: number; error?: string | null }) 
     <div class="designs">${cards}</div>
     <p class="dots">Set ${r + 1}${f.rounds.length > 1 ? ` of ${f.rounds.length}` : ""}</p>
     <div class="again"><form method="post"><input type="hidden" name="action" value="round"><button class="btn ghost">Try again: 3 new designs</button></form>
-    <p class="note">Brand new layouts, fonts, colors and photos. Takes a few seconds.</p>${prev}</div>`, { wide: true });
+    <p class="note">Brand new layouts, fonts, colors and photos. Takes a few seconds.</p>${prev}</div>
+    <details class="again"><summary>Already have a website you like? Keep it.</summary>
+    <form method="post"><input type="hidden" name="action" value="keep"><input type="url" name="url" placeholder="https://yourbusiness.com" value="${esc(f.prefill.website ?? "")}" required>
+    <div class="bar"><button class="btn ghost">Keep my website</button></div></form><p class="note">We'll link it on your Google profile. Same $99/month.</p></details>`, { wide: true });
 }
 
 // ---------- step 2 ----------
@@ -175,6 +179,14 @@ export function verifyPage(f: Flow, o: { error?: string | null; resent?: boolean
   const steps = verificationSteps(f.verification_method);
   const waiting = f.gbp_status !== "verification_pending";
   const code = !waiting && !!f.verification_name && ["SMS", "PHONE_CALL", "EMAIL", "ADDRESS"].includes(String(f.verification_method));
+  if (f.gbp_status === "existing_needs_access") {
+    const mgr = process.env.READYPIN_GOOGLE_MANAGER_EMAIL || null;
+    return shell(f, "Give us access", `<h1>You're already on Google.</h1>
+    <p class="sub">Your business already has a Google listing, so we won't make a second one. Add us as a manager instead. It takes two minutes.</p>
+    <ol class="how">${accessSteps(mgr).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+    ${f.owner_says_done_at ? `<p class="note">Thanks. We'll confirm by email once we're in.</p>` : `<form method="post"><input type="hidden" name="action" value="done"><div class="bar"><button class="btn">I've sent the invite</button></div></form>`}
+    <p class="note">Nothing is charged until we're managing your verified profile.</p>`);
+  }
   return shell(f, "Verify with Google", `<h1>Last step: confirm with Google.</h1>
     <p class="sub">Google checks every new business before it shows on Maps. Only you can do this part.</p>
     <div class="status"><i></i><span>${waiting ? "We're creating your Google profile now. We'll email you the moment Google is ready for you." : code ? "Google sent you a code." : "Google is checking your business."}</span></div>

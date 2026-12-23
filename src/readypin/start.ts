@@ -147,7 +147,7 @@ export interface Flow {
   stripe_customer_id: string | null; payment_method_id: string | null; livemode: boolean | null;
   gbp_status: string; verification_method: string | null; owner_says_done_at: string | null; verified_at: string | null;
   charge_state: string; charge_error: string | null; subscription_id: string | null; reminders_sent?: number;
-  gbp_location_id?: string | null; verification_name?: string | null; code_tries?: number; code_resends?: number; site_url?: string | null;
+  gbp_location_id?: string | null; verification_name?: string | null; code_tries?: number; code_resends?: number; site_url?: string | null; keep_site?: string | null;
 }
 
 export async function flowByToken(pool: pg.Pool, token: string): Promise<Flow | null> {
@@ -284,6 +284,16 @@ export async function approveDesign(pool: pg.Pool, f: Flow, round: number, style
   return r.rows[0] ?? null;
 }
 
+/** Keep their own website: skip the design pick; their URL goes on the Google profile. */
+export async function keepWebsite(pool: pg.Pool, f: Flow, url: string): Promise<Flow | null> {
+  let u = url.trim(); if (!u || f.step !== "site") return null;
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  try { const x = new URL(u); if (!/\./.test(x.hostname)) return null; u = x.toString(); } catch { return null; }
+  const r = await pool.query(`UPDATE start_flows SET step = 'details', keep_site = $2, approved_at = now(), updated_at = now() WHERE id = $1 AND step = 'site' RETURNING *`, [f.id, u]);
+  await event(pool, f.prospect_id, "start_site_kept", { url: u });
+  return r.rows[0] ?? null;
+}
+
 /** Go back to the designs (only before the card is saved). */
 export async function reopenDesigns(pool: pg.Pool, f: Flow) {
   if (f.step !== "details") return;
@@ -351,7 +361,7 @@ export async function startProfile(pool: pg.Pool, f: Flow) {
   const G = await import("./gbp.js");
   const tok = (await pool.query(`SELECT pv.token FROM previews pv WHERE pv.prospect_id = $1 AND (SELECT verdict FROM reviews WHERE preview_id = pv.id ORDER BY id DESC LIMIT 1) = 'approved' ORDER BY pv.version DESC LIMIT 1`, [f.prospect_id])).rows[0]?.token;
   const { APP_BASE_URL } = await import("../build/pipeline.js");
-  const res = await G.createProfile({ ...f, site_url: tok ? `${APP_BASE_URL}/site/${tok}` : isLocalFlow(f) ? `${APP_BASE_URL}/start/${f.token}/live` : null }).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
+  const res = await G.createProfile({ ...f, site_url: f.keep_site ? f.keep_site : tok ? `${APP_BASE_URL}/site/${tok}` : isLocalFlow(f) ? `${APP_BASE_URL}/start/${f.token}/live` : null }).catch((e) => ({ status: "failed" as const, error: String(e instanceof Error ? e.message : e) }));
   await pool.query(`UPDATE start_flows SET gbp_status = $2, gbp_location_id = $3, verification_method = $4, verification_name = $5, updated_at = now() WHERE id = $1`,
     [f.id, res.status, (res as any).locationId ?? null, (res as any).method ?? null, (res as any).verificationName ?? null]);
   await event(pool, f.prospect_id, "start_profile", res);

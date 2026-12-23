@@ -181,6 +181,10 @@ describe("Readypin sign-up from a call", () => {
     expect(site).not.toMatch(/★/); // no invented reviews or rating
     const again = await flowFromCall(pool, { name: "bo's mobile detail", phone: "(206) 555-0199" });
     expect(again.token).toBe(f.token);
+    const { keepWebsite } = await import("../src/readypin/start.js");
+    expect(await keepWebsite(pool, f, "not a url")).toBeNull();
+    const kept = await keepWebsite(pool, f, "bosdetail.com");
+    expect(kept?.step).toBe("details"); expect(kept?.keep_site).toBe("https://bosdetail.com/");
   });
   it("Readypin has its own legal pages and email footer, with no Roofline or SeniorCarefully", async () => {
     for (const k of ["privacy", "terms"]) {
@@ -282,5 +286,25 @@ describe("Readypin sign-up from a call", () => {
     const { previewPage } = await import("../src/server/readypin_send.js");
     const html = await previewPage(pool, f.id);
     expect(html).toContain("Approve and send"); expect(html).toContain(`/start/${f.token}`); expect(html).not.toContain("Roofline");
+  });
+});
+
+import { segmentOf, opening, accessSteps } from "../src/readypin/segments.js";
+import { messages as rpMessages } from "../src/readypin/send.js";
+describe("readypin prospect types", () => {
+  it("sorts by what we know, unknown stays unknown", () => {
+    expect(segmentOf(null, false)).toBe("none_none");
+    expect(segmentOf("", true)).toBe("none_google");
+    expect(segmentOf("https://a.com", false)).toBe("site_none");
+    expect(segmentOf("https://a.com", true)).toBe("site_google");
+    expect(segmentOf(undefined, false)).toBe("unknown");
+    expect(segmentOf("x.com", null)).toBe("unknown");
+  });
+  it("tailors the opening and never claims unknown facts", () => {
+    expect(opening("site_none", "Acme")).toMatch(/keep your site/);
+    const m = rpMessages({ name: "Acme", first: null, site: "S", report: null, segment: "unknown" });
+    expect(m.email).toMatch(/As promised/);
+    expect(rpMessages({ name: "Acme", first: null, site: "S", report: null, segment: "none_google" }).email).toMatch(/no website linked/);
+    expect(accessSteps("m@x.co").join(" ")).toMatch(/m@x\.co/);
   });
 });

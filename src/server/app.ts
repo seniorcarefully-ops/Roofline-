@@ -770,6 +770,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             const r = await S.buildRound(pool, f);
             return send(res, 303, "", "text/plain", { Location: r.error ? `${here}?e=${r.error}` : here });
           }
+          if (a === "keep" && f.step === "site") { await S.keepWebsite(pool, f, String(b.get("url") ?? "")); return send(res, 303, "", "text/plain", { Location: here }); }
           if (a === "approve" && f.step === "site") { await S.approveDesign(pool, f, Number(b.get("round")), Number(b.get("style"))); return send(res, 303, "", "text/plain", { Location: here }); }
           if (a === "answer" && f.step === "details") {
             const key = b.get("key") ?? "", q = Number(b.get("q") ?? 0);

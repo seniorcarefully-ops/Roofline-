@@ -5,6 +5,7 @@
  * Readypin's own number (READYPIN_SMS_FROM). Never simulated: a missing sender is reported, not faked. */
 import type pg from "pg";
 import { rpBase } from "./calls.js";
+import { segmentOf, opening, type Segment } from "./segments.js";
 
 export const SMS_ASKED = "Asked Readypin to text their new website link to this number. Logged by the owner.";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
@@ -18,20 +19,21 @@ export async function buildFor(pool: pg.Pool, c: { leadId?: number | null; name:
 }
 
 export async function sendInfo(pool: pg.Pool, flowId: number) {
-  const f = (await pool.query(`SELECT f.*, p.business_name, p.contact_first_name, l.id AS lead_id, l.first_name AS lead_first, l.email AS lead_email, l.phone AS lead_phone
+  const f = (await pool.query(`SELECT f.*, p.business_name, p.website_url, l.on_google, p.contact_first_name, l.id AS lead_id, l.first_name AS lead_first, l.email AS lead_email, l.phone AS lead_phone
     FROM start_flows f JOIN prospects p ON p.id = f.prospect_id LEFT JOIN rp_leads l ON l.flow_id = f.id WHERE f.id = $1`, [flowId])).rows[0];
   if (!f) return null;
   const site = `${rpBase()}/start/${f.token}`, report = f.gscore_token ? `${rpBase()}/score/${f.gscore_token}` : null;
   const first = f.lead_first ?? f.contact_first_name ?? null;
-  return { f, site, report, first, email: (f.answers?.email ?? f.prefill?.email ?? f.lead_email ?? "") as string, phone: (f.answers?.phone ?? f.prefill?.phone ?? f.lead_phone ?? "") as string,
+  const segment = segmentOf(f.website_url ?? (f.lead_id ? undefined : null), f.on_google ?? (f.gscore_token ? true : null));
+  return { f, site, report, first, segment, email: (f.answers?.email ?? f.prefill?.email ?? f.lead_email ?? "") as string, phone: (f.answers?.phone ?? f.prefill?.phone ?? f.lead_phone ?? "") as string,
     sends: (await pool.query(`SELECT * FROM rp_sends WHERE flow_id = $1 ORDER BY id DESC`, [flowId])).rows };
 }
 
 /** The exact words that go out. Pure, tested. */
-export function messages(o: { name: string; first: string | null; site: string; report: string | null; note?: string }) {
+export function messages(o: { name: string; first: string | null; site: string; report: string | null; note?: string; segment?: Segment }) {
   const hi = o.first ? `Hi ${o.first},` : "Hi,";
   const note = o.note?.trim() ? `\n\n${o.note.trim()}` : "";
-  const email = `${hi}\n\nAs promised, here's the new website we made for ${o.name}:\n${o.site}\n\nPick the design you like best, confirm your details, and we'll set up and manage your Google Business Profile so customers can find you on Google Maps.${o.report ? `\n\nYour free Google profile report (what's working and what to fix):\n${o.report}` : ""}\n\n$0 today. $99/month starts only once Google verifies your profile, and you can cancel anytime.${note}\n\nMicah\nReadypin`;
+  const email = `${hi}\n\n${o.segment && o.segment !== "unknown" ? opening(o.segment, o.name) + " Here it is:" : `As promised, here's the new website we made for ${o.name}:`}\n${o.site}\n\nPick the design you like best, confirm your details, and we'll set up and manage your Google Business Profile so customers can find you on Google Maps.${o.report ? `\n\nYour free Google profile report (what's working and what to fix):\n${o.report}` : ""}\n\n$0 today. $99/month starts only once Google verifies your profile, and you can cancel anytime.${note}\n\nMicah\nReadypin`;
   const sms = `Hi${o.first ? ` ${o.first}` : ""}, it's Micah from Readypin. Here's the new website we made for ${o.name}: ${o.site}${o.report ? ` Your Google report: ${o.report}` : ""}${note ? ` ${o.note!.trim()}` : ""} Reply STOP to opt out.`;
   return { subject: `Your new website, ${o.name}`, email, sms };
 }
@@ -40,7 +42,7 @@ export async function sendSite(pool: pg.Pool, flowId: number, o: { channel: "ema
   deps: { email?: (m: { to: string; subject: string; text: string; html: string; from: string; replyTo?: string }) => Promise<unknown>; sms?: (to: string, body: string, from: string) => Promise<unknown> } = {}) {
   const info = await sendInfo(pool, flowId);
   if (!info) return { ok: false, error: "Sign-up not found." };
-  const m = messages({ name: info.f.business_name, first: info.first, site: info.site, report: info.report, note: o.note });
+  const m = messages({ name: info.f.business_name, first: info.first, site: info.site, report: info.report, note: o.note, segment: info.segment });
   const log = async (to: string, body: string, status: "sent" | "failed" | "blocked", error: string | null) => {
     await pool.query(`INSERT INTO rp_sends(flow_id, lead_id, channel, to_addr, body, status, error) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [flowId, info.f.lead_id ?? null, o.channel, to, body, status, error]);
     await pool.query(`INSERT INTO events(subject_type, subject_id, track, actor, detail) VALUES ('prospect',$1,'rp_site_sent','owner',$2)`, [String(info.f.prospect_id), JSON.stringify({ channel: o.channel, status })]).catch(() => {});
