@@ -18,7 +18,7 @@ export function draft(v: "A" | "B", o: { first: string | null; business: string;
   if (v === "A") return { subject: `I made a website for ${o.business}`,
     body: `${hi}\n\n${o.recent ? `Congrats on starting ${o.business}. ` : ""}I went ahead and built you a website. It's done and ready to go.\n\nI also couldn't find you on Google Maps. I can set that up and keep it optimized for you, so people nearby find you when they search.\n\nIt's $0 until Google verifies you, then $99/month for both. Want me to send the site over?\n\nMicah\nReadypin\n\n${FOOTER}` };
   return { subject: `website for ${o.business}?`,
-    body: `${hi}\n\nI built ${o.business} a website. Want to see it?\n\nI also noticed you're not on Google Maps yet. I can set that up and keep it optimized for you. $0 until Google verifies you, then $99/month.\n\nMicah\nReadypin\n\n${FOOTER}` };
+    body: `${hi}\n\nI built ${o.business} a website. I also noticed you're not on Google Maps yet. I can set that up and keep it optimized for you. $0 until Google verifies you, then $99/month.\n\nShould I send the site to this email for your review, or is there a cell number I should text it to?\n\nMicah\nReadypin\n\n${FOOTER}` };
 }
 export function followUp(o: { first: string | null; business: string }) {
   return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link?\n\nMicah\n\n${FOOTER}`;
