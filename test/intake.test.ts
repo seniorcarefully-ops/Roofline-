@@ -362,7 +362,23 @@ describe("readypin inbound texts", () => {
     expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = '+12065550123' AND channel = 'sms'`)).rowCount).toBe(1);
     await S.handleInboundSms(pool, { from: "+12065550123", text: "START" });
     expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = '+12065550123'`)).rowCount).toBe(0);
+    expect((await S.handleInboundSms(pool, { from: "+12065550123", text: "HELP" })).reply).toMatch(/Readypin.*STOP/);
     await S.handleInboundSms(pool, { from: "+12065550123", text: "Is this legit?" });
     expect((await pool.query(`SELECT 1 FROM rp_support WHERE kind = 'sms' AND body = 'Is this legit?'`)).rowCount).toBe(1);
+  });
+});
+
+describe("readypin text consent proof", () => {
+  it("keeps their email reply with the consent when we text the number they gave", async () => {
+    const l = (await pool.query(`SELECT id, flow_id FROM rp_leads WHERE email = 'ok@biz.co'`)).rows[0];
+    await pool.query(`INSERT INTO rp_replies(lead_id, email, kind, body, status) VALUES ($1,'ok@biz.co','reply','Text me at (425) 555-0177 thanks','done')`, [l.id]);
+    const SND = await import("../src/readypin/send.js");
+    process.env.READYPIN_SMS_FROM = "+18885550100";
+    const sent: string[] = [];
+    const r = await SND.sendSite(pool, l.flow_id, { channel: "sms", to: "425-555-0177", asked: true }, { sms: async (t) => { sent.push(t); } });
+    delete process.env.READYPIN_SMS_FROM;
+    expect(r.ok).toBe(true); expect(sent).toEqual(["+14255550177"]);
+    const c = (await pool.query(`SELECT wording, source FROM consents WHERE phone_e164 = '+14255550177' ORDER BY id DESC LIMIT 1`)).rows[0];
+    expect(c.source).toBe("readypin_email_reply"); expect(c.wording).toMatch(/Text me at \(425\) 555-0177/);
   });
 });

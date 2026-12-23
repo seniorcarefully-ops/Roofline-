@@ -545,6 +545,7 @@ export async function handleCodeReply(pool: pg.Pool, msg: { channel: "sms" | "em
   return { matched: true, ok: true, reply: now === "live" ? "Got it. You're live on Google Maps!" : "Got it. Google accepted your code; your profile will go live shortly." };
 }
 
+export const HELP_TEXT = () => `Readypin: Google Business Profile and website setup. Help: ${process.env.READYPIN_REPLY_TO || "readypin.co"}. Msg & data rates may apply. Reply STOP to opt out.`;
 /** Any text to a Readypin number. STOP-type words opt the number out of all Readypin texts (deterministic);
  * a Google code goes to the waiting sign-up; anything else becomes a support item for the owner. */
 export async function handleInboundSms(pool: pg.Pool, msg: { from: string; text: string }): Promise<{ reply?: string }> {
@@ -554,6 +555,7 @@ export async function handleInboundSms(pool: pg.Pool, msg: { from: string; text:
     await handleCodeReply(pool, { channel: "sms", from: msg.from, text: msg.text }).catch(() => {});
     return {};
   }
+  if (/^\s*(help|info)\s*$/i.test(msg.text)) return { reply: HELP_TEXT() };
   if (/^\s*(start|unstop|yes)\s*$/i.test(msg.text) && d) await pool.query(`DELETE FROM suppressions WHERE channel = 'sms' AND address = $1 AND reason = 'replied STOP'`, [`+1${d}`]);
   const r = await handleCodeReply(pool, { channel: "sms", from: msg.from, text: msg.text });
   if (r.ok) return { reply: r.reply };

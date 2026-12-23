@@ -70,7 +70,10 @@ export async function sendSite(pool: pg.Pool, flowId: number, o: { channel: "ema
   if (!from) return log(to, m.sms, "failed", "Texting isn't set up yet: Readypin needs its own number (READYPIN_SMS_FROM). Send it by email, or copy the link.");
   try {
     const cur = (await pool.query(`SELECT sms_state FROM prospects WHERE id = $1`, [info.f.prospect_id])).rows[0]?.sms_state;
-    if (cur !== "granted") await (await import("../outreach/consent.js")).grantSms(pool as any, info.f.prospect_id, d, SMS_ASKED, "readypin_send");
+    // Proof: when they gave this number in an email reply, keep their words with the consent record.
+    const said = info.f.lead_id ? (await pool.query(`SELECT id, body, created_at FROM rp_replies WHERE lead_id = $1 AND kind = 'reply' AND regexp_replace(coalesce(body,''), '\\D', '', 'g') LIKE '%' || $2 || '%' ORDER BY id DESC LIMIT 1`, [info.f.lead_id, d])).rows[0] : null;
+    const wording = said ? `${SMS_ASKED} Their email reply #${said.id} (${new Date(said.created_at).toISOString()}): "${String(said.body).slice(0, 600)}"` : SMS_ASKED;
+    if (cur !== "granted") await (await import("../outreach/consent.js")).grantSms(pool as any, info.f.prospect_id, d, wording, said ? "readypin_email_reply" : "readypin_send");
     await (deps.sms ?? (async (t, b, f) => (await import("../sms/twilio.js")).sendSms(t, b, f)))(to, m.sms, from);
     return log(to, m.sms, "sent", null);
   } catch (e) { return log(to, m.sms, "failed", (e instanceof Error ? e.message : String(e)).slice(0, 300)); }
