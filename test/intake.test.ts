@@ -353,3 +353,16 @@ describe("readypin cold email", () => {
     expect((await C.answerReply(pool, (await pool.query(`SELECT id FROM rp_replies WHERE provider_id='m2'`)).rows[0].id, "hi", async () => {})).ok).toBe(false);
   });
 });
+
+describe("readypin inbound texts", () => {
+  it("STOP opts the number out; other texts become support items", async () => {
+    const S = await import("../src/readypin/start.js");
+    await pool.query(`DELETE FROM suppressions WHERE address = '+12065550123'`);
+    expect(await S.handleInboundSms(pool, { from: "+12065550123", text: "STOP" })).toEqual({});
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = '+12065550123' AND channel = 'sms'`)).rowCount).toBe(1);
+    await S.handleInboundSms(pool, { from: "+12065550123", text: "START" });
+    expect((await pool.query(`SELECT 1 FROM suppressions WHERE address = '+12065550123'`)).rowCount).toBe(0);
+    await S.handleInboundSms(pool, { from: "+12065550123", text: "Is this legit?" });
+    expect((await pool.query(`SELECT 1 FROM rp_support WHERE kind = 'sms' AND body = 'Is this legit?'`)).rowCount).toBe(1);
+  });
+});

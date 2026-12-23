@@ -545,6 +545,25 @@ export async function handleCodeReply(pool: pg.Pool, msg: { channel: "sms" | "em
   return { matched: true, ok: true, reply: now === "live" ? "Got it. You're live on Google Maps!" : "Got it. Google accepted your code; your profile will go live shortly." };
 }
 
+/** Any text to a Readypin number. STOP-type words opt the number out of all Readypin texts (deterministic);
+ * a Google code goes to the waiting sign-up; anything else becomes a support item for the owner. */
+export async function handleInboundSms(pool: pg.Pool, msg: { from: string; text: string }): Promise<{ reply?: string }> {
+  const d = digits10(msg.from);
+  if (/^\s*(stop|stopall|unsubscribe|cancel|end|quit|revoke|optout|opt out)\s*$/i.test(msg.text)) {
+    if (d) await pool.query(`INSERT INTO suppressions(channel, address, reason) VALUES ('sms', $1, 'replied STOP') ON CONFLICT DO NOTHING`, [`+1${d}`]);
+    await handleCodeReply(pool, { channel: "sms", from: msg.from, text: msg.text }).catch(() => {});
+    return {};
+  }
+  if (/^\s*(start|unstop|yes)\s*$/i.test(msg.text) && d) await pool.query(`DELETE FROM suppressions WHERE channel = 'sms' AND address = $1 AND reason = 'replied STOP'`, [`+1${d}`]);
+  const r = await handleCodeReply(pool, { channel: "sms", from: msg.from, text: msg.text });
+  if (r.ok) return { reply: r.reply };
+  const pid = d ? (await pool.query(`SELECT prospect_id FROM start_flows WHERE regexp_replace(coalesce(answers->>'phone', prefill->>'phone',''), '\\D', '', 'g') LIKE '%' || $1 ORDER BY updated_at DESC LIMIT 1`, [d])).rows[0]?.prospect_id ?? null : null;
+  await (await import("./support.js")).addSupport(pool, { kind: "sms", prospectId: pid, from: msg.from, subject: "Text message", body: msg.text });
+  const { notifyOwner } = await import("../leads/email.js");
+  await notifyOwner(pool, `rp_sms_${d}_${Date.now()}`, `Readypin: text from ${msg.from}`, `${msg.from} texted a Readypin number:\n\n${msg.text.slice(0, 800)}\n\nIt's in Readypin HQ → Support.`, { readypin: true }).catch(() => {});
+  return r.matched ? { reply: r.reply } : {};
+}
+
 /** Inbound email to the Readypin reply address: fetch it from Resend once, run the code check, answer by email. */
 export async function handleCodeEmail(pool: pg.Pool, emailId: string, fetchEmail?: (id: string) => Promise<any>) {
   const fresh = await pool.query(`INSERT INTO billing_events(stripe_event_id, type, created) VALUES ($1,'readypin_inbound',now()) ON CONFLICT DO NOTHING`, [`readypin:${emailId}`]);

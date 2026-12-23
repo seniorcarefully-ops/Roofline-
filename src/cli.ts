@@ -427,6 +427,19 @@ try {
       }
     } else if (args[0] === "ns") console.log("RPDOMAIN ns " + JSON.stringify(await R.pb(`/domain/updateNs/${args[1]}`, { ns: args[2]!.split(",") })));
   }
+  else if (cmd === "rp-sms-setup") {
+    // Point every number in the Twilio account Render uses at Readypin's inbound text hook. Prints numbers only.
+    const { twilio } = await import("./sms/twilio.js");
+    const { asReadypin } = await import("./costs/meter.js");
+    const tok = process.env.READYPIN_SMS_HOOK_TOKEN; if (!tok) throw new Error("READYPIN_SMS_HOOK_TOKEN not set");
+    const hook = `https://readypin.co/hooks/readypin-sms?token=${tok}`;
+    const list = await twilio("GET", "/IncomingPhoneNumbers.json");
+    for (const n of list.incoming_phone_numbers ?? []) {
+      if (!["+18885286255", "+14252305057"].includes(n.phone_number)) { console.log("skip", n.phone_number); continue; }
+      const r: any = await asReadypin(() => twilio("POST", `/IncomingPhoneNumbers/${n.sid}.json`, { SmsUrl: hook, SmsMethod: "POST", VoiceUrl: "", FriendlyName: "Readypin" }));
+      console.log("set", r.phone_number, "sms ok:", String(r.sms_url).startsWith("https://readypin.co"), "voice:", r.voice_url || "none");
+    }
+  }
   else if (cmd === "stripe-brand") {
     // Read the live account's customer-facing names; "apply" sets READYPIN as the statement line on the Readypin product.
     const { stripe } = await import("./billing/stripe.js");

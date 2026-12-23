@@ -2,7 +2,7 @@
  * Deterministic: nothing is answered or closed automatically. Open items older than a day are re-sent to the owner once a day. */
 import type pg from "pg";
 
-export type SupportKind = "email" | "change" | "cancel";
+export type SupportKind = "email" | "change" | "cancel" | "sms";
 
 export async function addSupport(pool: pg.Pool, s: { kind: SupportKind; prospectId?: number | null; from?: string | null; subject?: string | null; body: string }) {
   const body = s.body.trim().slice(0, 5000) || "(empty message)";

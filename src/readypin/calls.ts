@@ -27,6 +27,7 @@ export async function logCall(pool: pg.Pool, c: { name: string; phone: string; p
     const from = process.env.READYPIN_SMS_FROM;
     if (!c.saidYesToText) sms = "no_consent";
     else if (!from) sms = "not_set_up";
+    else if ((await pool.query(`SELECT 1 FROM suppressions WHERE address = $1 AND channel IN ('sms','all')`, [`+1${phone}`])).rowCount) { sms = "failed"; smsError = "This number replied STOP."; }
     else {
       try {
         const { grantSms } = await import("../outreach/consent.js");

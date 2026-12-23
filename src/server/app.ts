@@ -909,7 +909,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
             const o = req.headers.origin; if (o && !sameSite(o, req)) return send(res, 403, "Forbidden", "text/plain");
             const fd = new URLSearchParams(await readBody(req, 6_000));
             const channel = fd.get("channel") === "sms" ? "sms" : "email", to = (channel === "sms" ? fd.get("toPhone") : fd.get("toEmail")) ?? "";
-            result = { ...(await (await import("../readypin/send.js")).sendSite(pool, Number(spm[1]), { channel, to, asked: fd.get("asked") === "yes", note: fd.get("note") ?? "" })), channel, to };
+            result = { ...(await (await import("../costs/meter.js")).asReadypin(async () => (await import("../readypin/send.js")).sendSite(pool, Number(spm[1]), { channel, to, asked: fd.get("asked") === "yes", note: fd.get("note") ?? "" }))), channel, to };
           }
           const html = await SP.previewPage(pool, Number(spm[1]), { result, view: url.searchParams.get("view") ?? undefined });
           return html ? send(res, 200, html, undefined, { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }) : send(res, 404, "Not found", "text/plain");
@@ -1000,7 +1000,7 @@ self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;e.respon
         if (!want || got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) return send(res, 401, "unauthorized", "text/plain");
         const p = new URLSearchParams(await readBody(req, 50_000));
         const S = await import("../readypin/start.js");
-        const r = await S.handleCodeReply(pool, { channel: "sms", from: p.get("From") ?? "", text: p.get("Body") ?? "" }).catch((e) => { console.error("readypin sms failed:", e instanceof Error ? e.message : e); return { matched: false } as { matched: boolean; reply?: string }; });
+        const r = await S.handleInboundSms(pool, { from: p.get("From") ?? "", text: p.get("Body") ?? "" }).catch((e) => { console.error("readypin sms failed:", e instanceof Error ? e.message : e); return {} as { reply?: string }; });
         const xml = r.reply ? `<Message>${r.reply.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</Message>` : "";
         return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?><Response>${xml}</Response>`, "text/xml");
       }
