@@ -312,9 +312,10 @@ describe("readypin prospect types", () => {
 describe("readypin cold email", () => {
   it("drafts carry the footer, no link, and the version changes with wording", async () => {
     const C = await import("../src/readypin/coldemail.js");
-    for (const v of ["A", "B"] as const) { const d = C.draft(v, { first: null, business: "Acme" }); expect(d.body).toMatch(/Hi there/); expect(d.body).toMatch(/not affiliated with Google/i); expect(d.body).toMatch(/PO Box/); expect(d.body).not.toMatch(/https?:/); }
+    for (const v of ["A", "B"] as const) { const d = C.draft(v, { first: null, business: "Acme" }); expect(d.body).toMatch(/Hi there/); expect(d.body).toMatch(/reply "no thanks"/); expect(d.body).toMatch(/PO Box/); expect(d.body).not.toMatch(/https?:/); }
     expect(C.draft("A", { first: "D", business: "Acme", recent: true }).body).toMatch(/Congrats/);
     expect(C.draft("A", { first: "D", business: "Acme" }).body).not.toMatch(/Congrats/);
+    expect(C.followUp({ first: null, business: "Acme" })).toMatch(/no thanks[\s\S]*PO Box/);
     expect(C.DRAFT_VERSION).toMatch(/^[0-9a-f]{12}$/);
   });
   it("queues only when approved and unpaused, only eligible leads, once", async () => {

@@ -11,17 +11,19 @@ import { instantlyApi as api } from "../outreach/instantly.js";
 
 export const RP_CAMPAIGN = "Readypin · new businesses · main";
 export const RP_SENDERS = ["micah@tryreadypin.com", "m@tryreadypin.com", "micah@getreadypin.com", "m@getreadypin.com"];
-const FOOTER = `Not affiliated with Google. Readypin, PO Box 2106, Woodinville, WA 98072. Reply "stop" and I won't email again.`;
+/** CAN-SPAM: the postal address lives in the signature and the opt-out is a plain sentence in the message. */
+const SIG = `Micah\nReadypin · PO Box 2106, Woodinville, WA 98072`;
+const OUT = `If it's not for you, just reply "no thanks" and I won't reach out again.`;
 
 export function draft(v: "A" | "B", o: { first: string | null; business: string; recent?: boolean }) {
   const hi = o.first ? `Hi ${o.first},` : "Hi there,";
   if (v === "A") return { subject: `I made a website for ${o.business}`,
-    body: `${hi}\n\n${o.recent ? `Congrats on starting ${o.business}. ` : ""}I went ahead and built you a website. It's done and ready to go.\n\nI also couldn't find you on Google Maps. I can set that up and keep it optimized for you, so people nearby find you when they search.\n\nIt's $0 until Google verifies you, then $99/month for both. Want me to send the site over?\n\nMicah\nReadypin\n\n${FOOTER}` };
+    body: `${hi}\n\n${o.recent ? `Congrats on starting ${o.business}. ` : ""}I went ahead and built you a website. It's done and ready to go.\n\nI also couldn't find you on Google Maps. I can set that up and keep it optimized for you, so people nearby find you when they search.\n\nIt's $0 until Google verifies you, then $99/month for both. Want me to send the site over? ${OUT}\n\n${SIG}` };
   return { subject: `website for ${o.business}?`,
-    body: `${hi}\n\nI built ${o.business} a website. I also noticed you're not on Google Maps yet. I can set that up and keep it optimized for you. $0 until Google verifies you, then $99/month.\n\nShould I send the site to this email for your review, or is there a cell number I should text it to?\n\nMicah\nReadypin\n\n${FOOTER}` };
+    body: `${hi}\n\nI built ${o.business} a website. I also noticed you're not on Google Maps yet. I can set that up and keep it optimized for you. $0 until Google verifies you, then $99/month.\n\nShould I send the site to this email for your review, or is there a cell number I should text it to? ${OUT}\n\n${SIG}` };
 }
 export function followUp(o: { first: string | null; business: string }) {
-  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link?\n\nMicah\n\n${FOOTER}`;
+  return `${o.first ? `Hi ${o.first},` : "Hi there,"}\n\nYour site for ${o.business} is still here if you want it. Want the link? If not, reply "no thanks" and I'll stop.\n\n${SIG}`;
 }
 /** Changes whenever any wording changes, so an old approval never covers new words. */
 export const DRAFT_VERSION = createHash("sha256").update(JSON.stringify([draft("A", { first: "X", business: "Y" }), draft("B", { first: "X", business: "Y" }), followUp({ first: "X", business: "Y" })])).digest("hex").slice(0, 12);
